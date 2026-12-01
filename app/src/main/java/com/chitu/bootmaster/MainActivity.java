@@ -110,6 +110,8 @@ public class MainActivity extends Activity {
     private Config cfg;
     /** v1.9.118：高级设置里三行氛围灯的取值文本，套用「风格」后要同步刷新，所以提到字段 */
     private TextView glowValTheme, glowValStyle, glowSubStyle, glowValPreset;
+    /** v1.9.121：氛围灯实时预览的容器，选配色/样式/风格时整块换掉 */
+    private FrameLayout glowPreviewBox;
     private FrameLayout contentBox;
     private LinearLayout content;
     /** 拖拽时承载「浮起来那一行」的顶层容器（和应用界面同一坐标系） */
@@ -1075,6 +1077,12 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+            {"1.9.121", "高级设置里的氛围灯加了实时预览：\n"
+                    + "· 三行（风格 / 配色 / 样式）上面多了一块长条预览，和全屏那盏走同一条绘制链，30fps 实时在跑\n"
+                    + "· 改配色、改样式、套风格，这块立刻跟着变，不用点「试看 8 秒」、更不用等开机\n"
+                    + "· 配色列表每行前面加了一条四色渐变块，7 套配色扫一眼就能挑\n"
+                    + "· 样式列表每行前面加了 128 × 60 的迷你预览，11 种长什么样直接看，不用一个个点进去试\n"
+                    + "· 预览只在页面可见时才刷新，切到别的页自动停；「试看 8 秒」保留，用来在真实全屏上看一圈"},
             {"1.9.120", "进度浮窗的停止按钮改成完整的两个字「停止」：\n"
                     + "· 上一版是 44px 圆里塞一个「停」字，只有一个字、得靠颜色猜它干什么\n"
                     + "· 现在做成 96 × 44 的胶囊，横排「停止」两字、加 0.06 字距，一眼看清\n"
@@ -3698,6 +3706,40 @@ public class MainActivity extends Activity {
 
     // ═════════ M11 · 高级设置：延时 / 重试 / 附加动作 / 氛围灯 / 权限 ═════════
 
+    /** v1.9.121：重建氛围灯预览 —— 整块换掉而不是改参数，省得在预览 View 里加一堆 setter */
+    private void refreshGlowPreview() {
+        if (glowPreviewBox == null) return;
+        glowPreviewBox.removeAllViews();
+        android.view.View pv = AmbientGlow.makePreviewView(this, cfg.glowTheme, cfg.glowStyle, true, false);
+        glowPreviewBox.addView(pv, new FrameLayout.LayoutParams(-1, -1));
+    }
+
+    /** v1.9.121：配色选择行首的渐变色块，一眼看出这套配色长什么样 */
+    private android.view.View glowThemeChip(int theme) {
+        FrameLayout chip = new FrameLayout(this);
+        android.view.View inner = new android.view.View(this);
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                AmbientGlow.THEMES[Math.max(0, Math.min(AmbientGlow.THEMES.length - 1, theme))]);
+        g.setCornerRadius(Ui.px(9));
+        inner.setBackground(g);
+        chip.addView(inner, new FrameLayout.LayoutParams(Ui.px(52), Ui.px(32)));
+        return chip;
+    }
+
+    /** v1.9.121：样式选择行首的迷你预览（静态一帧，和全屏那盏同一条绘制链） */
+    private android.view.View glowStyleThumb(int style) {
+        FrameLayout chip = new FrameLayout(this);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xFF0A0A10);
+        bg.setCornerRadius(Ui.px(8));
+        bg.setStroke(Math.max(1, Ui.px(1)), 0x338B5CF6);
+        chip.setBackground(bg);
+        chip.setClipToOutline(true);
+        android.view.View pv = AmbientGlow.makePreviewView(this, cfg.glowTheme, style, false, true);
+        chip.addView(pv, new FrameLayout.LayoutParams(Ui.px(128), Ui.px(60)));
+        return chip;
+    }
+
     private LinearLayout buildAdvanced() {
         LinearLayout page = page();
 
@@ -3800,6 +3842,40 @@ public class MainActivity extends Activity {
                 }
             }
         }));
+        // v1.9.121：实时预览 —— 选配色 / 样式 / 风格时当场看到，不用先点「试看 8 秒」
+        {
+            LinearLayout wrapP = new LinearLayout(this);
+            wrapP.setOrientation(LinearLayout.VERTICAL);
+            wrapP.setPadding(0, Ui.px(14), 0, Ui.px(10));
+            LinearLayout headP = new LinearLayout(this);
+            headP.setOrientation(LinearLayout.HORIZONTAL);
+            headP.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            TextView ttlP = Ui.text(this, "效果预览", 24, Ui.TEXT, false);
+            headP.addView(ttlP, new LinearLayout.LayoutParams(0, -2, 1f));
+            TextView live = Ui.text(this, "实时", 16, 0xFF7DD3FC, true);
+            live.setBackground(Ui.pill(0x1F22D3EE, 0x5922D3EE));
+            live.setPadding(Ui.px(12), Ui.px(4), Ui.px(12), Ui.px(5));
+            headP.addView(live);
+            wrapP.addView(headP);
+            TextView subP = Ui.text(this, "按 16:9 缩小的车机屏幕，比例和实车一致；下面三行改什么，这里就立刻变成什么样", 17, Ui.TEXT_SUB, false);
+            Ui.marginTop(subP, 4);
+            wrapP.addView(subP);
+
+            FrameLayout frame = new FrameLayout(this);
+            GradientDrawable bgP = new GradientDrawable();
+            bgP.setColor(0xFF08080D);
+            bgP.setCornerRadius(Ui.px(18));
+            bgP.setStroke(Math.max(1, Ui.px(1)), 0x338B5CF6);
+            frame.setBackground(bgP);
+            frame.setClipToOutline(true);
+            glowPreviewBox = frame;
+            LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(Ui.px(800), Ui.px(450));
+            flp.topMargin = Ui.px(12);
+            flp.gravity = android.view.Gravity.CENTER_HORIZONTAL;
+            wrapP.addView(frame, flp);
+            c2.addView(wrapP);
+            refreshGlowPreview();
+        }
         // v1.9.118：推荐风格（4 档，点开就是一张列表，选中直接套用配色 + 样式）
         {
             LinearLayout rowG = Ui.row(this);
@@ -3842,6 +3918,7 @@ public class MainActivity extends Activity {
                                     glowValStyle.setText(AmbientGlow.STYLE_NAMES[cfg.glowStyle]);
                                     glowSubStyle.setText(AmbientGlow.STYLE_DESC[cfg.glowStyle]);
                                 }
+                                refreshGlowPreview();
                             }
                         });
                     }
@@ -3874,7 +3951,8 @@ public class MainActivity extends Activity {
                 public void onClick(View v) {
                     final Dlg d = Dlg.make(MainActivity.this, "氛围灯配色", "全部低饱和同色系，不会再出现撞色彩条");
                     for (int i = 0; i < AmbientGlow.THEME_NAMES.length; i++) {
-                        d.item(AmbientGlow.THEME_NAMES[i] + "  ·  " + AmbientGlow.THEME_DESC[i], i, new Dlg.OnIndex() {
+                        d.item(AmbientGlow.THEME_NAMES[i] + "  ·  " + AmbientGlow.THEME_DESC[i], i,
+                                glowThemeChip(i), new Dlg.OnIndex() {
                             @Override
                             public void on(int k) {
                                 cfg.glowTheme = k;
@@ -3882,6 +3960,7 @@ public class MainActivity extends Activity {
                                 valT.setText(AmbientGlow.THEME_NAMES[k]);
                                 if (glowValPreset != null) glowValPreset.setText("自定义");
                                 save();
+                                refreshGlowPreview();
                                 toast("氛围灯配色：" + AmbientGlow.THEME_NAMES[k]);
                                 d.dismiss();
                             }
@@ -3917,7 +3996,8 @@ public class MainActivity extends Activity {
                 public void onClick(View v) {
                     final Dlg d = Dlg.make(MainActivity.this, "氛围灯样式", "前 7 种是流光类，后 4 种是柔光类；选完可以点「试看 8 秒」");
                     for (int i = 0; i < AmbientGlow.STYLE_COUNT; i++) {
-                        d.item(AmbientGlow.STYLE_NAMES[i] + "  ·  " + AmbientGlow.STYLE_DESC[i], i, new Dlg.OnIndex() {
+                        d.item(AmbientGlow.STYLE_NAMES[i] + "  ·  " + AmbientGlow.STYLE_DESC[i], i,
+                                glowStyleThumb(i), new Dlg.OnIndex() {
                             @Override
                             public void on(int k) {
                                 cfg.glowStyle = k;
@@ -3926,6 +4006,7 @@ public class MainActivity extends Activity {
                                 subS.setText(AmbientGlow.STYLE_DESC[k]);
                                 if (glowValPreset != null) glowValPreset.setText("自定义");
                                 save();
+                                refreshGlowPreview();
                                 toast("氛围灯样式：" + AmbientGlow.STYLE_NAMES[k]);
                                 d.dismiss();
                             }

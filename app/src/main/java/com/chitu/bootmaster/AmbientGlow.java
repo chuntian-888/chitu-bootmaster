@@ -246,6 +246,22 @@ public class AmbientGlow {
         });
     }
 
+    /**
+     * v1.9.121：给设置页造一个能直接嵌进布局的预览 View —— 和全屏那盏走的是同一条绘制链，
+     * 只是画在自己的小画布上，不占系统悬浮窗、不需要悬浮窗权限。
+     *
+     * @param animated true = 跟着 30fps 动（大预览）；false = 只画一帧（列表行首的小图）
+     * @param mini     true = 小尺寸下深度按比例算，不套 14px 下限，免得太粗
+     */
+    public static View makePreviewView(Context c, int theme, int style, boolean animated, boolean mini) {
+        AmbientGlow host = new AmbientGlow(c);
+        GlowView v = host.new GlowView(c, theme, style);
+        v.animated = animated;
+        v.mini = mini;
+        v.preview = !mini;
+        return v;
+    }
+
     private boolean musicPlaying() {
         try {
             return am != null && am.isMusicActive();
@@ -274,6 +290,12 @@ public class AmbientGlow {
         private boolean fading = false;
         private int frame = 0;
         private boolean music = false;
+        /** v1.9.121：嵌在设置页里的预览实例 —— 静态时只画一帧，动态时跟着 30fps 跑 */
+        private boolean animated = true;
+        /** 迷你预览（列表行首那种小图）：深度按比例算，不套 14px 下限 */
+        private boolean mini = false;
+        /** v1.9.121：设置页里那块大预览 —— 按屏高 10% 加深光带，缩小后仍读得出走法 */
+        private boolean preview = false;
 
         /** 复用的采样缓冲，避免每帧 new 数组（GC 压力） */
         private final int[] buf = new int[SAMPLES];
@@ -335,21 +357,34 @@ public class AmbientGlow {
             frame++;
 
             float speed = music ? 0.032f : 0.021f;
-            flow += speed;
-            if (flow >= 1f) flow -= 1f;
-            t += music ? 0.056f : 0.026f;
-            if (t >= 1f) t -= 1f;
+            if (mini) {
+                // v1.9.121：列表里的小图只画一帧，相位钉死在一个「好看帧」上，
+                // 否则不同列表项会各自停在不同角落，看起来像全黑。
+                flow = 0.30f;
+                t = 0.42f;
+            } else {
+                flow += speed;
+                if (flow >= 1f) flow -= 1f;
+                t += music ? 0.056f : 0.026f;
+                if (t >= 1f) t -= 1f;
+            }
 
             float breathe = GlowCore.breath(t);
             if (breathe < 0f) breathe = 0f;
             float a = intensity * (0.5f + 0.5f * breathe);
             if (music) a *= 1.12f;
             if (flash > 0f) a += 0.3f * flash;
+            // 缩略图只有 60px 高，同样的 alpha 在这么小的面积上根本读不出来，单独抬一档
+            if (mini) a *= 1.55f;
+            else if (preview) a *= 1.10f;
             if (a > 0.95f) a = 0.95f;
 
-            float depth = Math.min(w, h) * 0.076f * STYLE_DEPTH[style];
-            if (depth < 14f) depth = 14f;
-            float coreW = Math.max(2f, h * 0.0026f);   // 900 高约 2px 的灯芯，细一点才不刺眼
+            // 缩略图按「小图比例」加深光带，不然 4px 的光在 60px 高的格子里看不见
+            float depth = mini ? Math.min(w, h) * 0.22f * STYLE_DEPTH[style]
+                    : (preview ? Math.min(w, h) * 0.088f : Math.min(w, h) * 0.076f) * STYLE_DEPTH[style];
+            if (!mini && depth < 14f) depth = 14f;
+            if (depth < 3f) depth = 3f;
+            float coreW = mini ? Math.max(1.5f, h * 0.02f) : Math.max(2f, h * 0.0026f);   // 900 高约 2px 的灯芯，细一点才不刺眼
 
             // 由宽到窄叠 LAYERS 层：宽度递减、亮度递增，叠出连续衰减的光晕
             for (int i = 0; i < LAYERS; i++) {
@@ -360,7 +395,7 @@ public class AmbientGlow {
                 bloom(c, w, h, bw, a * la, 0.16f * t * t * t * t);
             }
 
-            postInvalidateDelayed(FRAME_MS);
+            if (animated && isShown()) postInvalidateDelayed(FRAME_MS);
         }
 
         /** 画一整圈某一层光：四条边各铺一条渐变矩形，ADD 叠加 */

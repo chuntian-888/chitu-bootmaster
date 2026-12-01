@@ -154,6 +154,42 @@ public class Dlg {
         return this;
     }
 
+    /**
+     * v1.9.121：行首带一个自定义视图的列表行 —— 配色用渐变色块、样式用迷你预览，
+     * 点之前就能看出这一项长什么样。
+     */
+    public Dlg item(final String s, final int idx, final View lead, final OnIndex cb) {
+        LinearLayout row = new LinearLayout(act);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBackground(Ui.bgStroke(0xFF242432, 16, 0x1FFFFFFF, 1));
+        row.setPadding(Ui.px(16), Ui.px(14), Ui.px(20), Ui.px(14));
+        if (lead != null) {
+            LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(-2, -2);
+            llp.rightMargin = Ui.px(16);
+            row.addView(lead, llp);
+        }
+        TextView t = Ui.text(act, s, 22, Ui.TEXT, false);
+        t.setMaxLines(2);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        row.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView go = Ui.text(act, "›", 26, 0xFF8E8E9C, false);
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(-2, -2);
+        glp.leftMargin = Ui.px(12);
+        row.addView(go, glp);
+        row.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (cb != null) cb.on(idx);
+            }
+        });
+        Ui.press(row);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = Ui.px(10);
+        body.addView(row, lp);
+        return this;
+    }
+
     /** 点击型列表行：整行可点，右边一个 › */
     public Dlg item(final String s, final int idx, final OnIndex cb) {
         LinearLayout row = new LinearLayout(act);

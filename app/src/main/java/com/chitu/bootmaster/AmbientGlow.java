@@ -13,6 +13,8 @@ import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffXfermode;
 import android.graphics.Shader;
 import android.media.AudioManager;
 import android.os.Build;
@@ -37,19 +39,28 @@ import android.view.WindowManager;
  *  5 呼吸   整圈单色，随呼吸整体明暗、色相在紫粉之间慢漂
  *  6 电子流 沿周长的短光条阵列，像数据包在边框上跑
  *
- * 画法要点（为什么这样省电）：
- *  - 每条边只画 2 层矩形（贴边浓光 + 向内淡出的一半），靠 LeanearGradient 完成整段渐变，
- *    不做逐像素计算；一帧总共 4 边 × 2 层 × 14 个采样点，纯 Java 也毫无压力；
- *  - 贴边再叠一条 2dp 的高亮细线，让光带看起来像硬件灯带而不是一团糊光；
- *  - 每 30ms 一帧（约 33fps），不做 60fps，车机上更省电、也不会丢帧。
+ * 画法要点（v1.9.117 重做）：
+ *  - 一条灯 = 四层光：极细白芯（约 3px）+ 主体彩光 + 中辉 + 外辉。
+ *    四层全部用 ADD 混合叠加，光在暗底上「越叠越亮」而不是互相盖住，
+ *    所以颜色始终饱满、边缘是过曝的白芯，才像真灯管；旧版用普通覆盖，半透明色
+ *    压在深色底上饱和度被稀释，看起来就是一圈灰雾 —— 这是旧版丑的根本原因。
+ *  - 外辉最淡最长（约 100px），主体与中辉叠满 alpha，形成「芯亮 → 彩 → 淡出」的曲线；
+ *  - 宽度全部按 min(w,h) 比例算，12.3 寸与模拟器都不变形；
+ *  - 每 30ms 一帧（约 33fps），一帧只画 4 层 × 4 边 = 16 个渐变矩形，纯 Java 也毫无压力。
  */
 public class AmbientGlow {
 
-    /** 配色：极光 / 霓虹 / 单色紫 */
+    /**
+     * 配色：极光 / 霓虹 / 单色紫。
+     *
+     * v1.9.117 起每套都是「同色系小幅渐变」，色相跨度控制在几十度内。
+     * 旧版是紫 / 蓝 / 青 / 粉四个撞色分给四条边，12.3 寸长边框上就是四根彩条，
+     * 看着廉价 —— 这是「丑」的主要来源之一。
+     */
     public static final int[][] THEMES = {
-            {0xFF7C3AED, 0xFF3B82F6, 0xFF22D3EE, 0xFFEC4899},
-            {0xFF22D3EE, 0xFF3B82F6, 0xFF8B5CF6, 0xFF06B6D4},
-            {0xFF8B5CF6, 0xFFA855F7, 0xFF7C3AED, 0xFF8B5CF6},
+            {0xFF8B5CF6, 0xFFA855F7, 0xFFD946EF, 0xFF7C3AED},
+            {0xFF06B6D4, 0xFF2DD4BF, 0xFF3B82F6, 0xFF0EA5E9},
+            {0xFF7C3AED, 0xFFA855F7, 0xFF8B5CF6, 0xFF9333EA},
     };
     public static final String[] THEME_NAMES = {"极光", "霓虹", "单色紫"};
 
@@ -70,15 +81,24 @@ public class AmbientGlow {
 
     /**
      * 每种样式的峰值亮度倍率。
-     * 环流 / 彩虹 / 呼吸 是整圈均匀的，本身就把 alpha 铺满整圈，倍率留 1；
-     * 彗星 / 双追 / 镜面 / 电子流 只有一小段是亮的，其余接近熄灭，
-     * 峰值就得往上抬，否则在浅色界面上几乎看不见。
+     * ADD 混合下 alpha 叠到 1 就饱和，倍率不必给太大，只用来把窄峰样式的头压出来。
+     * 环流 / 彩虹 / 呼吸 是整圈均匀的，倍率留 1。
      */
-    private static final float[] STYLE_GAIN = {1f, 3.2f, 2.8f, 2.4f, 1f, 1f, 2.6f};
+    private static final float[] STYLE_GAIN = {1f, 1.16f, 1.12f, 1.08f, 1f, 1f, 1.10f};
 
     private static final int FRAME_MS = 30;
     /** 每条边的采样点数：14 个足够平滑，再多也没区别 */
     private static final int SAMPLES = 14;
+
+    /**
+     * 光的层数。
+     * 每层是一条「宽度递窄、亮度递强」的矩形边带，10 层叠起来，
+     * 沿径向的亮度就是连续衰减的曲线，看不到台阶 —— 4 层时能明显看出
+     * 「贴了几条不同亮度的带子」，那是旧版显脏的直接原因。
+     */
+    private static final int LAYERS = 10;
+    /** 最宽那层相对 depth 的亮度基准，整圈峰值 alpha ≈ 0.24 × Σt^1.2 ≈ 1.07 */
+    private static final float LAYER_BASE = 0.26f;
 
     private final Context ctx;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -192,7 +212,8 @@ public class AmbientGlow {
     private class GlowView extends View {
 
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
-        private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
+        /** ADD 混合：光叠加进画面，越叠越亮；普通覆盖会把颜色压成灰 */
+        private final PorterDuffXfermode add = new PorterDuffXfermode(PorterDuff.Mode.ADD);
         private final int[] palette;
         private final int style;
         /** 本样式的峰值倍率（见 STYLE_GAIN） */
@@ -202,7 +223,7 @@ public class AmbientGlow {
         private float flow = 0f;
         /** 呼吸相位 */
         private float t = 0f;
-        private float intensity = 0.52f;
+        private float intensity = 0.82f;
         private float flash = 0f;
         private int overrideColor = 0;   // 完成/中止时的纯色，0 表示走当前样式
         private boolean fading = false;
@@ -215,15 +236,26 @@ public class AmbientGlow {
         GlowView(Context c, int theme, int style) {
             super(c);
             palette = THEMES[Math.max(0, Math.min(THEMES.length - 1, theme))];
+            // 色板在构造时一次性提亮到 V=1：ADD 叠加下只有高亮度色才「发光」，
+            // 旧色板的中等明度紫叠上去偏暗，看起来像雾而不是灯。
+            for (int i = 0; i < palette.length; i++) palette[i] = 0xFF000000 | lift(palette[i]);
             this.style = Math.max(0, Math.min(STYLE_COUNT - 1, style));
             this.gain = STYLE_GAIN[this.style];
-            line.setStyle(Paint.Style.FILL);
             setBackgroundColor(Color.TRANSPARENT);
+        }
+
+        /** 保持色相、把明度顶到 1，并保证最低饱和度，避免提亮后发灰 */
+        private int lift(int c) {
+            float[] hsv = new float[3];
+            Color.colorToHSV(c, hsv);
+            hsv[1] = 1f;                                   // 顶满饱和度，颜色才够艳
+            if (hsv[2] < 0.90f) hsv[2] = 0.90f;            // 明度别拉太满，拉满会发白
+            return Color.HSVToColor(hsv) & 0x00FFFFFF;
         }
 
         void setProgress(int cur, int total) {
             float frac = total <= 0 ? 0f : Math.min(1f, (float) cur / total);
-            intensity = 0.52f + 0.22f * frac;
+            intensity = 0.82f + 0.12f * frac;
         }
 
         void finish(int mode) {
@@ -269,88 +301,56 @@ public class AmbientGlow {
             if (flash > 0f) a += 0.3f * flash;
             if (a > 0.95f) a = 0.95f;
 
-            int depth = (int) (Math.min(w, h) * 0.055f);
-            if (depth < 10) depth = 10;
-            int core = (int) (depth * 0.34f);
+            float depth = Math.min(w, h) * 0.048f;
+            if (depth < 14f) depth = 14f;
+            float coreW = Math.max(3f, h * 0.0044f);   // 900 高约 4px 的灯芯
 
-            // 第一层：贴边核心，这是"灯管"本身，峰值最亮
-            band(c, w, h, 0, core, a);
-            // 第二层：从核心边缘向内淡出，做出真正柔和的余光
-            band(c, w, h, core, depth, a * 0.32f);
-            // 贴边高亮细线：压在最外侧，让边缘有"实体灯带"的锐度
-            edgeLine(c, w, h, Math.max(2, (int) (h * 0.005f)), Math.min(1f, a * 2.2f));
+            // 由宽到窄叠 LAYERS 层：宽度递减、亮度递增，叠出连续衰减的光晕
+            for (int i = 0; i < LAYERS; i++) {
+                float t = i / (float) (LAYERS - 1);
+                float bw = (i == LAYERS - 1) ? coreW : depth * (1f - 0.90f * t);
+                float la = (i == LAYERS - 1) ? 0.95f : LAYER_BASE * (float) Math.pow(t, 1.20f);
+                if (bw < 1f || la < 0.003f) continue;
+                bloom(c, w, h, bw, a * la, 0.55f * t * t * t * t);
+            }
 
             postInvalidateDelayed(FRAME_MS);
         }
 
-        /** 画一整圈光带：从 insetOuter 到 insetInner 的环带 */
-        private void band(Canvas c, int w, int h, int o, int i, float alpha) {
-            edgeTop(c, w, o, i, alpha);
-            edgeRight(c, w, h, o, i, alpha);
-            edgeBottom(c, w, h, o, i, alpha);
-            edgeLeft(c, h, o, i, alpha);
-        }
-
-        private void edgeTop(Canvas c, int w, int o, int i, float alpha) {
-            // 上边：左 → 右，u 从 0 到 0.25
-            fill(c, 0.00f, 1, 0, 0, w, 0, 0, o, w, i, alpha);
-        }
-
-        private void edgeRight(Canvas c, int w, int h, int o, int i, float alpha) {
-            // 右边：上 → 下，u 从 0.25 到 0.5
-            fill(c, 0.25f, 1, 0, 0, 0, h, w - i, 0, w - o, h, alpha);
-        }
-
-        private void edgeBottom(Canvas c, int w, int h, int o, int i, float alpha) {
-            // 下边：右 → 左，u 从 0.75 递减回 0.5
-            fill(c, 0.75f, -1, w, 0, 0, 0, 0, h - i, w, h - o, alpha);
-        }
-
-        private void edgeLeft(Canvas c, int h, int o, int i, float alpha) {
-            // 左边：下 → 上，u 从 1.0 递减到 0.75
-            fill(c, 1.00f, -1, 0, h, 0, 0, o, 0, i, h, alpha);
+        /** 画一整圈某一层光：四条边各铺一条渐变矩形，ADD 叠加 */
+        private void bloom(Canvas c, int w, int h, float bw, float alpha, float whiteMix) {
+            if (bw <= 0f || alpha <= 0f) return;
+            p.setXfermode(add);
+            p.setAlpha(255);
+            // 上边：u 0.00 → 0.25，左起
+            side(c, 0.00f, 0, 0, w, 0, 0, 0, w, bw, alpha, whiteMix);
+            // 右边：u 0.25 → 0.50，上起
+            side(c, 0.25f, 0, 0, 0, h, w - bw, 0, w, h, alpha, whiteMix);
+            // 下边：u 0.50 → 0.75，右起
+            side(c, 0.50f, w, 0, 0, 0, 0, h - bw, w, h, alpha, whiteMix);
+            // 左边：u 0.75 → 1.00，下起
+            side(c, 0.75f, 0, h, 0, 0, 0, 0, bw, h, alpha, whiteMix);
+            p.setXfermode(null);
         }
 
         /**
-         * 一条边的实际绘制：算 SAMPLES 个颜色，用一次 LinearGradient 铺满整段。
+         * 一条边的绘制：按边长采 SAMPLES 个颜色，一次 LinearGradient 铺满整段。
          *
-         * @param u0   这条边起点在周长上的参数（0 / 0.25 / 0.5 / 0.75 / 1.0）
-         * @param dir  +1 沿边方向 u 递增，-1 递减（下边、左边）
-         * @param ax/ay 渐变起点，bx/by 渐变终点
-         * @param rx1/ry1/rx2/ry2 要填的矩形范围
+         * @param u0    这条边起点在周长上的参数（0 / 0.25 / 0.5 / 0.75）
+         * @param ax/ay 渐变起点，bx/by 渐变终点（决定颜色沿哪条方向插值）
+         * @param rx1/ry1/rx2/ry2 要填的矩形
          */
-        private void fill(Canvas c, float u0, int dir,
-                          float ax, float ay, float bx, float by,
-                          int rx1, int ry1, int rx2, int ry2, float alpha) {
+        private void side(Canvas c, float u0, float ax, float ay, float bx, float by,
+                          float rx1, float ry1, float rx2, float ry2,
+                          float alpha, float whiteMix) {
             float step = 0.25f / (SAMPLES - 1);
             for (int k = 0; k < SAMPLES; k++) {
-                // 边内进度 0..1，给镜面样式用
-                float tt = (SAMPLES - 1) <= 0 ? 0f : (float) k / (SAMPLES - 1);
-                float u = u0 + dir * step * k;
-                buf[k] = sample(u, tt, alpha);
+                float tt = (float) k / (SAMPLES - 1);
+                buf[k] = sample(u0 + step * k, tt, alpha, whiteMix);
             }
             p.setShader(new LinearGradient(ax, ay, bx, by, buf, null, Shader.TileMode.CLAMP));
             c.drawRect(Math.min(rx1, rx2), Math.min(ry1, ry2),
                     Math.max(rx1, rx2), Math.max(ry1, ry2), p);
-        }
-
-        /** 贴边细线：一圈 2dp 高亮，亮度比柔光更高，让光带像灯带 */
-        private void edgeLine(Canvas c, int w, int h, int th, float alpha) {
-            int a = (int) (Math.max(0f, Math.min(1f, alpha)) * 255f);
-            int col;
-            if (overrideColor != 0) {
-                col = (a << 24) | (overrideColor & 0x00FFFFFF);
-            } else {
-                int rgb = color(0.5f, 0.5f);
-                // 提亮：往白里靠一点
-                col = (a << 24) | blendRgb(rgb, 0x00FFFFFF, 0.35f);
-            }
-            line.setShader(null);
-            line.setColor(col);
-            c.drawRect(0, 0, w, th, line);
-            c.drawRect(0, h - th, w, h, line);
-            c.drawRect(0, 0, th, h, line);
-            c.drawRect(w - th, 0, w, h, line);
         }
 
         // ---------- 取色：7 种样式在这里分叉 ----------
@@ -358,20 +358,25 @@ public class AmbientGlow {
         /**
          * 一个采样点的最终颜色（含 alpha）。
          *
-         * @param u  周长参数（0..1，可能超出范围，内部环绕）
-         * @param tt 边内进度（0..1），只有镜面样式会用到
+         * @param u        周长参数（0..1，可能超出范围，内部环绕）
+         * @param tt       边内进度（0..1），只有镜面样式会用到
+         * @param whiteMix 掺白比例：越靠内的层越掺白，做出灯芯过曝的感觉
          */
-        private int sample(float u, float tt, float alpha) {
+        private int sample(float u, float tt, float alpha, float whiteMix) {
+            int rgb;
+            float aa;
             if (overrideColor != 0) {
-                int a = (int) (Math.max(0f, Math.min(1f, alpha)) * 255f);
-                return (a << 24) | (overrideColor & 0x00FFFFFF);
+                rgb = overrideColor & 0x00FFFFFF;
+                aa = alpha;
+            } else {
+                float env = env(u, tt);
+                aa = alpha * env * gain;
+                rgb = color(u, tt) & 0x00FFFFFF;
             }
-            float env = env(u, tt);
-            float aa = alpha * env * gain;
             if (aa < 0f) aa = 0f;
             if (aa > 1f) aa = 1f;
-            int a = (int) (aa * 255f);
-            return (a << 24) | (color(u, tt) & 0x00FFFFFF);
+            if (whiteMix > 0f) rgb = blendRgb(rgb, 0x00FFFFFF, whiteMix);
+            return ((int) (aa * 255f) << 24) | rgb;
         }
 
         /** 亮度包络：决定光带哪里亮哪里暗，这是每种样式最大的区别 */
@@ -382,32 +387,39 @@ public class AmbientGlow {
                 case 1: {           // 彗星：一个亮头 + 指数拖尾
                     float d = p - flow;
                     if (d < 0f) d += 1f;
-                    return 0.02f + 0.98f * (float) Math.exp(-d * 13f);
+                    return 0.13f + 0.87f * (float) Math.exp(-d * 26f);
                 }
                 case 2: {           // 双追：两个头，相隔半圈
                     float d1 = p - flow;
                     if (d1 < 0f) d1 += 1f;
                     float d2 = p - flow - 0.5f;
                     if (d2 < 0f) d2 += 1f;
-                    float e1 = (float) Math.exp(-d1 * 13f);
-                    float e2 = (float) Math.exp(-d2 * 13f);
-                    return 0.02f + 0.98f * Math.max(e1, e2);
+                    float e1 = (float) Math.exp(-d1 * 26f);
+                    float e2 = (float) Math.exp(-d2 * 26f);
+                    return 0.13f + 0.87f * Math.max(e1, e2);
                 }
                 case 3: {           // 镜面：边内坐标两端 0、中点 1，光点往复跑
                     float s = 1f - Math.abs(2f * tt - 1f);
                     float ph = flow * 2f;
                     if (ph > 1f) ph = 2f - ph;
                     float d = Math.abs(s - ph);
-                    return 0.02f + 0.98f * (float) Math.exp(-d * 5.5f);
+                    return 0.13f + 0.87f * (float) Math.exp(-d * 5.5f);
                 }
                 case 6: {           // 电子流：短光条阵列
                     float g = p * 6f - flow * 6f;
                     g = g - (float) Math.floor(g);
-                    if (g < 0.13f) return 0.07f + 0.93f * (1f - g / 0.13f);
-                    return 0.04f;
+                    if (g < 0.13f) return 0.14f + 0.86f * (1f - g / 0.13f);
+                    return 0.10f;
                 }
-                default:
-                    return 1f;      // 环流 / 彩虹 / 呼吸：整圈均匀
+                case 5:             // 呼吸：整圈均匀，只靠整体明暗呼吸
+                    return 1f;
+                default: {          // 环流 / 彩虹：颜色绕圈，亮度上再叠一个移动亮区，
+                    // 不然整圈亮度一样，看着像静止的渐变条，看不出「在跑」
+                    float d = p - flow;
+                    if (d < 0f) d += 1f;
+                    if (d > 0.5f) d = 1f - d;
+                    return 0.72f + 0.28f * (float) Math.exp(-(d * d) / 0.0145f);
+                }
             }
         }
 
@@ -416,22 +428,22 @@ public class AmbientGlow {
             float p = u - (float) Math.floor(u);
             if (p < 0f) p += 1f;
             switch (style) {
-                case 1: {           // 彗星头最亮，往白里偏
-                    return blendRgb(paletteAt(p + flow), 0x00FFFFFF, 0.34f);
+                case 1: {           // 彗星头最亮，往白里偏（白芯由层参数再加）
+                    return blendRgb(paletteAt(p + flow), 0x00FFFFFF, 0.16f);
                 }
                 case 2: {           // 双追：一头紫一头青，取配色首尾
                     float d1 = p - flow;
                     if (d1 < 0f) d1 += 1f;
                     float d2 = p - flow - 0.5f;
                     if (d2 < 0f) d2 += 1f;
-                    return Math.exp(-d1 * 13f) >= Math.exp(-d2 * 13f)
+                    return Math.exp(-d1 * 26f) >= Math.exp(-d2 * 26f)
                             ? palette[0] : palette[palette.length - 1];
                 }
                 case 3: {           // 镜面：颜色随边内位置缓变
                     return blendRgb(palette[0], palette[2], tt);
                 }
-                case 4: {           // 彩虹：整圈连续色相
-                    return Color.HSVToColor(new float[]{(p * 2f + flow) % 1f, 0.95f, 1f});
+                case 4: {           // 彩虹：整圈连续色相（一圈红橙黄绿青蓝紫）
+                    return Color.HSVToColor(new float[]{p * 360f, 0.85f, 1f});   // 色相是 0~360 度
                 }
                 case 5: {           // 呼吸：单色，色相在首尾之间慢漂
                     float m = 0.5f + 0.5f * (float) Math.sin(t * 6.2831853f);

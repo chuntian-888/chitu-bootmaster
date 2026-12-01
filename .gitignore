@@ -20,3 +20,6 @@ local.properties
 *.bak
 *.tmp
 ~$*
+
+# 根目录的旧版源码副本（真正的源码在 app/src/main/java/...）
+/MainActivity.java

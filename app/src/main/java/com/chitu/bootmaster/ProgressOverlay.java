@@ -147,20 +147,24 @@ public class ProgressOverlay {
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
 
-        // v1.9.119：整条卡靠驾驶位，停止按钮从最右挪到最左 —— 主驾一伸手就够得到
+        // v1.9.120：整条卡靠驾驶位，按钮放最左，写全「停止」两个字（胶囊形，不是单个字）
         int stopD = tight ? 36 : 44;
+        int stopW = tight ? 84 : 96;
         stopBtn = new TextView(ctx);
-        stopBtn.setText("停");
-        sizePx(stopBtn, tight ? 18 : 20);
+        stopBtn.setText("停止");
+        sizePx(stopBtn, tight ? 17 : 19);
         stopBtn.setTextColor(0xFFFFE4E6);
         stopBtn.setIncludeFontPadding(false);
         stopBtn.setTypeface(Fonts.bold());
         stopBtn.setGravity(Gravity.CENTER);
+        stopBtn.setSingleLine(true);
+        stopBtn.setLetterSpacing(0.06f);
         GradientDrawable stopBg = new GradientDrawable();
-        stopBg.setColor(0x33EF4444);
+        stopBg.setColor(0x99EF4444);
         stopBg.setCornerRadius(Ui.px(stopD / 2f));
-        stopBg.setStroke(Math.max(1, Ui.px(1)), 0x80EF4444);
+        stopBg.setStroke(Math.max(1, Ui.px(1)), 0xCCEF4444);
         stopBtn.setBackground(stopBg);
+        stopBtn.setPadding(Ui.px(6), 0, Ui.px(6), 0);
         stopBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -174,7 +178,7 @@ public class ProgressOverlay {
                 Logger.i("用户点了进度浮窗上的「停止」");
             }
         });
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(Ui.px(stopD), Ui.px(stopD));
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(Ui.px(stopW), Ui.px(stopD));
         slp.rightMargin = Ui.px(14);
         head.addView(stopBtn, slp);
 

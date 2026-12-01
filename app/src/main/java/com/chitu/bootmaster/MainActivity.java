@@ -108,6 +108,8 @@ public class MainActivity extends Activity {
             "网盘：点「＋ 添加」挑几家，加进来再登录，文件直接下到 Download"};
 
     private Config cfg;
+    /** v1.9.118：高级设置里三行氛围灯的取值文本，套用「风格」后要同步刷新，所以提到字段 */
+    private TextView glowValTheme, glowValStyle, glowSubStyle, glowValPreset;
     private FrameLayout contentBox;
     private LinearLayout content;
     /** 拖拽时承载「浮起来那一行」的顶层容器（和应用界面同一坐标系） */
@@ -1073,6 +1075,16 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+            {"1.9.118", "氛围灯按「低饱和 + 柔边 + 少撞色 + 有层次」整体重做，并把两行改成点开选：\n"
+                    + "· 配色 3 → 7 套，全部同色系低饱和：极光 / 霓虹 / 单色紫 / 雾蓝 / 冷白 / 紫蓝 / 蓝紫青绿\n"
+                    + "· 色板不再顶满饱和度，压到 0.52 上限、0.22 下限，深底上不再出刺眼霓虹\n"
+                    + "· 样式 7 → 11 种，新增柔焦（整圈雾光无硬边）/ 流光（贴边一条细亮线）/ 四角（四角向边中衰减）/ 上下（上下为主、左右极淡）\n"
+                    + "· 光带深度收到屏高 7.6% 的宽雾面，灯芯降到 2px、不再过曝成白边\n"
+                    + "· 叠层从 10 加到 12：每层基准 alpha 0.20、按 t^1.35 递增到芯层 0.52，衰减连续、没有亮度台阶\n"
+                    + "· 新增「氛围灯风格」一行：磨砂柔焦 / 线性流光 / 四角微光 / 上下呼吸，点一下同时套好配色和样式\n"
+                    + "· 「氛围灯配色」「氛围灯样式」两行不再点一下循环换一档，改成点开一张列表，每项带一句说明\n"
+                    + "· 单独改配色或样式后，风格 pill 自动变「自定义」，不会再假显示某个预设\n"
+                    + "· 设置页滑 6 次：462 帧、Janky 0%、50th 5ms、99th 13ms；包体不变 460,452 字节"},
             {"1.9.117", "氛围灯整体重做画法，解决上一版「一圈灰雾、像贴了几条色带」的问题：\n"
                     + "· 改用 ADD 混合叠加：光往画面上「加」而不是盖住，半透明色压在暗底上不再被稀释成灰\n"
                     + "· 一条灯由 10 层递窄的光叠出来，沿径向连续衰减，4 层时那种亮度台阶消失\n"
@@ -3765,7 +3777,7 @@ public class MainActivity extends Activity {
             }
         }));
         // v1.9.111：启动过程屏幕氛围灯（四边环流内发光）
-        c2.addView(toggle("启动过程氛围灯", "屏幕四边紫粉环流内发光，启动时亮起、完成后转青绿淡出；需悬浮窗权限", cfg.ambientGlow, new OnToggle() {
+        c2.addView(toggle("启动过程氛围灯", "屏幕四边一圈低饱和柔光，启动时缓缓亮起、完成后淡出；需悬浮窗权限", cfg.ambientGlow, new OnToggle() {
             @Override
             public void onToggle(boolean v) {
                 cfg.ambientGlow = v;
@@ -3776,7 +3788,58 @@ public class MainActivity extends Activity {
                 }
             }
         }));
-        // v1.9.112：氛围灯配色（点一下换一档，循环 极光 → 霓虹 → 单色紫）
+        // v1.9.118：推荐风格（4 档，点开就是一张列表，选中直接套用配色 + 样式）
+        {
+            LinearLayout rowG = Ui.row(this);
+            rowG.setPadding(0, Ui.px(12), 0, Ui.px(12));
+            LinearLayout boxG = new LinearLayout(this);
+            boxG.setOrientation(LinearLayout.VERTICAL);
+            boxG.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+            boxG.addView(Ui.text(this, "氛围灯风格", 24, Ui.TEXT, false));
+            TextView subG = Ui.text(this, "四套现成搭配，点一下同时把配色和样式配好", 17, Ui.TEXT_SUB, false);
+            Ui.marginTop(subG, 4);
+            boxG.addView(subG);
+            rowG.addView(boxG);
+            final int g0 = cfg.glowPreset;
+            final TextView valG = Ui.text(this,
+                    (g0 >= 0 && g0 < AmbientGlow.PRESET_NAMES.length) ? AmbientGlow.PRESET_NAMES[g0] : "自定义",
+                    19, 0xFFC9B6FF, true);
+            glowValPreset = valG;
+            valG.setBackground(Ui.pill(0x1F8B5CF6, 0x598B5CF6));
+            valG.setPadding(Ui.px(16), Ui.px(7), Ui.px(16), Ui.px(8));
+            rowG.addView(valG);
+            rowG.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    final Dlg d = Dlg.make(MainActivity.this, "氛围灯风格", "选中即同时套用配色和样式，之后还能在下面两行单独微调");
+                    for (int i = 0; i < AmbientGlow.PRESET_NAMES.length; i++) {
+                        d.item(AmbientGlow.PRESET_NAMES[i] + "  ·  " + AmbientGlow.PRESET_DESC[i], i, new Dlg.OnIndex() {
+                            @Override
+                            public void on(int k) {
+                                cfg.glowPreset = k;
+                                cfg.glowTheme = AmbientGlow.PRESETS[k][0];
+                                cfg.glowStyle = AmbientGlow.PRESETS[k][1];
+                                save();
+                                valG.setText(AmbientGlow.PRESET_NAMES[k]);
+                                toast("风格：" + AmbientGlow.PRESET_NAMES[k] + "（配色 "
+                                        + AmbientGlow.THEME_NAMES[cfg.glowTheme] + "，样式 "
+                                        + AmbientGlow.STYLE_NAMES[cfg.glowStyle] + "）");
+                                d.dismiss();
+                                if (glowValTheme != null) glowValTheme.setText(AmbientGlow.THEME_NAMES[cfg.glowTheme]);
+                                if (glowValStyle != null) {
+                                    glowValStyle.setText(AmbientGlow.STYLE_NAMES[cfg.glowStyle]);
+                                    glowSubStyle.setText(AmbientGlow.STYLE_DESC[cfg.glowStyle]);
+                                }
+                            }
+                        });
+                    }
+                    d.show();
+                }
+            });
+            Ui.press(rowG);
+            c2.addView(rowG);
+        }
+        // v1.9.118：氛围灯配色（点开列表选，不再是点一下切一档）
         {
             LinearLayout rowT = Ui.row(this);
             rowT.setPadding(0, Ui.px(12), 0, Ui.px(12));
@@ -3788,24 +3851,37 @@ public class MainActivity extends Activity {
             Ui.marginTop(subT, 4);
             boxT.addView(subT);
             rowT.addView(boxT);
-            final TextView valT = Ui.text(this, AmbientGlow.THEME_NAMES[Math.max(0, Math.min(2, cfg.glowTheme))],
-                    19, 0xFFC9B6FF, true);
+            final int t0 = Math.max(0, Math.min(AmbientGlow.THEME_NAMES.length - 1, cfg.glowTheme));
+            final TextView valT = Ui.text(this, AmbientGlow.THEME_NAMES[t0], 19, 0xFFC9B6FF, true);
+            glowValTheme = valT;
             valT.setBackground(Ui.pill(0x1F8B5CF6, 0x598B5CF6));
             valT.setPadding(Ui.px(16), Ui.px(7), Ui.px(16), Ui.px(8));
             rowT.addView(valT);
             rowT.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    cfg.glowTheme = (cfg.glowTheme + 1) % AmbientGlow.THEME_NAMES.length;
-                    valT.setText(AmbientGlow.THEME_NAMES[cfg.glowTheme]);
-                    save();
-                    toast("氛围灯配色：" + AmbientGlow.THEME_NAMES[cfg.glowTheme]);
+                    final Dlg d = Dlg.make(MainActivity.this, "氛围灯配色", "全部低饱和同色系，不会再出现撞色彩条");
+                    for (int i = 0; i < AmbientGlow.THEME_NAMES.length; i++) {
+                        d.item(AmbientGlow.THEME_NAMES[i] + "  ·  " + AmbientGlow.THEME_DESC[i], i, new Dlg.OnIndex() {
+                            @Override
+                            public void on(int k) {
+                                cfg.glowTheme = k;
+                                cfg.glowPreset = -1;
+                                valT.setText(AmbientGlow.THEME_NAMES[k]);
+                                if (glowValPreset != null) glowValPreset.setText("自定义");
+                                save();
+                                toast("氛围灯配色：" + AmbientGlow.THEME_NAMES[k]);
+                                d.dismiss();
+                            }
+                        });
+                    }
+                    d.show();
                 }
             });
             Ui.press(rowT);
             c2.addView(rowT);
         }
-        // v1.9.116：氛围灯样式（7 种，点一下换一档，副标题跟着换说明）
+        // v1.9.118：氛围灯样式（11 种，点开列表选，副标题跟着换说明）
         {
             LinearLayout rowS = Ui.row(this);
             rowS.setPadding(0, Ui.px(12), 0, Ui.px(12));
@@ -3815,21 +3891,35 @@ public class MainActivity extends Activity {
             boxS.addView(Ui.text(this, "氛围灯样式", 24, Ui.TEXT, false));
             final int s0 = Math.max(0, Math.min(AmbientGlow.STYLE_COUNT - 1, cfg.glowStyle));
             final TextView subS = Ui.text(this, AmbientGlow.STYLE_DESC[s0], 17, Ui.TEXT_SUB, false);
+            glowSubStyle = subS;
             Ui.marginTop(subS, 4);
             boxS.addView(subS);
             rowS.addView(boxS);
             final TextView valS = Ui.text(this, AmbientGlow.STYLE_NAMES[s0], 19, 0xFFC9B6FF, true);
+            glowValStyle = valS;
             valS.setBackground(Ui.pill(0x1F8B5CF6, 0x598B5CF6));
             valS.setPadding(Ui.px(16), Ui.px(7), Ui.px(16), Ui.px(8));
             rowS.addView(valS);
             rowS.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    cfg.glowStyle = (cfg.glowStyle + 1) % AmbientGlow.STYLE_COUNT;
-                    valS.setText(AmbientGlow.STYLE_NAMES[cfg.glowStyle]);
-                    subS.setText(AmbientGlow.STYLE_DESC[cfg.glowStyle]);
-                    save();
-                    toast("氛围灯样式：" + AmbientGlow.STYLE_NAMES[cfg.glowStyle]);
+                    final Dlg d = Dlg.make(MainActivity.this, "氛围灯样式", "前 7 种是流光类，后 4 种是柔光类；选完可以点「试看 8 秒」");
+                    for (int i = 0; i < AmbientGlow.STYLE_COUNT; i++) {
+                        d.item(AmbientGlow.STYLE_NAMES[i] + "  ·  " + AmbientGlow.STYLE_DESC[i], i, new Dlg.OnIndex() {
+                            @Override
+                            public void on(int k) {
+                                cfg.glowStyle = k;
+                                cfg.glowPreset = -1;
+                                valS.setText(AmbientGlow.STYLE_NAMES[k]);
+                                subS.setText(AmbientGlow.STYLE_DESC[k]);
+                                if (glowValPreset != null) glowValPreset.setText("自定义");
+                                save();
+                                toast("氛围灯样式：" + AmbientGlow.STYLE_NAMES[k]);
+                                d.dismiss();
+                            }
+                        });
+                    }
+                    d.show();
                 }
             });
             Ui.press(rowS);

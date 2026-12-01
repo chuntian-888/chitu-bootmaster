@@ -16,8 +16,8 @@
 <p align="center">
   <img src="https://img.shields.io/badge/platform-Android%20x86%20%7C%208.0-0aa2c0?style=flat-square&logo=android&logoColor=white" alt="platform">
   <img src="https://img.shields.io/badge/client-%E8%BD%A6%E6%9C%BA%2012.3%22-7C3AED?style=flat-square" alt="client">
-  <a href="https://github.com/chuntian-888/chitu-bootmaster-releases/releases/latest"><img src="https://img.shields.io/badge/release-v1.9.117-EC4899?style=flat-square" alt="release"></a>
-  <a href="https://github.com/chuntian-888/chitu-bootmaster-releases/releases"><img src="https://img.shields.io/badge/versions-110-brightgreen?style=flat-square" alt="versions"></a>
+  <a href="https://github.com/chuntian-888/chitu-bootmaster-releases/releases/latest"><img src="https://img.shields.io/badge/release-v1.9.118-EC4899?style=flat-square" alt="release"></a>
+  <a href="https://github.com/chuntian-888/chitu-bootmaster-releases/releases"><img src="https://img.shields.io/badge/versions-111-brightgreen?style=flat-square" alt="versions"></a>
   <img src="https://img.shields.io/badge/size-0.44%20MB-FFB000?style=flat-square" alt="size">
   <img src="https://img.shields.io/badge/minSdk-21-4B5563?style=flat-square" alt="minSdk">
   <img src="https://img.shields.io/badge/build-Gradle%208.4-02303A?style=flat-square&logo=gradle&logoColor=white" alt="build">
@@ -116,11 +116,12 @@
 
 ## 下载与安装
 
-**全部安装包都发在下载专区 [chitu-bootmaster-releases](https://github.com/chuntian-888/chitu-bootmaster-releases)** —— v1.2.0 到 v1.9.117 共 111 个 APK、110 个版本，点进去按版本号下附件即可，无需登录 GitHub。
+**全部安装包都发在下载专区 [chitu-bootmaster-releases](https://github.com/chuntian-888/chitu-bootmaster-releases)** —— v1.2.0 到 v1.9.118 共 112 个 APK、111 个版本，点进去按版本号下附件即可，无需登录 GitHub。
 
 | 文件 | 版本 | 体积 | 说明 |
 |---|---|---|---|
-| [`dist/chitu_v1.9.117.apk`](dist/chitu_v1.9.117.apk) | 1.9.117 (128) | 460,452 字节 | **当前版**，氛围灯重做：ADD 混合 + 10 层连续衰减 + 同色系配色，修掉彩虹色相 bug |
+| [`dist/chitu_v1.9.118.apk`](dist/chitu_v1.9.118.apk) | 1.9.118 (129) | 460,452 字节 | **当前版**，氛围灯转低饱和柔光：7 配色 × 11 样式 + 4 套一键风格，配色/样式改为点开选 |
+| [`dist/chitu_v1.9.117.apk`](dist/chitu_v1.9.117.apk) | 1.9.117 (128) | 460,452 字节 | ADD 混合 + 10 层连续衰减 + 同色系配色，修掉彩虹色相 bug |
 | [`dist/chitu_v1.9.116.apk`](dist/chitu_v1.9.116.apk) | 1.9.116 (127) | 456,356 字节 | 氛围灯 7 种样式：环流 / 彗星 / 双追 / 镜面 / 彩虹 / 呼吸 / 电子流 |
 | [`dist/chitu_v1.9.115.apk`](dist/chitu_v1.9.115.apk) | 1.9.115 (126) | 456,356 字节 | 上一版，撤掉 Kotlin 回到纯 Java，包体 1.01 → 0.44 MB |
 | [`dist/chitu_v1.9.114.apk`](dist/chitu_v1.9.114.apk) | 1.9.114 (125) | 1,059,141 字节 | 上一版，日志带出处坐标 + 崩溃守门人 + 区段地图 |
@@ -137,7 +138,7 @@
 MD5 与历代蓝奏云分享码见 [`docs/版本与安装包清单.md`](docs/版本与安装包清单.md)（当前版 MD5 `656546BB5BEAF8ACE5957811DA63DE2D`）。
 
 ```bash
-adb install -r -t dist/chitu_v1.9.117.apk
+adb install -r -t dist/chitu_v1.9.118.apk
 ```
 
 首次打开会要求四项权限（悬浮窗、电池优化白名单、通知、开机自启），按提示逐项开启即可。
@@ -171,7 +172,7 @@ java -jar $ANDROID_HOME/build-tools/33.0.1/lib/apksigner.jar sign \
 ## 技术要点
 
 - **定位体系（v1.9.114 起）**：日志每行自带 `[类名.方法名:行号]`；未捕获异常由 `CrashGuard` 落盘到 `crash_log.txt`（堆栈 + 最后 60 行日志 + 当时页面）；`MainActivity` 切成 M01–M18 十八段；每个源文件头部有「模块地图」。排查入口见 [docs/架构与排障.md](docs/架构与排障.md)。
-- **氛围灯样式（v1.9.116 起，v1.9.117 重做画法）**：AmbientGlow 里 7 种包络 + 3 套配色，配置项 glowStyle（0 环流 / 1 彗星 / 2 双追 / 3 镜面 / 4 彩虹 / 5 呼吸 / 6 电子流）× glowTheme（0 极光 / 1 霓虹 / 2 单色紫）。画法是 ADD 混合叠 10 层递窄的光（最外 43px、最内 4px 灯芯），沿径向连续衰减，每帧 40 次 LinearGradient，30fps。
+- **氛围灯样式（v1.9.116 起，v1.9.117 重做画法，v1.9.118 转低饱和柔光）**：AmbientGlow 里 11 种包络 + 7 套低饱和配色，配置项 glowStyle（0 环流 / 1 彗星 / 2 双追 / 3 镜面 / 4 彩虹 / 5 呼吸 / 6 电子流 / 7 柔焦 / 8 流光 / 9 四角 / 10 上下）× glowTheme（0 极光 / 1 霓虹 / 2 单色紫 / 3 雾蓝 / 4 冷白 / 5 紫蓝 / 6 蓝紫青绿），另有 glowPreset（0~3 对应四套一键风格，-1 表示自定义）。画法是 ADD 混合叠 12 层递窄的光（最外约 68px 雾面、最内 2px 灯芯），饱和度压到 0.52 上限，沿径向连续衰减，30fps。
 
 **架构（v1.9.115 起）**：纯 Java 主干（30 个类，`MainActivity` 7000 行未动）+ 一个 4 KB 的 C++ 原生库（`app/src/main/cpp/glowcore.cpp` → `libglowcore.so`，一次 JNI 算完整条边的三点取色 + 呼吸包络）。v1.9.113 曾引入 Kotlin 层做过对照，实测只为 100 行代码的语法便利付出 0.57 MB 包体（整份 kotlin-stdlib，988 个类），v1.9.115 已撤掉改回 Java，逻辑与 JNI 出口一字不差，加载失败仍回退 JVM 实现。
 - **开机自启链路**：`BootReceiver` 监听 `BOOT_COMPLETED` / `QUICKBOOT_POWERON` / `MY_PACKAGE_REPLACED` → 起 `BootService`（前台服务）→ 先挂 1px 临时悬浮窗拿「可见窗口」资格 → 再拉起目标应用 → 结束后移除。

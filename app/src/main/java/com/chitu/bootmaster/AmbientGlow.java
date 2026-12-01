@@ -51,22 +51,57 @@ import android.view.WindowManager;
 public class AmbientGlow {
 
     /**
-     * 配色：极光 / 霓虹 / 单色紫。
+     * 配色：7 套，全部是「低饱和同色系」。
      *
-     * v1.9.117 起每套都是「同色系小幅渐变」，色相跨度控制在几十度内。
-     * 旧版是紫 / 蓝 / 青 / 粉四个撞色分给四条边，12.3 寸长边框上就是四根彩条，
-     * 看着廉价 —— 这是「丑」的主要来源之一。
+     * v1.9.118 起刻意把饱和度和色相跨度一起压下来：
+     * 高饱和 + 四个撞色是「刺眼霓虹、廉价感」的直接来源，
+     * 这里每套只在一个色相区间里做小幅过渡，整圈看起来是一层雾光而不是彩条。
      */
     public static final int[][] THEMES = {
-            {0xFF8B5CF6, 0xFFA855F7, 0xFFD946EF, 0xFF7C3AED},
-            {0xFF06B6D4, 0xFF2DD4BF, 0xFF3B82F6, 0xFF0EA5E9},
-            {0xFF7C3AED, 0xFFA855F7, 0xFF8B5CF6, 0xFF9333EA},
+            {0xFFB79CFF, 0xFFC4A8F5, 0xFFD8A6E8, 0xFFA996F2},   // 极光（柔和紫粉）
+            {0xFF8FD3E8, 0xFF9BC8E0, 0xFF8FB0E6, 0xFFA6D8E0},   // 霓虹（柔和青蓝）
+            {0xFFA78BFA, 0xFFB49CF7, 0xFF9E86E8, 0xFFAB93F0},   // 单色紫
+            {0xFF9FC2F0, 0xFFAECBEB, 0xFF8FB4E8, 0xFFB8D4F2},   // 雾蓝（磨砂冰蓝）
+            {0xFFDCE6F5, 0xFFC8D6EC, 0xFFB7CBEA, 0xFFE3ECF8},   // 冷白（冷白微蓝）
+            {0xFF9AA8E8, 0xFFA7B4F0, 0xFF8E9BE0, 0xFFB0BCF5},   // 紫蓝（暗态微光）
+            {0xFF8FB0E6, 0xFF9BC2E0, 0xFF8FD4C8, 0xFF9FBDE8},   // 蓝紫青绿
     };
-    public static final String[] THEME_NAMES = {"极光", "霓虹", "单色紫"};
+    public static final String[] THEME_NAMES = {"极光", "霓虹", "单色紫", "雾蓝", "冷白", "紫蓝", "蓝紫青绿"};
+    /** 每套配色一句说明，选择列表里跟在名字后面 */
+    public static final String[] THEME_DESC = {
+            "柔和紫粉，整圈像一层雾光",
+            "柔和青蓝，偏清冷",
+            "单一紫，最稳最安静",
+            "磨砂冰蓝，通透干净",
+            "冷白微蓝，最利落",
+            "紫蓝，暗态下的微光",
+            "蓝紫到青绿，最放松",
+    };
+
+    /**
+     * 4 套「推荐风格」：不是新画法，而是一组现成的搭配（配色 + 样式），
+     * 点一下就同时把配色和样式配好，省得自己一档档试。
+     */
+    public static final String[] PRESET_NAMES = {"磨砂柔焦", "线性流光", "四角微光", "上下呼吸"};
+    public static final String[] PRESET_DESC = {
+            "低饱和雾光，整圈柔化无硬边，最耐看",
+            "贴边一条细亮线，整圈缓慢呼吸，最利落",
+            "光从四角向内衰减，全对称，最低调",
+            "上下边为主、左右极淡，蓝紫到青绿",
+    };
+    /** 每套风格对应的 {配色下标, 样式下标} */
+    public static final int[][] PRESETS = {
+            {3, 7},
+            {4, 8},
+            {5, 9},
+            {6, 10},
+    };
 
     /** 样式数量与名字 */
-    public static final int STYLE_COUNT = 7;
-    public static final String[] STYLE_NAMES = {"环流", "彗星", "双追", "镜面", "彩虹", "呼吸", "电子流"};
+    public static final int STYLE_COUNT = 11;
+    public static final String[] STYLE_NAMES = {
+            "环流", "彗星", "双追", "镜面", "彩虹", "呼吸", "电子流",
+            "柔焦", "流光", "四角", "上下"};
 
     /** 每种样式的一行说明，设置页显示用 */
     public static final String[] STYLE_DESC = {
@@ -77,14 +112,24 @@ public class AmbientGlow {
             "整圈连续色相循环，像一条 RGB 灯带",
             "整圈单色，随呼吸整体明暗，最安静",
             "短光条阵列沿边框流动，像数据包在跑",
+            "整圈匀开的一层雾光，像磨砂玻璃后透出来，无硬边",
+            "贴边一条细亮线，整圈缓慢呼吸，最利落",
+            "光从四角向边中衰减，左右上下全对称，最低调",
+            "上下边为主、左右极淡，蓝紫到青绿平缓过渡",
     };
 
     /**
      * 每种样式的峰值亮度倍率。
      * ADD 混合下 alpha 叠到 1 就饱和，倍率不必给太大，只用来把窄峰样式的头压出来。
-     * 环流 / 彩虹 / 呼吸 是整圈均匀的，倍率留 1。
+     * 整圈均匀的样式倍率留 1。
      */
-    private static final float[] STYLE_GAIN = {1f, 1.16f, 1.12f, 1.08f, 1f, 1f, 1.10f};
+    private static final float[] STYLE_GAIN = {1f, 1.16f, 1.12f, 1.08f, 1f, 1f, 1.10f, 1f, 1.30f, 1.16f, 1f};
+
+    /**
+     * 每种样式的光带宽度倍率。
+     * 只有「流光」是刻意做成窄带（贴边一条细线），其余都按满深度铺开。
+     */
+    private static final float[] STYLE_DEPTH = {1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 0.46f, 1f, 1f};
 
     private static final int FRAME_MS = 30;
     /** 每条边的采样点数：14 个足够平滑，再多也没区别 */
@@ -92,12 +137,12 @@ public class AmbientGlow {
 
     /**
      * 光的层数。
-     * 每层是一条「宽度递窄、亮度递强」的矩形边带，10 层叠起来，
+     * 每层是一条「宽度递窄、亮度递强」的矩形边带，12 层叠起来，
      * 沿径向的亮度就是连续衰减的曲线，看不到台阶 —— 4 层时能明显看出
      * 「贴了几条不同亮度的带子」，那是旧版显脏的直接原因。
      */
-    private static final int LAYERS = 10;
-    /** 最宽那层相对 depth 的亮度基准，整圈峰值 alpha ≈ 0.24 × Σt^1.2 ≈ 1.07 */
+    private static final int LAYERS = 12;
+    /** 最宽那层相对 depth 的亮度基准 */
     private static final float LAYER_BASE = 0.26f;
 
     private final Context ctx;
@@ -223,7 +268,7 @@ public class AmbientGlow {
         private float flow = 0f;
         /** 呼吸相位 */
         private float t = 0f;
-        private float intensity = 0.82f;
+        private float intensity = 0.80f;
         private float flash = 0f;
         private int overrideColor = 0;   // 完成/中止时的纯色，0 表示走当前样式
         private boolean fading = false;
@@ -248,14 +293,15 @@ public class AmbientGlow {
         private int lift(int c) {
             float[] hsv = new float[3];
             Color.colorToHSV(c, hsv);
-            hsv[1] = 1f;                                   // 顶满饱和度，颜色才够艳
-            if (hsv[2] < 0.90f) hsv[2] = 0.90f;            // 明度别拉太满，拉满会发白
+            hsv[1] = Math.min(hsv[1], 0.52f);                // 压住饱和度：刺眼霓虹的根源
+            if (hsv[1] < 0.22f) hsv[1] = 0.22f;             // 别压成灰
+            if (hsv[2] < 0.90f) hsv[2] = 0.90f;            // 明度抬上来，光才通透
             return Color.HSVToColor(hsv) & 0x00FFFFFF;
         }
 
         void setProgress(int cur, int total) {
             float frac = total <= 0 ? 0f : Math.min(1f, (float) cur / total);
-            intensity = 0.82f + 0.12f * frac;
+            intensity = 0.80f + 0.10f * frac;
         }
 
         void finish(int mode) {
@@ -301,17 +347,17 @@ public class AmbientGlow {
             if (flash > 0f) a += 0.3f * flash;
             if (a > 0.95f) a = 0.95f;
 
-            float depth = Math.min(w, h) * 0.048f;
+            float depth = Math.min(w, h) * 0.076f * STYLE_DEPTH[style];
             if (depth < 14f) depth = 14f;
-            float coreW = Math.max(3f, h * 0.0044f);   // 900 高约 4px 的灯芯
+            float coreW = Math.max(2f, h * 0.0026f);   // 900 高约 2px 的灯芯，细一点才不刺眼
 
             // 由宽到窄叠 LAYERS 层：宽度递减、亮度递增，叠出连续衰减的光晕
             for (int i = 0; i < LAYERS; i++) {
                 float t = i / (float) (LAYERS - 1);
                 float bw = (i == LAYERS - 1) ? coreW : depth * (1f - 0.90f * t);
-                float la = (i == LAYERS - 1) ? 0.95f : LAYER_BASE * (float) Math.pow(t, 1.20f);
+                float la = (i == LAYERS - 1) ? 0.52f : LAYER_BASE * (float) Math.pow(t, 1.35f);
                 if (bw < 1f || la < 0.003f) continue;
-                bloom(c, w, h, bw, a * la, 0.55f * t * t * t * t);
+                bloom(c, w, h, bw, a * la, 0.16f * t * t * t * t);
             }
 
             postInvalidateDelayed(FRAME_MS);
@@ -411,6 +457,20 @@ public class AmbientGlow {
                     if (g < 0.13f) return 0.14f + 0.86f * (1f - g / 0.13f);
                     return 0.10f;
                 }
+                case 7:             // 柔焦：整圈匀开，不加任何亮区，就是一层雾光
+                    return 1f;
+                case 8:             // 流光：整圈缓慢呼吸，节奏比「呼吸」更慢
+                    return 0.70f + 0.30f * (0.5f + 0.5f * (float) Math.sin(t * 3.1415927f));
+                case 9: {           // 四角：离最近的角越远越暗，四角最亮
+                    float d = Math.min(Math.min(Math.abs(p), Math.abs(p - 0.25f)),
+                            Math.min(Math.abs(p - 0.5f), Math.min(Math.abs(p - 0.75f), Math.abs(p - 1f))));
+                    return 0.20f + 0.80f * (float) Math.exp(-d * 7f);
+                }
+                case 10: {          // 上下：上下边亮、左右边暗，余弦过渡，配缓慢呼吸
+                    float w = 0.5f + 0.5f * (float) Math.cos(4f * 3.1415927f * (p - 0.125f));
+                    float br = 0.55f + 0.45f * (0.5f + 0.5f * (float) Math.sin(t * 3.1415927f));
+                    return (0.16f + 0.84f * w) * br;
+                }
                 case 5:             // 呼吸：整圈均匀，只靠整体明暗呼吸
                     return 1f;
                 default: {          // 环流 / 彩虹：颜色绕圈，亮度上再叠一个移动亮区，
@@ -453,6 +513,14 @@ public class AmbientGlow {
                     int i = ((int) (p * 6f)) & 1;
                     return i == 0 ? palette[0] : palette[2];
                 }
+                case 7:             // 柔焦：色相几乎不动，极慢漂移，像雾后透光
+                    return paletteAt(p * 0.30f + flow * 0.10f);
+                case 8:             // 流光：偏冷白的一条细线
+                    return blendRgb(palette[1], 0x00FFFFFF, 0.32f);
+                case 9:             // 四角：同色系里缓变
+                    return paletteAt(p * 0.30f + 0.12f);
+                case 10:            // 上下：首色到尾色横向过渡（蓝紫 → 青绿）
+                    return blendRgb(palette[0], palette[2], p);
                 default:            // 环流：沿周长绕调色板
                     return paletteAt(p + flow);
             }

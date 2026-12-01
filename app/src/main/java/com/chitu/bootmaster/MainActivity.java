@@ -283,55 +283,58 @@ public class MainActivity extends Activity {
         navBox.addView(navCol);
         rail.addView(navBox);
 
-        // —— 中段留白点缀（v1.9.105）：淡闪电水印 + 渐变短线 + 标语，把导航和版本号之间的大空档填起来 ——
-        LinearLayout filler = new LinearLayout(this);
-        filler.setOrientation(LinearLayout.VERTICAL);
-        filler.setGravity(Gravity.CENTER);
-        filler.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1f));
+        // —— 中段留白（v1.9.110 重做）：去掉半透明大闪电与孤立渐变线的堆叠，
+        //    只留弹性空白，让视觉重心落在底部那张「身份卡」上 ——
+        View spacer = new View(this);
+        spacer.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1f));
+        rail.addView(spacer);
 
-        NavIcon mark = new NavIcon(this, NavIcon.LOGO);
-        mark.setIconColor(0xFF9F72FF);
-        mark.setAlpha(0.16f);
-        filler.addView(mark, new LinearLayout.LayoutParams(Ui.px(p ? 80 : 116), Ui.px(p ? 80 : 116)));
+        // —— 底部身份卡：应用名 + 标语 + 分隔线 + 版本胶囊 + 平台，一块收住，不再散着飘 ——
+        LinearLayout brandCard = new LinearLayout(this);
+        brandCard.setOrientation(LinearLayout.VERTICAL);
+        brandCard.setGravity(Gravity.CENTER_HORIZONTAL);
+        brandCard.setBackground(Ui.bgStroke(Ui.CARD, 20, Ui.LINE, 1));
+        brandCard.setPadding(Ui.px(p ? 12 : 16), Ui.px(p ? 16 : 20),
+                Ui.px(p ? 12 : 16), Ui.px(p ? 14 : 18));
+        Ui.shadow(brandCard, 8);
+        LinearLayout.LayoutParams bclp = new LinearLayout.LayoutParams(-1, -2);
+        bclp.topMargin = Ui.px(p ? 12 : 16);
+        brandCard.setLayoutParams(bclp);
 
-        View glowLine = new View(this);
-        glowLine.setBackground(Ui.grad(new int[]{0xCC8B5CF6, 0xCCEC4899}, 999));
-        LinearLayout.LayoutParams gllp = new LinearLayout.LayoutParams(Ui.px(p ? 48 : 64), Ui.px(3));
-        gllp.topMargin = Ui.px(p ? 14 : 18);
-        glowLine.setLayoutParams(gllp);
-        filler.addView(glowLine);
+        TextView brandName = Ui.text(this, "赤兔自启", p ? 19 : 22, Ui.TEXT, true);
+        brandName.setGravity(Gravity.CENTER);
+        brandName.setSingleLine(true);
+        brandCard.addView(brandName);
 
-        TextView slogan = Ui.text(this, "开机一把过", p ? 18 : 20, 0x73FFFFFF, false);
-        slogan.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams slp2 = new LinearLayout.LayoutParams(-1, -2);
-        slp2.topMargin = Ui.px(p ? 11 : 13);
-        slogan.setLayoutParams(slp2);
-        filler.addView(slogan);
-        rail.addView(filler);
+        TextView brandTag = Ui.text(this, "开机一把过", p ? 14 : 16, 0xFF8E8E9C, false);
+        brandTag.setGravity(Gravity.CENTER);
+        brandTag.setSingleLine(true);
+        Ui.marginTop(brandTag, p ? 4 : 5);
+        brandCard.addView(brandTag);
 
-        // —— 底部：版本号大字 + 平台说明（原来 13 号小字贴在底边，太不起眼） ——
-        LinearLayout foot = new LinearLayout(this);
-        foot.setOrientation(LinearLayout.VERTICAL);
-        foot.setGravity(Gravity.CENTER_HORIZONTAL);
-        foot.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
+        View brandRule = new View(this);
+        brandRule.setBackground(Ui.grad(new int[]{0x668B5CF6, 0x00EC4899}, 999));
+        LinearLayout.LayoutParams brlp = new LinearLayout.LayoutParams(-1, Math.max(1, Ui.px(1)));
+        brlp.topMargin = Ui.px(p ? 13 : 16);
+        brlp.bottomMargin = Ui.px(p ? 11 : 14);
+        brandRule.setLayoutParams(brlp);
+        brandCard.addView(brandRule);
 
-        View footRule = new View(this);
-        footRule.setBackground(Ui.grad(new int[]{0x338B5CF6, 0x33EC4899}, 999));
-        LinearLayout.LayoutParams frlp = new LinearLayout.LayoutParams(Ui.px(p ? 52 : 66), Ui.px(2));
-        frlp.bottomMargin = Ui.px(p ? 12 : 14);
-        footRule.setLayoutParams(frlp);
-        foot.addView(footRule);
+        TextView brandVer = Ui.text(this, "v" + BuildConfig.VERSION_NAME, p ? 15 : 17, 0xFFC9B6FF, true);
+        brandVer.setGravity(Gravity.CENTER);
+        brandVer.setSingleLine(true);
+        brandVer.setBackground(Ui.pill(0x1F8B5CF6, 0x598B5CF6));
+        brandVer.setPadding(Ui.px(14), Ui.px(5), Ui.px(14), Ui.px(6));
+        brandCard.addView(brandVer);
 
-        TextView ver = Ui.text(this, "v" + BuildConfig.VERSION_NAME, p ? 20 : 24, 0xFFD5D5E2, true);
-        ver.setGravity(Gravity.CENTER);
-        foot.addView(ver);
-
-        TextView verSub = Ui.text(this, "x86 · 车机版", p ? 14 : 15, 0xFF6E6E82, false);
-        verSub.setGravity(Gravity.CENTER);
-        Ui.marginTop(verSub, p ? 5 : 6);
-        foot.addView(verSub);
-        rail.addView(foot);
+        TextView brandPlat = Ui.text(this, "x86 · 车机版", p ? 12 : 14, 0xFF75758A, false);
+        brandPlat.setGravity(Gravity.CENTER);
+        brandPlat.setSingleLine(true);
+        Ui.marginTop(brandPlat, p ? 6 : 8);
+        brandCard.addView(brandPlat);
+        rail.addView(brandCard);
         return outer;
+
     }
 
     /** 内容区顶栏：当前页名称 + 时钟 chip + 权限 chip（贴在页面底色上，不再单独铺一条色带） */
@@ -1044,6 +1047,9 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+            {"1.9.110", "侧栏底部重做。原来中间一枚半透明大闪电 + 一条短渐变线 + 一句「开机一把过」各飘各的，底边又单独摆版本号，看着散、空、乱；"
+                    + "现在中间只留空，底部收成一张「身份卡」：赤兔自启 → 开机一把过 → 紫色渐变细线 → 版本胶囊 → x86 · 车机版，"
+                    + "20dp 圆角 + 白描边 + 阴影，一整块浮在导轨上"},
             {"1.9.109", "「开机附加动作」顺序按你说的调了：「启动进度浮窗」从第 5 项提到这一组第一项，进去就能看到它开没开；"
                     + "后面依次是 启动完成后回到桌面、屏幕常亮、静音媒体音量、打开 WiFi、打开蓝牙、启动后显示本应用界面，"
                     + "媒体音量滑条仍在最底。开关本身一个没动，只换了排列位置"},

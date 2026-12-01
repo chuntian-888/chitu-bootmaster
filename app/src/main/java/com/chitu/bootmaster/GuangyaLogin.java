@@ -1,5 +1,12 @@
 package com.chitu.bootmaster;
 
+// ┌─ 模块地图 ────────────────────────────────────────────────
+// │ 层     net 光鸭设备码登录（OAuth device flow） GuangyaQrActivity account.guangyapan.com
+// │ 职责   
+// │ 上游   
+// │ 下游   
+// └──────────────────────────────────────────────────────────
+
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;

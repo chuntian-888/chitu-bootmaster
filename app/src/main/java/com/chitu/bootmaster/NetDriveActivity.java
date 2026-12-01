@@ -1,5 +1,12 @@
 package com.chitu.bootmaster;
 
+// ┌─ 模块地图 ────────────────────────────────────────────────
+// │ 层     net 夸克 / UC 原生目录：Cookie 直连接口 MainActivity 网盘入口 夸克 / UC 接口
+// │ 职责   
+// │ 上游   
+// │ 下游   
+// └──────────────────────────────────────────────────────────
+
 import android.app.Activity;
 import android.app.DownloadManager;
 import android.content.Context;

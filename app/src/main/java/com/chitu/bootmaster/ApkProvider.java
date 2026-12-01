@@ -1,5 +1,12 @@
 package com.chitu.bootmaster;
 
+// ┌─ 模块地图 ────────────────────────────────────────────────
+// │ 层     boot 给安装器的只读 content:// 出口（替代 FileProvider） ApkInstallReceiver · MainActivity 系统安装器
+// │ 职责   
+// │ 上游   
+// │ 下游   
+// └──────────────────────────────────────────────────────────
+
 import android.content.ContentProvider;
 import android.content.ContentValues;
 import android.database.Cursor;

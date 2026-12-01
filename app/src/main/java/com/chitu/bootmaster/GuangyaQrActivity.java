@@ -1,5 +1,12 @@
 package com.chitu.bootmaster;
 
+// ┌─ 模块地图 ────────────────────────────────────────────────
+// │ 层     net 光鸭扫码登录页：申请设备码 → 画二维码 → 轮询 MainActivity GuangyaLogin · GuangyaDriveActivity
+// │ 职责   
+// │ 上游   
+// │ 下游   
+// └──────────────────────────────────────────────────────────
+
 import android.app.Activity;
 import android.graphics.Color;
 import android.os.Bundle;

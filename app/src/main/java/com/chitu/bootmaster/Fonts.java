@@ -1,5 +1,12 @@
 package com.chitu.bootmaster;
 
+// ┌─ 模块地图 ────────────────────────────────────────────────
+// │ 层     ui 统一套用系统自带字体，不再打包字体文件 App · MainActivity 各页 全部 View 树
+// │ 职责   
+// │ 上游   
+// │ 下游   
+// └──────────────────────────────────────────────────────────
+
 import android.content.Context;
 import android.graphics.Typeface;
 import android.view.View;

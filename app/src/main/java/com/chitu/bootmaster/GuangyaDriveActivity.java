@@ -1,5 +1,12 @@
 package com.chitu.bootmaster;
 
+// ┌─ 模块地图 ────────────────────────────────────────────────
+// │ 层     net 光鸭云盘原生目录：列文件 / 下载 MainActivity 网盘入口 api.guangyapan.com
+// │ 职责   
+// │ 上游   
+// │ 下游   
+// └──────────────────────────────────────────────────────────
+
 import android.app.Activity;
 import android.app.DownloadManager;
 import android.content.Context;

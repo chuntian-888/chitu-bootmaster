@@ -1,5 +1,12 @@
 package com.chitu.bootmaster;
 
+// ┌─ 模块地图 ────────────────────────────────────────────────
+// │ 层     ui 自绘暗色弹窗（深色渐变 + 大圆角 + 渐变主按钮） MainActivity 各弹窗入口 无
+// │ 职责   
+// │ 上游   
+// │ 下游   
+// └──────────────────────────────────────────────────────────
+
 import android.app.Activity;
 import android.app.Dialog;
 import android.graphics.Color;

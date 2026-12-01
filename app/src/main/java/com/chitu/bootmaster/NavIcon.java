@@ -1,5 +1,12 @@
 package com.chitu.bootmaster;
 
+// ┌─ 模块地图 ────────────────────────────────────────────────
+// │ 层     ui Canvas 画的侧栏线性图标 MainActivity 侧栏 M01 无
+// │ 职责   
+// │ 上游   
+// │ 下游   
+// └──────────────────────────────────────────────────────────
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;

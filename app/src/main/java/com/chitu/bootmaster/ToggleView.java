@@ -1,5 +1,12 @@
 package com.chitu.bootmaster;
 
+// ┌─ 模块地图 ────────────────────────────────────────────────
+// │ 层     ui 自绘胶囊开关，替掉系统 Switch MainActivity 各设置项 无
+// │ 职责   
+// │ 上游   
+// │ 下游   
+// └──────────────────────────────────────────────────────────
+
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;

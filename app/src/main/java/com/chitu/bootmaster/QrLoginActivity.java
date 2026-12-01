@@ -1,5 +1,12 @@
 package com.chitu.bootmaster;
 
+// ┌─ 模块地图 ────────────────────────────────────────────────
+// │ 层     net 123 云盘扫码登录（云盘 App / 微信） MainActivity login.123pan.com
+// │ 职责   
+// │ 上游   
+// │ 下游   
+// └──────────────────────────────────────────────────────────
+
 import android.app.Activity;
 import android.graphics.Color;
 import android.os.Bundle;

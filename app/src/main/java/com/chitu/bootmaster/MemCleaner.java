@@ -1,5 +1,12 @@
 package com.chitu.bootmaster;
 
+// ┌─ 模块地图 ────────────────────────────────────────────────
+// │ 层     engine 后台进程扫描与清理（killBackgroundProcesses） MainActivity 内存页 M17 ActivityManager
+// │ 职责   
+// │ 上游   
+// │ 下游   
+// └──────────────────────────────────────────────────────────
+
 import android.app.ActivityManager;
 import android.content.Context;
 import android.content.Intent;

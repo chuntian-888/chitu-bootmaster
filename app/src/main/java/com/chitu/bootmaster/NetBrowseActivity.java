@@ -1,5 +1,12 @@
 package com.chitu.bootmaster;
 
+// ┌─ 模块地图 ────────────────────────────────────────────────
+// │ 层     net 网盘网页登录浏览：WebView + 持久 Cookie MainActivity 网盘入口 各网盘网页版
+// │ 职责   
+// │ 上游   
+// │ 下游   
+// └──────────────────────────────────────────────────────────
+
 import android.app.Activity;
 import android.app.DownloadManager;
 import android.app.Dialog;

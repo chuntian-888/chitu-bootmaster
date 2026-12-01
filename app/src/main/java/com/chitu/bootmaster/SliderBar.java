@@ -1,5 +1,12 @@
 package com.chitu.bootmaster;
 
+// ┌─ 模块地图 ────────────────────────────────────────────────
+// │ 层     ui 胶囊滑块（150ms 防误触，纵向滑动交还列表） MainActivity 设置页 M11 无
+// │ 职责   
+// │ 上游   
+// │ 下游   
+// └──────────────────────────────────────────────────────────
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;

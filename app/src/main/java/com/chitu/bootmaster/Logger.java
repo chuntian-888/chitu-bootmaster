@@ -1,5 +1,12 @@
 package com.chitu.bootmaster;
 
+// ┌─ 模块地图 ────────────────────────────────────────────────
+// │ 层     core 滚动日志：每行带 [类.方法:行]，5 MB 自动轮转 全部模块 boot_log.txt · 日志页 M12
+// │ 职责   
+// │ 上游   
+// │ 下游   
+// └──────────────────────────────────────────────────────────
+
 import android.content.Context;
 import android.os.Environment;
 import android.util.Log;
@@ -21,10 +28,24 @@ import java.util.Locale;
  *
  * v1.9.106：落盘日志超过 5 MB 自动清理 —— 保留最近 1500 行重新写回，
  * 免得长期开着车机把内部存储撑满。
+ *
+ * v1.9.114：每行自动带上「出处」——[类名.方法名:行号]，调用点一行不用改，
+ * 出问题时把这一行丢进编辑器跳过去就行。行格式：
+ * <pre>
+ * 12-02 09:15:03 I [BootService.setStep:412] 第 3/14 步 · 打开 WiFi
+ * </pre>
+ * 这套坐标配合 docs/架构与排障.md 的「症状 → 区段」表使用。
  */
 public class Logger {
 
     private static final String TAG = "ChituBoot";
+
+    /** v1.9.114：是否在每行日志前标注调用出处。个别高频日志可临时关掉。 */
+    private static boolean withCaller = true;
+
+    public static void setWithCaller(boolean on) {
+        withCaller = on;
+    }
     private static final Object LOCK = new Object();
     private static final List<String> MEM = new ArrayList<>();
     private static File logFile;
@@ -68,7 +89,8 @@ public class Logger {
 
     private static void write(String level, String msg) {
         String time = new SimpleDateFormat("MM-dd HH:mm:ss", Locale.CHINA).format(new Date());
-        String line = time + " " + level + " " + msg;
+        String caller = withCaller ? caller() : "";
+        String line = time + " " + level + " " + caller + msg;
         Log.i(TAG, line);
         synchronized (LOCK) {
             MEM.add(line);
@@ -85,6 +107,30 @@ public class Logger {
                 rotateIfNeeded();
             }
         }
+    }
+
+    /**
+     * v1.9.114：从调用栈里取出第一个「Logger 之外」的帧，格式 [类.方法:行]。
+     * 匿名内部类会显示成 MainActivity$12 这种，同样能定位。
+     * 拿不到就返回空串，不影响日志本体。
+     */
+    private static String caller() {
+        try {
+            StackTraceElement[] st = new Throwable().getStackTrace();
+            String self = Logger.class.getName();
+            for (StackTraceElement e : st) {
+                String cn = e.getClassName();
+                if (cn == null) continue;
+                if (cn.equals(self) || cn.startsWith(self + "$")) continue;
+                String simple = cn.substring(cn.lastIndexOf('.') + 1);
+                String m = e.getMethodName();
+                // 跳过 BootService.log / 其它类的 say 这类「纯转发」包装，
+                // 否则所有流程日志都会定位到包装器本身，等于没定位。
+                if (m.equals("log") || m.equals("say")) continue;
+                return "[" + simple + "." + m + ":" + e.getLineNumber() + "] ";
+            }
+        } catch (Throwable ignored) { }
+        return "";
     }
 
     /** 落盘文件超过 5 MB 就自动清：只留最近 1500 行，重写整个文件 */

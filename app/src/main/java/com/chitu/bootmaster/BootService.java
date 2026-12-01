@@ -1,5 +1,12 @@
 package com.chitu.bootmaster;
 
+// ┌─ 模块地图 ────────────────────────────────────────────────
+// │ 层     boot 前台服务：按步骤顺序执行整套开机流程 BootReceiver · MainActivity Launcher · ActionService · ProgressOverlay · AmbientGlow
+// │ 职责   
+// │ 上游   
+// │ 下游   
+// └──────────────────────────────────────────────────────────
+
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;

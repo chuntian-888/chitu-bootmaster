@@ -1,5 +1,12 @@
 package com.chitu.bootmaster;
 
+// ┌─ 模块地图 ────────────────────────────────────────────────
+// │ 层     boot 开机 / 快速启动 / 覆盖安装广播，同周期只跑一次 系统广播 BootService
+// │ 职责   
+// │ 上游   
+// │ 下游   
+// └──────────────────────────────────────────────────────────
+
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;

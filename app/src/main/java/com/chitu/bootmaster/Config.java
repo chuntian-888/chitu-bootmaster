@@ -1,5 +1,12 @@
 package com.chitu.bootmaster;
 
+// ┌─ 模块地图 ────────────────────────────────────────────────
+// │ 层     core 全部参数模型 + JSON 读写（含多任务列表） MainActivity（读写）· BootService（读） filesDir 下的配置文件
+// │ 职责   
+// │ 上游   
+// │ 下游   
+// └──────────────────────────────────────────────────────────
+
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.text.TextUtils;

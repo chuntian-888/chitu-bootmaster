@@ -1,5 +1,12 @@
 package com.chitu.bootmaster;
 
+// ┌─ 模块地图 ────────────────────────────────────────────────
+// │ 层     boot 拉起目标应用（startActivity + 1px 悬浮窗豁免） BootService 系统 ActivityManager
+// │ 职责   
+// │ 上游   
+// │ 下游   
+// └──────────────────────────────────────────────────────────
+
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;

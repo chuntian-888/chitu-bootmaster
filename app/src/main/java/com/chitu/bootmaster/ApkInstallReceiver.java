@@ -1,5 +1,12 @@
 package com.chitu.bootmaster;
 
+// ┌─ 模块地图 ────────────────────────────────────────────────
+// │ 层     boot 下载完成 → 发一条可点「安装」的通知 系统 DownloadManager 广播 ApkProvider → 系统安装器
+// │ 职责   
+// │ 上游   
+// │ 下游   
+// └──────────────────────────────────────────────────────────
+
 import android.app.DownloadManager;
 import android.app.Notification;
 import android.app.NotificationChannel;

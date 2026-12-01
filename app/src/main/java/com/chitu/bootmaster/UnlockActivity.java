@@ -1,5 +1,12 @@
 package com.chitu.bootmaster;
 
+// ┌─ 模块地图 ────────────────────────────────────────────────
+// │ 层     boot 开机时闪一下的透明页，用于解除无密码锁屏 BootService · BootReceiver KeyguardManager
+// │ 职责   
+// │ 上游   
+// │ 下游   
+// └──────────────────────────────────────────────────────────
+
 import android.app.Activity;
 import android.app.KeyguardManager;
 import android.os.Build;

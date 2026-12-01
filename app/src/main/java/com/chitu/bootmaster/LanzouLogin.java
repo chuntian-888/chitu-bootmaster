@@ -1,5 +1,12 @@
 package com.chitu.bootmaster;
 
+// ┌─ 模块地图 ────────────────────────────────────────────────
+// │ 层     net 蓝奏云账号密码登录，下发 Cookie MainActivity / 登录弹窗 pc.woozooo.com
+// │ 职责   
+// │ 上游   
+// │ 下游   
+// └──────────────────────────────────────────────────────────
+
 import org.json.JSONObject;
 
 import java.io.BufferedReader;

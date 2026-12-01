@@ -55,6 +55,31 @@ import java.util.Locale;
 
 /**
  * 主界面：左侧导航 + 右侧内容，按 1920x720 设计稿缩放。
+ *
+ * <h3>区段索引（v1.9.114）</h3>
+ * 全文件按功能切成 18 段，每段开头一行 {@code // ═════════ Mxx · ...}。
+ * 出问题时：先在日志里拿到 {@code [类.方法:行号]}，再按方法名或区段码 grep 定位。
+ * <pre>
+ * M01 外壳            onCreate / buildShell / buildSidebar / buildTopBar / navItem / showTab
+ * M02 总控台          试跑、选任务、更新提示
+ * M03 视图小件        statusRow / pillBtn / offsetInScroll / smallChip
+ * M04 任务列表        taskRow / newTaskDialog / renameTaskDialog / deleteTaskConfirm
+ * M05 开机自启触发     maybeRunOnAppOpen
+ * M06 原厂界面直达     buildVendorShortcutCard / openVendorComponent
+ * M07 步骤编辑        buildItems / addStep / stepRow / delayGroup
+ * M08 拖动排序        startRowDrag / moveRowDrag / commitRowDrop
+ * M09 操作选择弹窗     showNewTaskMenu / renderActionList / renderActionConfig
+ * M10 应用选择器      showAppPicker / loadApps / filteredApps
+ * M11 高级设置        buildAdvanced / toggle / 氛围灯开关
+ * M12 运行日志        buildLogs / 崩溃记录卡片
+ * M13 关于            buildAbout / exportConfig
+ * M14 通用与启动       save / toast / startBootService
+ * M15 快捷应用        buildQuickApps / quickCard / showQuickPicker
+ * M16 网络存储        buildNetStore / 网盘登录 / 下载 / 本地文件
+ * M17 内存清理        buildMemPage / runClean / showCleanResult
+ * M18 权限引导        maybeShowPermGuide / showPermGuide
+ * </pre>
+ * 分段只动注释、不动逻辑，行号会随版本漂移，以方法名与区段码为准。
  */
 public class MainActivity extends Activity {
 
@@ -178,7 +203,7 @@ public class MainActivity extends Activity {
         return true;
     }
 
-    // ================= 外壳 =================
+    // ═════════ M01 · 外壳：创建 / 侧栏 / 顶栏 / 页签切换 ═════════
 
     private void buildShell() {
         navItems.clear();
@@ -529,6 +554,7 @@ public class MainActivity extends Activity {
 
     private void showTab(int idx) {
         currentTab = idx;
+        CrashGuard.lastTab = idx;
         refreshNav();
         // 先收键盘、清焦点：直接 removeAllViews 有输入框拿焦点时，部分 ROM 会焦点递归崩掉
         try {
@@ -579,7 +605,7 @@ public class MainActivity extends Activity {
                 .start();
     }
 
-    // ================= 总控台 =================
+    // ═════════ M02 · 总控台：试跑 / 选任务 / 更新提示 ═════════
 
     /** 高级设置里的「自检与调试」一段：手动触发 + 权限自检 + 实际执行序列预览 */
     private LinearLayout buildDebugAndCheck() {
@@ -1047,6 +1073,14 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+            {"1.9.114", "代码到了 1.4 万行，这一版专门做「出事能找到」的坐标系统，功能一处没加：\n"
+                    + "· 每条日志前面自动带出处，格式 [类名.方法名:行号]，出问题拿这一行就能跳到代码\n"
+                    + "· 新增崩溃守门人：闪退前会把版本、机型、ABI、线程、当时停在哪一页、完整堆栈、最后 60 行日志\n"
+                    + "  全部写进 crash_log.txt，日志页最上面有「崩溃记录」卡片，可一键复制全文\n"
+                    + "· 主界面按功能切成 18 段（M01 外壳 … M18 权限引导），每段开头有标尺，文件头有索引表\n"
+                    + "· 每个源文件开头加了「模块地图」注释：属于哪一层、干什么、被谁调、调谁\n"
+                    + "· 仓库新增 docs/架构与排障.md：分层图、五条主链路、症状→定位表、加功能该放哪\n"
+                    + "排序、改动同步清单。以后报问题直接说现象，按表查就行"},
             {"1.9.113", "整体架构换成了「Java + Kotlin + 少量 C/C++ 原生库」这一套标准组合（界面和流程仍走 Java，老代码一行没重写）：\n"
                     + "· Kotlin 层 GlowCore：氛围灯的计算与配色预设，并负责加载原生库\n"
                     + "· C++ 层 libglowcore.so（JNI）：把每帧几十次的沿边取色、呼吸波形搬到原生侧，一次调用算完整条边\n"
@@ -1594,7 +1628,7 @@ public class MainActivity extends Activity {
         return r;
     }
 
-    // ================= 开机任务编排 =================
+    // ═════════ M03 · 视图小件：状态行 / 胶囊按钮 / 定位 / 小标签 ═════════
 
     /** 顶部胶囊按钮：主按钮走紫→粉渐变填充，次按钮走深灰底 + 细描边 */
     private TextView pillBtn(String txt, boolean primary) {
@@ -1631,7 +1665,7 @@ public class MainActivity extends Activity {
     /** 当前内容区的 ScrollView，新步骤入场时用它把这一行送到眼前 */
     private ScrollView contentSv;
 
-    // ================= 任务列表（v1.9.33）=================
+    // ═════════ M04 · 任务列表：新建 / 改名 / 删除 / 切换当前 ═════════
 
     private interface NameCb {
         void onName(String s);
@@ -1908,6 +1942,7 @@ public class MainActivity extends Activity {
     }
 
     /** 打开软件后自动执行一次（60 秒内不重复，防止反复进出界面把应用拉花） */
+    // ═════════ M05 · 开机自启触发：打开应用后是否自动跑一轮 ═════════
     private void maybeRunOnAppOpen() {
         if (!cfg.runOnAppOpen) return;
         android.content.SharedPreferences sp = getSharedPreferences("chitu_open_run", MODE_PRIVATE);
@@ -1934,7 +1969,7 @@ public class MainActivity extends Activity {
         }, d * 1000L);
     }
 
-    // ================= 原厂界面直达（主界面顶部） =================
+    // ═════════ M06 · 原厂界面直达：车机自带页面的快捷入口 ═════════
 
     /** 图库 / 环视相关原厂包（哈曼 GWMV2 系统，真车自带，模拟器需要改装版） */
     private static final String IMG_PKG = "com.harman.gwm.hmi.image";
@@ -2023,6 +2058,7 @@ public class MainActivity extends Activity {
         parent.addView(box);
     }
 
+    // ═════════ M07 · 步骤编辑：步骤行 / 序号 / 延时 / 排序落地 ═════════
     private LinearLayout buildItems() {
         LinearLayout page = page();
 
@@ -2420,7 +2456,7 @@ public class MainActivity extends Activity {
         return wrap;
     }
 
-    // ================= 长按拖动排序（不重建页面，只挪 view） =================
+    // ═════════ M08 · 拖动排序：长按抬起 / 换位 / 落位 ═════════
     // 说明：之前闪烁的根因是拖动一结束就 showTab(1) 整页重建，行 view 被卸载又重建。
     // 现在拖动全程只做两件事：① 原行留在原位变淡当占位符；② 另起一张「浮动快照」跟着手指走。
     // 其他行用 180ms 的 translationY 让位，松手后浮动快照吸附到目标位，最后只交换 view 顺序。
@@ -2754,6 +2790,7 @@ public class MainActivity extends Activity {
     }
 
     /** 新建一步：Tasker 式操作清单 —— 先选「做什么」，再设参数，最后加进序列 */
+    // ═════════ M09 · 操作选择弹窗：菜单 / 分组 / 参数配置 ═════════
     private void showNewTaskMenu() {
         final Dialog dlg = new Dialog(this);
         dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -3314,6 +3351,7 @@ public class MainActivity extends Activity {
     }
 
     /** 应用选择器：搜索 + 含系统应用切换 + 点击即加入 */
+    // ═════════ M10 · 应用选择器：全机应用列表 / 搜索 / 过滤 ═════════
     private void showAppPicker() {
         final Dialog dlg = new Dialog(this);
         dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -3603,7 +3641,7 @@ public class MainActivity extends Activity {
         }, "app-scan").start();
     }
 
-    // ================= 高级设置 =================
+    // ═════════ M11 · 高级设置：延时 / 重试 / 附加动作 / 氛围灯 / 权限 ═════════
 
     private LinearLayout buildAdvanced() {
         LinearLayout page = page();
@@ -3815,7 +3853,7 @@ public class MainActivity extends Activity {
         row.addView(sw);        return row;
     }
 
-    // ================= 日志 =================
+    // ═════════ M12 · 运行日志：查看 / 导出 / 清空 / 崩溃记录 ═════════
 
     private LinearLayout buildLogs() {
         LinearLayout page = page();
@@ -3894,20 +3932,94 @@ public class MainActivity extends Activity {
         Ui.marginTop(cap, 12);
         page.addView(cap);
 
+        // v1.9.114：告诉用户怎么读这一页 —— 每行中间的 [类.方法:行] 就是出问题时的坐标
+        TextView howTo = Ui.text(this, "每行中间方括号里的 [类名.方法名:行号] 是这条日志的出处，"
+                + "报问题时连这一起发；v1.9.113 及更早的历史行没有坐标，属正常。",
+                Ui.portrait ? 17 : 18, 0xFF75758A, false);
+        Ui.marginTop(howTo, 8);
+        page.addView(howTo);
+
+        // v1.9.114：崩溃记录 —— 有就摆在日志正文上面，一眼看到上次闪退的现场
+        LinearLayout crashCard = Ui.card(this, LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams clp2 = new LinearLayout.LayoutParams(-1, -2);
+        clp2.topMargin = Ui.px(16);
+        crashCard.setLayoutParams(clp2);
+        crashCard.addView(Ui.text(this, "崩溃记录", 26, Ui.TEXT, true));
+        crashCard.addView(Ui.divider(this));
+        final int crashCount = CrashGuard.count();
+        if (crashCount == 0) {
+            crashCard.addView(Ui.text(this, "无记录 —— 没闪退过，或记录已清空。", 20, 0xFF8A8A9B, false));
+        } else {
+            crashCard.addView(Ui.text(this, "共 " + crashCount + " 份。最近一次：\n" + CrashGuard.lastSummary(),
+                    20, 0xFFF2B8C6, false));
+            LinearLayout crow = Ui.row(this);
+            Ui.marginTop(crow, 14);
+            Button see = Ui.button(this, "查看 / 复制完整堆栈", true);
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(0, Ui.px(76), 1f);
+            see.setLayoutParams(slp);
+            see.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    final String full = CrashGuard.lastFull();
+                    final android.content.ClipboardManager cm = (android.content.ClipboardManager)
+                            getSystemService(CLIPBOARD_SERVICE);
+                    Dlg d = Dlg.make(MainActivity.this, "上次崩溃的完整现场", "");
+                    d.note("里面写了版本、机型、ABI、线程、页面、异常类型和完整堆栈，"
+                            + "还有出事前最后 60 行日志。点下面的按钮复制，粘到记事本发给开发者即可。");
+                    d.secondary("关闭", null);
+                    d.primary("复制全文", new Dlg.OnAct() {
+                        @Override
+                        public void on() {
+                            cm.setPrimaryClip(android.content.ClipData.newPlainText("crash", full));
+                            toast("已复制，去粘贴就行");
+                            d.dismiss();
+                        }
+                    });
+                    d.show();
+                }
+            });
+            crow.addView(see);
+            Button wipe = Ui.button(this, "清空", false);
+            LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(Ui.px(150), Ui.px(76));
+            wlp.leftMargin = Ui.px(14);
+            wipe.setLayoutParams(wlp);
+            wipe.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    CrashGuard.clear();
+                    toast("崩溃记录已清空");
+                    showTab(4);
+                }
+            });
+            crow.addView(wipe);
+            crashCard.addView(crow);
+        }
+        page.addView(crashCard);
+
         LinearLayout c = Ui.card(this, LinearLayout.VERTICAL);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.topMargin = Ui.px(16);
         c.setLayoutParams(lp);
         page.addView(c);
         StringBuilder sb = new StringBuilder();
-        for (String s : Logger.lines()) sb.append(s).append('\n');
+        // v1.9.114：倒序只铺最近 60 条 —— 打开就是最新的，排查时不用往下翻半天
+        List<String> all = Logger.lines();
+        int shown = Math.min(60, all.size());
+        int from = all.size() - shown;
+        for (int i = all.size() - 1; i >= from; i--) sb.append(all.get(i)).append('\n');
+        if (from > 0) {
+            TextView more = Ui.text(this, "只列最近 60 条，按时间倒序（最新在最上面）；更容易找的完整记录点「导出日志」",
+                    Ui.portrait ? 17 : 18, 0xFF75758A, false);
+            Ui.marginTop(more, 10);
+            c.addView(more);
+        }
         TextView tv = Ui.text(this, sb.length() == 0 ? "暂无日志" : sb.toString(), 20, 0xFFD8E1EC, false);
         tv.setTextIsSelectable(true);
         c.addView(tv);
         return page;
     }
 
-    // ================= 关于 =================
+    // ═════════ M13 · 关于：设备环境 / 版本信息 / 配置备份 ═════════
 
     private LinearLayout buildAbout() {
         LinearLayout page = page();
@@ -4032,7 +4144,7 @@ public class MainActivity extends Activity {
         return r;
     }
 
-    // ================= 通用 =================
+    // ═════════ M14 · 通用与启动：存档 / toast / 起 BootService ═════════
 
     private LinearLayout page() {
         content = new LinearLayout(this);
@@ -4106,10 +4218,10 @@ public class MainActivity extends Activity {
         }
     }
 
-    // ================= 快捷应用（v1.9.50） =================
+    // ═════════ M15 · 快捷应用：绑定卡片 / 应用选择器 ═════════
 
     /** 快捷应用：自己挑几个应用绑成卡片，点一下就启动；绑定 / 解绑都在这一页 */
-    // ================= 网络存储（v1.9.66） =================
+    // ═════════ M16 · 网络存储：网盘登录 / 浏览 / 下载 / 本地文件 ═════════
 
     /** 内置的网盘入口：全部走网页版，登录一次就记住；第 3 列是能转原生目录的 provider key */
     private static final String[][] NET_PROVIDERS = {
@@ -5658,7 +5770,7 @@ public class MainActivity extends Activity {
                 .setInterpolator(new OvershootInterpolator(0.85f)).start();
     }
 
-    // ================= 内存清理 =================
+    // ═════════ M17 · 内存清理：实时占用 / 扫描 / 一键清 / 结果清单 ═════════
 
     /** 三个大号数值块（已用 / 可用 / 总量），字号放大到一眼能看清 */
     private final TextView[] memStats = new TextView[3];
@@ -5967,7 +6079,7 @@ public class MainActivity extends Activity {
         }, "mem-scan").start();
     }
 
-    // ================= 首次权限引导 =================
+    // ═════════ M18 · 首次权限引导：通知 / 悬浮窗 / 电池 / 自启自检 ═════════
 
     private long permSkipUntil() {
         return getSharedPreferences("chitu_perm", MODE_PRIVATE).getLong("skip_until", 0L);

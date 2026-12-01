@@ -155,6 +155,11 @@ public class MainActivity extends Activity {
         Fonts.init(this);
         Logger.init(this);
         cfg = Config.load(this);
+        // v1.9.125：音乐律动开关跟着配置走，打开就把采样器拉起来（幂等）
+        AmbientGlow.pulseEnabled = cfg.musicPulse;
+        if (cfg.musicPulse) {
+            AudioPulse.start(this);
+        }
 
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
                 WindowManager.LayoutParams.FLAG_FULLSCREEN);
@@ -188,6 +193,21 @@ public class MainActivity extends Activity {
                 if (!permDialogShowing && !updNoteShowing) maybeShowUpdateNote();
             }
         }, 900);
+    }
+
+    /** v1.9.125：录音权限回来了就重试频谱，不走真频谱也能靠合成包络动 */
+    @Override
+    public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(req, perms, res);
+        if (req == 8) {
+            boolean ok = res.length > 0 && res[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
+            if (ok) {
+                AudioPulse.retryVisualizer(this);
+                toast("录音权限已给：律动走真实频谱");
+            } else {
+                toast("没给录音权限：律动改用合成包络，暂停照样会停");
+            }
+        }
     }
 
     private String permSig() {
@@ -1077,6 +1097,12 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+            {"1.9.125", "氛围灯加了「音乐律动」：\n"
+                    + "· 新增一个独立开关「音乐律动」：播歌时灯跟着节奏跳，暂停就停；跟另外 18 种样式互不影响，开关关掉照常用\n"
+                    + "· 新增两种样式：律动（跑马线跟着能量跑，响的时候块更长更亮、也跑得更快）、律动波（整圈柔光随低频起伏，安静时只剩一条微光线）\n"
+                    + "· 真实频谱要录音权限；不给也行 —— 用系统「有没有在放歌」合成一套包络，暂停一样会停，不会亮着不动\n"
+                    + "· 采样 8000Hz、40ms 一次，快升慢落（约 250ms 落下），不会跟着每一帧抖成闪烁\n"
+                    + "· 车机若把音频走独立功放、Android 混音里没数据，会自动退到合成包络，界面不会卡住"},
             {"1.9.124", "设置页那块氛围灯预览缩小了：\n"
                     + "· 以前宽度铺满整个内容区，高度按 16:9 顶到 358px，一块黑屏占掉半屏，看着压人\n"
                     + "· 现在最多占内容区宽度的 52%，整体居中摆，四周留白，像一块挂在墙上的小屏\n"
@@ -4039,6 +4065,27 @@ public class MainActivity extends Activity {
             Ui.press(rowS);
             c2.addView(rowS);
         }
+        // v1.9.125：音乐律动（独立开关，不影响另外 18 种样式；关了律动样式就按固定节奏走）
+        c2.addView(toggle("音乐律动", "播放音乐时灯跟着节奏跳，暂停就停；真频谱需要录音权限，拒绝也能用合成律动", cfg.musicPulse, new OnToggle() {
+            @Override
+            public void onToggle(boolean v) {
+                cfg.musicPulse = v;
+                AmbientGlow.pulseEnabled = v;
+                save();
+                if (v) {
+                    AudioPulse.start(MainActivity.this);
+                    if (!AudioPulse.hasPermission(MainActivity.this) && Build.VERSION.SDK_INT >= 23) {
+                        requestPermissions(new String[]{"android.permission.RECORD_AUDIO"}, 8);
+                        toast("已申请录音权限：允许后是真频谱，拒绝也能用合成律动");
+                    } else {
+                        toast("音乐律动已开：播歌时跟节奏，暂停即停");
+                    }
+                } else {
+                    toast("音乐律动已关：灯回到固定节奏");
+                }
+                refreshGlowPreview();
+            }
+        }));
         // v1.9.116：试看 8 秒（不用跑整条开机流程就能挑样式）
         {
             LinearLayout rowP = Ui.row(this);

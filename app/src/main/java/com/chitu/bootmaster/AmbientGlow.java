@@ -99,11 +99,15 @@ public class AmbientGlow {
     };
 
     /** 样式数量与名字 */
-    public static final int STYLE_COUNT = 18;
+    public static final int STYLE_COUNT = 20;
     public static final String[] STYLE_NAMES = {
             "环流", "彗星", "双追", "镜面", "彩虹", "呼吸", "电子流",
             "柔焦", "流光", "四角", "上下",
-            "虚线框", "四段断口", "刻度阵列", "圆点绕圈", "粒子点", "跑圈", "跑马线"};
+            "虚线框", "四段断口", "刻度阵列", "圆点绕圈", "粒子点", "跑圈", "跑马线",
+            "律动", "律动波"};
+
+    /** v1.9.125：音乐律动总开关（打开才走 AudioPulse 的实时能量） */
+    public static boolean pulseEnabled = false;
 
     /** 每种样式的一行说明，设置页显示用 */
     public static final String[] STYLE_DESC = {
@@ -125,6 +129,8 @@ public class AmbientGlow {
             "大小交替的点阵，密度不均，带一点颗粒感",
             "一整条彩色光带贴着边绕圈跑，头部最亮、尾巴渐隐，色相头尾相接",
             "整圈等距短色块绕边跑，每块颜色固定、块间留口，最接近跑马灯",
+            "跑马线跟着音乐能量跑：响的时候块更长更亮、跑得更快，暂停就停在暗处",
+            "整圈柔光跟着音乐起伏，低频重的时候最亮，暂停后慢慢熄成一条微光线",
     };
 
     /**
@@ -132,13 +138,13 @@ public class AmbientGlow {
      * ADD 混合下 alpha 叠到 1 就饱和，倍率不必给太大，只用来把窄峰样式的头压出来。
      * 整圈均匀的样式倍率留 1。
      */
-    private static final float[] STYLE_GAIN = {1f, 1.16f, 1.12f, 1.08f, 1f, 1f, 1.10f, 1f, 1.30f, 1.16f, 1f, 1f, 1f, 1f, 1f, 1f, 1.10f, 1.14f};
+    private static final float[] STYLE_GAIN = {1f, 1.16f, 1.12f, 1.08f, 1f, 1f, 1.10f, 1f, 1.30f, 1.16f, 1f, 1f, 1f, 1f, 1f, 1f, 1.10f, 1.14f, 1.10f, 1.06f};
 
     /**
      * 每种样式的光带宽度倍率。
      * 只有「流光」是刻意做成窄带（贴边一条细线），其余都按满深度铺开。
      */
-    private static final float[] STYLE_DEPTH = {1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 0.46f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f};
+    private static final float[] STYLE_DEPTH = {1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 0.46f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f};
 
     private static final int FRAME_MS = 30;
     /** 每条边的采样点数：14 个足够平滑，再多也没区别 */
@@ -203,6 +209,9 @@ public class AmbientGlow {
             Config cfg = Config.load(ctx);
             theme = cfg.glowTheme;
             style = cfg.glowStyle;
+            // v1.9.125：开机过程点亮氛围灯时，如果开了音乐律动就把采样一起拉起来（还没起过的话）
+            pulseEnabled = cfg.musicPulse;
+            if (cfg.musicPulse) AudioPulse.start(ctx);
         } catch (Exception ignored) {
         }
         view = new GlowView(ctx, theme, style);
@@ -310,6 +319,8 @@ public class AmbientGlow {
         private static final int SEGS = 16;
         private final Path[] segPath = new Path[SEGS];
         private final Paint lp = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
+        /** v1.9.125：本帧的音频能量（律动 / 律动波用） */
+        private float pulse = 0.30f;
         private final float[] ptA = new float[2];
         private final float[] ptB = new float[2];
 
@@ -392,13 +403,23 @@ public class AmbientGlow {
             frame++;
 
             float speed = music ? 0.032f : 0.021f;
+            // v1.9.125：律动样式按实时音频能量走，响的时候跑得快、静下来就慢到几乎不动
+            float en = 0.30f;
+            if (style == 18 || style == 19) {
+                en = mini ? 0.62f : AudioPulse.drawLevel(pulseEnabled);
+                // 预览框里通常没在放歌，给个中等能量让它看得出「会跳」，不然像坏了一样死黑
+                if (preview && en < 0.15f) en = 0.45f;
+            }
+            pulse = en;
             if (mini) {
                 // v1.9.121：列表里的小图只画一帧，相位钉死在一个「好看帧」上，
                 // 否则不同列表项会各自停在不同角落，看起来像全黑。
                 flow = 0.30f;
                 t = 0.42f;
             } else {
-                flow += speed;
+                float sp = speed;
+                if (style == 18 || style == 19) sp = speed * (0.18f + 1.45f * en);
+                flow += sp;
                 if (flow >= 1f) flow -= 1f;
                 t += music ? 0.056f : 0.026f;
                 if (t >= 1f) t -= 1f;
@@ -413,6 +434,8 @@ public class AmbientGlow {
             if (mini) a *= 1.55f;
             else if (preview) a *= 1.10f;
             if (a > 0.95f) a = 0.95f;
+            // v1.9.125：律动波整圈亮度直接跟能量走，静音时只剩一条很淡的底线
+            if (style == 19) a *= (0.22f + 1.05f * en);
 
             // 缩略图按「小图比例」加深光带，不然 4px 的光在 60px 高的格子里看不见
             float depth = mini ? Math.min(w, h) * 0.22f * STYLE_DEPTH[style]
@@ -422,7 +445,8 @@ public class AmbientGlow {
             float coreW = mini ? Math.max(1.5f, h * 0.02f) : Math.max(2f, h * 0.0026f);   // 900 高约 2px 的灯芯，细一点才不刺眼
 
             // v1.9.122：线 / 点 / 刻度类样式走「沿周长路径」分支，不再叠 bloom 光带
-            if (style >= 11) {
+            // v1.9.125：律动波（19）是整圈柔光，仍走 bloom，别被这个分支带走
+            if (style >= 11 && style != 19) {
                 drawPathStyles(c, w, h, a);
                 if (animated && isShown()) postInvalidateDelayed(FRAME_MS);
                 return;
@@ -654,19 +678,21 @@ public class AmbientGlow {
          * 整列块沿周长整体推进，块与块之间留 22% 的空口。
          * 和「跑圈」的区别：跑圈是一条连续色带在流动，这个是碎块在滚。
          */
-        private void drawMarquee(Canvas c, int w, int h, float a, float thick) {
+        private void drawMarquee(Canvas c, int w, int h, float a, float thick, float en) {
             ensureSegPaths();
             float L = 2f * ((w - 12f) + (h - 12f));
             float period = Math.max(16f, Math.min(140f, (float) Math.min(w, h) * 0.075f));
             int n = Math.max(14, Math.round(L / period));
-            float segU = 0.78f / (float) n;            // 段长 78%，断口 22%
+            // 段长随能量伸缩：静音时短块几乎缩成点，响起来才拉成长条
+            float segFill = 0.42f + 0.40f * en;
+            float segU = segFill / (float) n;
             Path sp = segPath[0];
             lp.setXfermode(add);
             lp.setStyle(Paint.Style.STROKE);
             lp.setStrokeCap(Paint.Cap.BUTT);
             lp.setStrokeJoin(Paint.Join.MITER);
-            int coreA = (int) (255f * Math.min(0.62f, a * 0.52f));
-            int mainA = (int) (255f * Math.min(1f, a * 1.30f));
+            int coreA = (int) (255f * Math.min(0.62f, a * 0.52f) * (0.25f + 0.9f * en));
+            int mainA = (int) (255f * Math.min(1f, a * 1.30f) * (0.30f + 0.85f * en));
             for (int i = 0; i < n; i++) {
                 float u0 = (float) i / (float) n + flow;
                 int rgb = vivid(paletteAt((float) i / (float) n));
@@ -746,7 +772,11 @@ public class AmbientGlow {
                     break;
                 case 17:   // 跑马线：等距短色块整列绕边跑（Muviz Edge 那套）
                     drawMarquee(c, w, h, a, mini ? Math.max(2.0f, v * 0.030f)
-                            : Math.max(4f, v * 0.0115f));
+                            : Math.max(4f, v * 0.0115f), 1f);
+                    return;
+                case 18:   // 律动：跑马线跟着音频能量跑
+                    drawMarquee(c, w, h, a, mini ? Math.max(2.0f, v * 0.030f)
+                            : Math.max(4f, v * 0.0115f) * (0.55f + 1.05f * pulse), pulse);
                     return;
                 default:
                     // 还没做的样式先退回柔焦，别画出空白屏

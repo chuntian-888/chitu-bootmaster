@@ -16,8 +16,8 @@
 <p align="center">
   <img src="https://img.shields.io/badge/platform-Android%20x86%20%7C%208.0-0aa2c0?style=flat-square&logo=android&logoColor=white" alt="platform">
   <img src="https://img.shields.io/badge/client-%E8%BD%A6%E6%9C%BA%2012.3%22-7C3AED?style=flat-square" alt="client">
-  <a href="https://github.com/chuntian-888/chitu-bootmaster-releases/releases/latest"><img src="https://img.shields.io/badge/release-v1.9.124-EC4899?style=flat-square" alt="release"></a>
-  <a href="https://github.com/chuntian-888/chitu-bootmaster-releases/releases"><img src="https://img.shields.io/badge/versions-114-brightgreen?style=flat-square" alt="versions"></a>
+  <a href="https://github.com/chuntian-888/chitu-bootmaster-releases/releases/latest"><img src="https://img.shields.io/badge/release-v1.9.125-EC4899?style=flat-square" alt="release"></a>
+  <a href="https://github.com/chuntian-888/chitu-bootmaster-releases/releases"><img src="https://img.shields.io/badge/versions-115-brightgreen?style=flat-square" alt="versions"></a>
   <img src="https://img.shields.io/badge/size-0.44%20MB-FFB000?style=flat-square" alt="size">
   <img src="https://img.shields.io/badge/minSdk-21-4B5563?style=flat-square" alt="minSdk">
   <img src="https://img.shields.io/badge/build-Gradle%208.4-02303A?style=flat-square&logo=gradle&logoColor=white" alt="build">
@@ -50,7 +50,7 @@
 | 包名 | `com.chitu.bootmaster` |
 | 架构 | x86（32 位车机 / 模拟器） |
 | SDK | minSdk 21 · targetSdk 26 · compileSdk 33 |
-| 当前版本 | **v1.9.106（versionCode 117）** |
+| 当前版本 | **v1.9.125（versionCode 136）** |
 | 签名 | debug 证书（仅车机调试，不上架） |
 | 体积 | 439,904 字节 |
 
@@ -116,11 +116,13 @@
 
 ## 下载与安装
 
-**全部安装包都发在下载专区 [chitu-bootmaster-releases](https://github.com/chuntian-888/chitu-bootmaster-releases)** —— v1.2.0 到 v1.9.124 共 118 个 APK、117 个版本，点进去按版本号下附件即可，无需登录 GitHub。
+**全部安装包都发在下载专区 [chitu-bootmaster-releases](https://github.com/chuntian-888/chitu-bootmaster-releases)** —— v1.2.0 到 v1.9.125 共 119 个 APK、118 个版本，点进去按版本号下附件即可，无需登录 GitHub。
 
 | 文件 | 版本 | 体积 | 说明 |
 |---|---|---|---|
-| [`dist/chitu_v1.9.123.apk`](dist/chitu_v1.9.123.apk) | 1.9.123 (134) | 468,644 字节 | **当前版**，氛围灯新增「跑马线」（照 Muviz Edge 做的等距短色块绕边跑）+ 周长参数改按弧长等分 + 预览框 16:9 自适应 |
+| [`dist/chitu_v1.9.125.apk`](dist/chitu_v1.9.125.apk) | 1.9.125 (136) | 468,644 字节 | **当前版**，氛围灯新增「音乐律动」独立开关 + 「律动 / 律动波」两种样式：播放时灯跟着节奏跳、暂停即停 |
+| [`dist/chitu_v1.9.124.apk`](dist/chitu_v1.9.124.apk) | 1.9.124 (135) | 468,644 字节 | 设置页氛围灯预览缩小到内容区 52% / 屏高 30% 居中 + 更新弹窗去掉重复「· 」 |
+| [`dist/chitu_v1.9.123.apk`](dist/chitu_v1.9.123.apk) | 1.9.123 (134) | 468,644 字节 | 氛围灯新增「跑马线」（等距短色块绕边跑）+ 周长参数改按弧长等分 + 预览框 16:9 自适应 |
 | [`dist/chitu_v1.9.121.apk`](dist/chitu_v1.9.121.apk) | 1.9.121 (132) | 464,548 字节 | 氛围灯实时预览：设置页内嵌 16:9 屏幕预览 + 配色色块 + 样式迷你缩略图 |
 | [`dist/chitu_v1.9.120.apk`](dist/chitu_v1.9.120.apk) | 1.9.120 (131) | 460,452 字节 | 停止按钮写成「停止」两个字：96 × 44 胶囊、位在第一行最左（驾驶位一侧） |
 | [`dist/chitu_v1.9.119.apk`](dist/chitu_v1.9.119.apk) | 1.9.119 (130) | 460,452 字节 | 停按钮从最右挪到最左、直径 44，浮窗默认贴左上角 |
@@ -139,7 +141,7 @@
 | [`dist/chitu_v1.9.106.apk`](dist/chitu_v1.9.106.apk) | 1.9.106 (117) | 439,904 字节 | 上一版，字体改系统自带，包体从 10.29 MB 降到 0.42 MB |
 | [`dist/chitu_v1.9.105_font-embedded.apk`](dist/chitu_v1.9.105_font-embedded.apk) | 1.9.105 (116) | 10,286,755 字节 | 上一版（内置等线字体），留作对照 / 回滚 |
 
-MD5 与历代蓝奏云分享码见 [`docs/版本与安装包清单.md`](docs/版本与安装包清单.md)（当前版 MD5 `A08F2B7D59FB8F5E354412FA05155DB0`）。
+MD5 与历代蓝奏云分享码见 [`docs/版本与安装包清单.md`](docs/版本与安装包清单.md)（当前版 MD5 `9D5884DD506024762E2B55B4B65066EE`）。
 
 ```bash
 adb install -r -t dist/chitu_v1.9.121.apk
@@ -210,7 +212,7 @@ docs/                     实测记录、截图、配置与脚本、原厂清单
 | `docs/screenshots/v1.9.106/` | 14 张实测截图（主界面、内存清理、日志、授权弹窗、开机自启、14 步执行） |
 | `docs/配置与脚本/` | 参数说明、默认配置、车机安装 / 触发 / 抓日志 / 卸载 / 看日志 五个 .bat、使用说明与调试报告 |
 | `docs/原厂清单/` | 原厂系统提取的 APK 清单与 360 相关清单（只放文本，APK 不入库） |
-| `docs/版本与安装包清单.md` | 历代 versionCode、文件大小、MD5、蓝奏云分享码（v1.9.98 → v1.9.106） |
+| `docs/版本与安装包清单.md` | 历代 versionCode、文件大小、MD5、蓝奏云分享码（v1.9.98 → v1.9.125） |
 | `docs/assets/` | 仓库头图 |
 
 > 本地调试包 `D:\哈弗赤兔车机调试包` 里还有 101 个历史安装包（1.27 GB）、358 张截图（95 MB）和原厂系统 APK（89 MB）。这些超出 GitHub 仓库容量（单文件 100 MB / 仓库建议 1 GB 内），只在本地与网盘保存，仓库内保留「当前版 + 对照版 + 关键截图 + 全部文字资料」。
@@ -221,4 +223,4 @@ docs/                     实测记录、截图、配置与脚本、原厂清单
 
 ## 更新日志
 
-见 [`CHANGELOG.md`](CHANGELOG.md)（v1.9.98 → v1.9.106）。
+见 [`CHANGELOG.md`](CHANGELOG.md)（v1.9.98 → v1.9.125）。

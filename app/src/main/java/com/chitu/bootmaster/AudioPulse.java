@@ -1,0 +1,182 @@
+package com.chitu.bootmaster;
+
+// ┌─ 模块地图 ───────────────────────────────────────────────
+// │ 层     v1.9.125 音频律动的采样器：有没有歌在放、能量多大、低频多重
+// │ 职责   给氛围灯（AmbientGlow 的「律动」「律动波」两种样式）提供 0~1 的实时能量
+// │ 上游   MainActivity 的「音乐律动」开关
+// │ 下游   AudioManager（判断是否在播放）+ Visualizer（取波形 / 频谱）
+// └────────────────────────────────────────────────────────────
+// 说明：没有录音权限、或车机把音频走了独立功放、Visualizer 抛异常，都会自动退到
+// 「只靠 isMusicActive 判断在不在放」，用合成包络假装律动 —— 暂停时照样会停。
+
+import android.content.Context;
+import android.content.pm.PackageManager;
+import android.media.AudioManager;
+import android.media.audiofx.Visualizer;
+import android.os.Handler;
+import android.os.Looper;
+
+public final class AudioPulse {
+
+    /** 平滑后的总能量 0~1 */
+    public static volatile float level = 0f;
+    /** 平滑后的低频能量 0~1（鼓点最明显） */
+    public static volatile float bass = 0f;
+    /** 当前是否有音乐在播放 */
+    public static volatile boolean musicPlaying = false;
+    /** 是否真的拿到了频谱（false 时走合成包络） */
+    public static volatile boolean visualizerOk = false;
+
+    private static volatile boolean running = false;
+    private static AudioManager am;
+    private static Visualizer vis;
+    private static float targetL = 0f, targetB = 0f;
+    private static float envL = 0f, envB = 0f;
+    private static float synthPhase = 0f;
+    private static final Handler H = new Handler(Looper.getMainLooper());
+
+    private static final Runnable LOOP = new Runnable() {
+        @Override
+        public void run() {
+            tick();
+            H.postDelayed(this, 40);
+        }
+    };
+
+    public static boolean hasPermission(Context c) {
+        return c.checkSelfPermission("android.permission.RECORD_AUDIO") == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** 幂等；没权限也能调，只是拿不到频谱、改走合成包络 */
+    public static void start(Context c) {
+        if (running) return;
+        running = true;
+        try {
+            am = (AudioManager) c.getApplicationContext().getSystemService(Context.AUDIO_SERVICE);
+        } catch (Throwable t) {
+            am = null;
+        }
+        if (hasPermission(c)) tryVisualizer();
+        H.postDelayed(LOOP, 60);
+    }
+
+    private static void tryVisualizer() {        try {
+            releaseVis();
+            vis = new Visualizer(0);
+            int[] range = Visualizer.getCaptureSizeRange();
+            int size = 1024;
+            if (range != null && range.length >= 2) size = Math.max(range[0], Math.min(size, range[1]));
+            vis.setCaptureSize(size);
+            vis.setDataCaptureListener(new Visualizer.OnDataCaptureListener() {
+                @Override
+                public void onWaveFormDataCapture(Visualizer v, byte[] wf, int rate) {
+                    onWave(wf);
+                }
+
+                @Override
+                public void onFftDataCapture(Visualizer v, byte[] fft, int rate) {
+                    onFft(fft);
+                }
+            }, Visualizer.getMaxCaptureRate() / 2, true, true);
+            vis.setEnabled(true);
+            visualizerOk = true;
+        } catch (Throwable t) {
+            visualizerOk = false;
+            releaseVis();
+        }
+    }
+
+    public static void releaseVis() {
+        if (vis != null) {
+            try { vis.setEnabled(false); } catch (Throwable ignore) { }
+            try { vis.release(); } catch (Throwable ignore) { }
+            vis = null;
+        }
+        visualizerOk = false;
+    }
+
+    /** 用户刚授权录音后重试一次频谱 */
+    public static void retryVisualizer(Context c) {
+        if (!running) {
+            start(c);
+            return;
+        }
+        if (hasPermission(c) && !visualizerOk) tryVisualizer();
+    }
+
+    /** 8bit PCM，128 是中点 */
+    private static void onWave(byte[] wf) {
+        if (wf == null || wf.length == 0) return;
+        float sum = 0f, peak = 0f;
+        for (int i = 0; i < wf.length; i++) {
+            float v = (wf[i] - 128) / 128f;
+            sum += v * v;
+            if (v > peak) peak = v;
+            if (-v > peak) peak = -v;
+        }
+        float rms = (float) Math.sqrt(sum / wf.length);
+        float e = rms * 4.6f;
+        if (e > 1f) e = 1f;
+        if (e < peak * 0.85f) e = Math.min(1f, peak * 0.85f);
+        targetL = e;
+    }
+
+    /** Visualizer 的 FFT：byte 数组按 [实,虚] 交替，前几个 bin 是低频 */
+    private static void onFft(byte[] fft) {
+        if (fft == null || fft.length < 8) return;
+        int bins = Math.min(10, fft.length / 2);   // 8000Hz / 1024 ≈ 7.8Hz 一格，前 10 格 ≈ 78Hz
+        float e = 0f;
+        for (int i = 1; i < bins; i++) {
+            float re = fft[2 * i], im = fft[2 * i + 1];
+            e += re * re + im * im;
+        }
+        float mag = (float) Math.sqrt(e / (float) (bins - 1));
+        float b = mag / 96f;
+        if (b > 1f) b = 1f;
+        targetB = b;
+    }
+
+    private static void tick() {
+        boolean playing = false;
+        try {
+            playing = am != null && am.isMusicActive();
+        } catch (Throwable ignore) { }
+        musicPlaying = playing;
+
+        if (!playing) {
+            // 暂停 / 没在放：能量在 6 帧（约 240ms）内落到底
+            targetL = 0f;
+            targetB = 0f;
+        } else if (!visualizerOk) {
+            // 拿不到频谱：用两条正弦 + 一个衰减脉冲凑一个「像样」的律动
+            synthPhase += 0.11f;
+            if (synthPhase > 6.283f) synthPhase -= 6.283f;
+            float s1 = 0.5f + 0.5f * (float) Math.sin(synthPhase);
+            float s2 = 0.5f + 0.5f * (float) Math.sin(synthPhase * 2.3f + 1.1f);
+            targetL = 0.30f + 0.42f * s1 * s2;
+            targetB = 0.20f + 0.55f * s2;
+        }
+
+        // 快升慢落，避免跟着每一帧抖
+        float kL = targetL > envL ? 0.34f : 0.11f;
+        float kB = targetB > envB ? 0.34f : 0.11f;
+        envL += (targetL - envL) * kL;
+        envB += (targetB - envB) * kB;
+        if (!playing) {
+            envL *= 0.86f;
+            envB *= 0.86f;
+        }
+        if (envL < 0.002f) envL = 0f;
+        if (envB < 0.002f) envB = 0f;
+        level = envL;
+        bass = envB;
+    }
+
+    /** 给绘制的能量：没开律动时给一个小的固定值，样式本身还能看出个静态样子 */
+    public static float drawLevel(boolean pulseOn) {
+        if (!pulseOn) return 0.30f;
+        float e = level;
+        if (e <= 0f) return 0f;
+        return e > 1f ? 1f : e;
+    }
+}

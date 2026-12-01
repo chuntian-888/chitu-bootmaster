@@ -76,6 +76,8 @@ public class Config {
     public int glowTheme = 0;
     /** v1.9.116：氛围灯光带样式 0 环流 / 1 彗星 / 2 双追 / 3 镜面 / 4 彩虹 / 5 呼吸 / 6 电子流 */
     public int glowStyle = 0;
+    /** v1.9.125：音乐律动 —— 播放音乐时氛围灯跟着音频能量跳，暂停就停 */
+    public boolean musicPulse = false;
     /** 推荐风格（0~3），-1 表示没套用过、配色和样式是手动单独调的 */
     public int glowPreset = -1;
     /** 开机后自动做一次内存清理 */
@@ -438,6 +440,7 @@ public class Config {
             o.put("glowTheme", glowTheme);
         o.put("glowStyle", glowStyle);
             o.put("glowPreset", glowPreset);
+        o.put("musicPulse", musicPulse);
             o.put("memCleanOnBoot", memCleanOnBoot);
             o.put("memCleanDelaySec", memCleanDelaySec);
             o.put("memCleanDeep", memCleanDeep);
@@ -495,6 +498,7 @@ public class Config {
         c.glowTheme = o.optInt("glowTheme", c.glowTheme);
         c.glowStyle = o.optInt("glowStyle", c.glowStyle);
         c.glowPreset = o.optInt("glowPreset", c.glowPreset);
+        c.musicPulse = o.optBoolean("musicPulse", c.musicPulse);
         c.memCleanOnBoot = o.optBoolean("memCleanOnBoot", c.memCleanOnBoot);
         c.memCleanDelaySec = o.optInt("memCleanDelaySec", c.memCleanDelaySec);
         c.memCleanDeep = o.optBoolean("memCleanDeep", c.memCleanDeep);

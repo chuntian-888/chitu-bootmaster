@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="#下载与安装"><b>下载</b></a> ·
+  <a href="https://github.com/chuntian-888/chitu-bootmaster/releases"><b>下载</b></a> ·
   <a href="#构建">构建</a> ·
   <a href="docs/测试记录/v1.9.106_双系统实测记录.md">实测记录</a> ·
   <a href="docs/screenshots/v1.9.106/">截图</a> ·
@@ -16,7 +16,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/platform-Android%20x86%20%7C%208.0-0aa2c0?style=flat-square&logo=android&logoColor=white" alt="platform">
   <img src="https://img.shields.io/badge/client-%E8%BD%A6%E6%9C%BA%2012.3%22-7C3AED?style=flat-square" alt="client">
-  <img src="https://img.shields.io/badge/release-v1.9.106-EC4899?style=flat-square" alt="release">
+  <a href="https://github.com/chuntian-888/chitu-bootmaster/releases/latest"><img src="https://img.shields.io/badge/release-v1.9.106-EC4899?style=flat-square" alt="release"></a>
   <img src="https://img.shields.io/badge/size-0.42%20MB-FFB000?style=flat-square" alt="size">
   <img src="https://img.shields.io/badge/minSdk-21-4B5563?style=flat-square" alt="minSdk">
   <img src="https://img.shields.io/badge/build-Gradle%208.4-02303A?style=flat-square&logo=gradle&logoColor=white" alt="build">
@@ -115,7 +115,7 @@
 
 ## 下载与安装
 
-`dist/` 下有两个包：
+**每个版本都发在 [Releases](https://github.com/chuntian-888/chitu-bootmaster/releases)**，点进去按版本号下载附件（v1.9.98 → v1.9.106 共 9 个，当前版 v1.9.106 为 Latest）。仓库内的 `dist/` 也放了两个：
 
 | 文件 | 版本 | 体积 | 说明 |
 |---|---|---|---|

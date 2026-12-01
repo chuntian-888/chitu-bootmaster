@@ -63,6 +63,8 @@ public class Config {
     public boolean showSelf = false;
     /** 启动过程中在屏幕上显示进度悬浮窗（第 N/M 步 · 当前动作） */
     public boolean progressOverlay = true;
+    /** v1.9.111：启动过程中点亮「屏幕氛围灯」——四边紫粉环流内发光，结束淡出 */
+    public boolean ambientGlow = true;
     /** 开机后自动做一次内存清理 */
     public boolean memCleanOnBoot = true;
     /** 内存清理在启动项全部拉起之后再等多少秒执行 */
@@ -419,6 +421,7 @@ public class Config {
             o.put("bluetoothOn", bluetoothOn);
             o.put("showSelf", showSelf);
             o.put("progressOverlay", progressOverlay);
+            o.put("ambientGlow", ambientGlow);
             o.put("memCleanOnBoot", memCleanOnBoot);
             o.put("memCleanDelaySec", memCleanDelaySec);
             o.put("memCleanDeep", memCleanDeep);
@@ -472,6 +475,7 @@ public class Config {
         c.bluetoothOn = o.optBoolean("bluetoothOn", c.bluetoothOn);
         c.showSelf = o.optBoolean("showSelf", c.showSelf);
         c.progressOverlay = o.optBoolean("progressOverlay", c.progressOverlay);
+        c.ambientGlow = o.optBoolean("ambientGlow", c.ambientGlow);
         c.memCleanOnBoot = o.optBoolean("memCleanOnBoot", c.memCleanOnBoot);
         c.memCleanDelaySec = o.optInt("memCleanDelaySec", c.memCleanDelaySec);
         c.memCleanDeep = o.optBoolean("memCleanDeep", c.memCleanDeep);

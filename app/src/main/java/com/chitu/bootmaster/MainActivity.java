@@ -1047,6 +1047,9 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+            {"1.9.111", "新增「启动过程氛围灯」。屏幕四边内发光，颜色沿边慢慢流动（紫→品红→紫），"
+                    + "启动到第几步就亮一点点，全部完成时转青绿闪一下再淡出，手动中止时转红淡出。"
+                    + "开关在「高级设置 · 开机附加动作」第二项，默认开着；用的是悬浮窗那一套权限，不抢点击"},
             {"1.9.110", "侧栏底部重做。原来中间一枚半透明大闪电 + 一条短渐变线 + 一句「开机一把过」各飘各的，底边又单独摆版本号，看着散、空、乱；"
                     + "现在中间只留空，底部收成一张「身份卡」：赤兔自启 → 开机一把过 → 紫色渐变细线 → 版本胶囊 → x86 · 车机版，"
                     + "20dp 圆角 + 白描边 + 阴影，一整块浮在导轨上"},
@@ -3678,6 +3681,18 @@ public class MainActivity extends Activity {
                         toast("先开启「悬浮窗权限」，浮窗才会显示");
                         requestOverlay();
                     }
+                }
+            }
+        }));
+        // v1.9.111：启动过程屏幕氛围灯（四边环流内发光）
+        c2.addView(toggle("启动过程氛围灯", "屏幕四边紫粉环流内发光，启动时亮起、完成后转青绿淡出；需悬浮窗权限", cfg.ambientGlow, new OnToggle() {
+            @Override
+            public void onToggle(boolean v) {
+                cfg.ambientGlow = v;
+                save();
+                if (v && !Settings.canDrawOverlays(MainActivity.this)) {
+                    toast("先开启「悬浮窗权限」，氛围灯才会显示");
+                    requestOverlay();
                 }
             }
         }));

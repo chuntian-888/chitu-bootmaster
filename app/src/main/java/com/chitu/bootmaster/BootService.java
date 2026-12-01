@@ -54,6 +54,7 @@ public class BootService extends Service {
     private static volatile boolean stopFromUser = false;
     private volatile boolean planRunning;
     private ProgressOverlay overlay;
+    private AmbientGlow glow;
     private int stepCur = 0;
     private int stepTotal = 1;
     private String stepName = "";
@@ -148,6 +149,11 @@ public class BootService extends Service {
         if (cfg.progressOverlay) {
             overlay = new ProgressOverlay(this);
             overlay.show();
+        }
+        // v1.9.111：屏幕氛围灯，四边环流内发光；开关在「高级设置 · 开机附加动作」
+        if (cfg.ambientGlow) {
+            glow = new AmbientGlow(this);
+            glow.show();
         }
         stepCur = 0;
         stepName = "准备启动流程";
@@ -298,6 +304,7 @@ public class BootService extends Service {
             overlay.finish("全部完成 · " + okCount + "/" + appCount,
                     "共 " + stepTotal + " 步 · 耗时 " + ((System.currentTimeMillis() - t0) / 1000) + " 秒");
         }
+        if (glow != null) glow.finish(0);
         finish(t0);
     }
 
@@ -540,6 +547,7 @@ public class BootService extends Service {
     /** 统一入口：没开浮窗或没权限时安静跳过，不影响启动流程 */
     private void setStep(int cur, int total, String name, String note) {
         if (overlay != null) overlay.setStep(cur, total, name, note);
+        if (glow != null) glow.setProgress(cur, total);
     }
 
     private void sleepSeconds(int sec, String tag) {
@@ -569,6 +577,7 @@ public class BootService extends Service {
         if (overlay != null) {
             overlay.stopped(stepCur, stepTotal);
         }
+        if (glow != null) glow.finish(1);
         finish(t0);
     }
 
@@ -585,6 +594,7 @@ public class BootService extends Service {
         stopSelf();
         Launcher.dropWindow();
         if (overlay != null) overlay.hide();
+        if (glow != null) glow.hide();
     }
 
     private void releaseLocks() {
@@ -602,6 +612,7 @@ public class BootService extends Service {
         releaseLocks();
         if (workerThread != null) workerThread.quitSafely();
         if (overlay != null) overlay.hide();
+        if (glow != null) glow.hide();
         super.onDestroy();
     }
 

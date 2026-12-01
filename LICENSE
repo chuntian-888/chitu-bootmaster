@@ -1,0 +1,37 @@
+# 赤兔自启（Chitu BootMaster）使用声明
+
+> 这不是一个开源软件的分发许可，而是一份个人项目的使用约定。仓库为私有仓库。
+
+## 允许
+
+- 在**自己拥有的车辆**上安装、使用、修改、二次编译本项目，并保留原作者与仓库出处。
+- 在自己的博客、视频里引用截图与代码片段，注明来源。
+
+## 禁止
+
+- 商业销售：把本项目的安装包（或改包）用于出售、随车预装、赠送促销、作为收费安装服务的一部分。
+- 去除作者标识后重新发布，或作为自己的作品署名分发。
+- 用于任何干扰车辆安全驾驶、破解车厂付费服务、绕过鉴权的用途。
+
+## 免责
+
+本项目通过 `adb`、开机自启、后台查杀等方式介入车机系统，存在导致系统异常、应用数据丢失、开机异常甚至影响车辆功能的风险。**使用者自行承担全部风险**，作者不承担任何直接或间接责任。上车前请先在模拟器或备用车机上验证。
+
+## 商标
+
+「哈弗」「长城」「GWM」等名称与标识归其权利人所有。本项目为个人折腾项目，与其无隶属、授权或合作关系。
+
+## 备注
+
+需要非个人用途的授权，请通过仓库 Issue 联系作者。
+
+---
+
+# Chitu BootMaster — Usage Notice
+
+Personal debugging project for a single vehicle head unit. Not a general open-source distribution.
+
+- **Allowed**: install / use / modify / rebuild on your own car, keep author attribution.
+- **Not allowed**: commercial sale, pre-installation on sold vehicles, paid installation services, redistributing with author attribution removed, or any use that interferes with safe driving or bypasses the manufacturer's paid services.
+- **No warranty**: the project touches the head unit through `adb`, boot receivers and background process killing. It can break the system or lose data. **Use at your own risk**; the author accepts no liability. Validate in an emulator or a spare unit first.
+- Trademarks (HAVAL, GWM, etc.) belong to their owners; this project is not affiliated with them.

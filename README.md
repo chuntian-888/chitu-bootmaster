@@ -16,8 +16,8 @@
 <p align="center">
   <img src="https://img.shields.io/badge/platform-Android%20x86%20%7C%208.0-0aa2c0?style=flat-square&logo=android&logoColor=white" alt="platform">
   <img src="https://img.shields.io/badge/client-%E8%BD%A6%E6%9C%BA%2012.3%22-7C3AED?style=flat-square" alt="client">
-  <a href="https://github.com/chuntian-888/chitu-bootmaster-releases/releases/latest"><img src="https://img.shields.io/badge/release-v1.9.118-EC4899?style=flat-square" alt="release"></a>
-  <a href="https://github.com/chuntian-888/chitu-bootmaster-releases/releases"><img src="https://img.shields.io/badge/versions-111-brightgreen?style=flat-square" alt="versions"></a>
+  <a href="https://github.com/chuntian-888/chitu-bootmaster-releases/releases/latest"><img src="https://img.shields.io/badge/release-v1.9.119-EC4899?style=flat-square" alt="release"></a>
+  <a href="https://github.com/chuntian-888/chitu-bootmaster-releases/releases"><img src="https://img.shields.io/badge/versions-112-brightgreen?style=flat-square" alt="versions"></a>
   <img src="https://img.shields.io/badge/size-0.44%20MB-FFB000?style=flat-square" alt="size">
   <img src="https://img.shields.io/badge/minSdk-21-4B5563?style=flat-square" alt="minSdk">
   <img src="https://img.shields.io/badge/build-Gradle%208.4-02303A?style=flat-square&logo=gradle&logoColor=white" alt="build">
@@ -116,11 +116,12 @@
 
 ## 下载与安装
 
-**全部安装包都发在下载专区 [chitu-bootmaster-releases](https://github.com/chuntian-888/chitu-bootmaster-releases)** —— v1.2.0 到 v1.9.118 共 112 个 APK、111 个版本，点进去按版本号下附件即可，无需登录 GitHub。
+**全部安装包都发在下载专区 [chitu-bootmaster-releases](https://github.com/chuntian-888/chitu-bootmaster-releases)** —— v1.2.0 到 v1.9.119 共 113 个 APK、112 个版本，点进去按版本号下附件即可，无需登录 GitHub。
 
 | 文件 | 版本 | 体积 | 说明 |
 |---|---|---|---|
-| [`dist/chitu_v1.9.118.apk`](dist/chitu_v1.9.118.apk) | 1.9.118 (129) | 460,452 字节 | **当前版**，氛围灯转低饱和柔光：7 配色 × 11 样式 + 4 套一键风格，配色/样式改为点开选 |
+| [`dist/chitu_v1.9.119.apk`](dist/chitu_v1.9.119.apk) | 1.9.119 (130) | 460,452 字节 | **当前版**，进度浮窗面向主驾驶：停按钮挪到最左、直径 44，浮窗默认贴左上角 |
+| [`dist/chitu_v1.9.118.apk`](dist/chitu_v1.9.118.apk) | 1.9.118 (129) | 460,452 字节 | 氛围灯转低饱和柔光：7 配色 × 11 样式 + 4 套一键风格，配色/样式改为点开选 |
 | [`dist/chitu_v1.9.117.apk`](dist/chitu_v1.9.117.apk) | 1.9.117 (128) | 460,452 字节 | ADD 混合 + 10 层连续衰减 + 同色系配色，修掉彩虹色相 bug |
 | [`dist/chitu_v1.9.116.apk`](dist/chitu_v1.9.116.apk) | 1.9.116 (127) | 456,356 字节 | 氛围灯 7 种样式：环流 / 彗星 / 双追 / 镜面 / 彩虹 / 呼吸 / 电子流 |
 | [`dist/chitu_v1.9.115.apk`](dist/chitu_v1.9.115.apk) | 1.9.115 (126) | 456,356 字节 | 上一版，撤掉 Kotlin 回到纯 Java，包体 1.01 → 0.44 MB |
@@ -138,7 +139,7 @@
 MD5 与历代蓝奏云分享码见 [`docs/版本与安装包清单.md`](docs/版本与安装包清单.md)（当前版 MD5 `656546BB5BEAF8ACE5957811DA63DE2D`）。
 
 ```bash
-adb install -r -t dist/chitu_v1.9.118.apk
+adb install -r -t dist/chitu_v1.9.119.apk
 ```
 
 首次打开会要求四项权限（悬浮窗、电池优化白名单、通知、开机自启），按提示逐项开启即可。

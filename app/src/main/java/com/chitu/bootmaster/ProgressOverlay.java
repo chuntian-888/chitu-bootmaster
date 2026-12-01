@@ -142,10 +142,41 @@ public class ProgressOverlay {
         int badgeD = tight ? 40 : 44;
         badgeFont = tight ? 20 : 22;
 
-        // —— 第一行：徽章 + 动作说明 ——
+        // —— 第一行：停按钮（最左，主驾驶一侧）+ 徽章 + 动作说明 ——
         LinearLayout head = new LinearLayout(ctx);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
+
+        // v1.9.119：整条卡靠驾驶位，停止按钮从最右挪到最左 —— 主驾一伸手就够得到
+        int stopD = tight ? 36 : 44;
+        stopBtn = new TextView(ctx);
+        stopBtn.setText("停");
+        sizePx(stopBtn, tight ? 18 : 20);
+        stopBtn.setTextColor(0xFFFFE4E6);
+        stopBtn.setIncludeFontPadding(false);
+        stopBtn.setTypeface(Fonts.bold());
+        stopBtn.setGravity(Gravity.CENTER);
+        GradientDrawable stopBg = new GradientDrawable();
+        stopBg.setColor(0x33EF4444);
+        stopBg.setCornerRadius(Ui.px(stopD / 2f));
+        stopBg.setStroke(Math.max(1, Ui.px(1)), 0x80EF4444);
+        stopBtn.setBackground(stopBg);
+        stopBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (stopping) return;
+                stopping = true;
+                v.setAlpha(0.45f);
+                ((TextView) v).setText("…");
+                if (titleTx != null) titleTx.setText("正在停止");
+                if (subTx != null) subTx.setText("当前步骤结束后中止，不再执行后续步骤");
+                BootService.requestStop();
+                Logger.i("用户点了进度浮窗上的「停止」");
+            }
+        });
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(Ui.px(stopD), Ui.px(stopD));
+        slp.rightMargin = Ui.px(14);
+        head.addView(stopBtn, slp);
 
         badge = new FrameLayout(ctx);
         badge.setBackground(roundGrad(0xFF7C3AED, 0xFFEC4899, badgeD / 2f));
@@ -185,36 +216,7 @@ public class ProgressOverlay {
         clp.leftMargin = Ui.px(14);
         head.addView(countTx, clp);
 
-        // v1.9.107：计数右边挂一个圆形「停」按钮，点一下中止本轮流程
-        int stopD = tight ? 32 : 36;
-        stopBtn = new TextView(ctx);
-        stopBtn.setText("停");
-        sizePx(stopBtn, tight ? 16 : 18);
-        stopBtn.setTextColor(0xFFFFE4E6);
-        stopBtn.setIncludeFontPadding(false);
-        stopBtn.setTypeface(Fonts.bold());
-        stopBtn.setGravity(Gravity.CENTER);
-        GradientDrawable stopBg = new GradientDrawable();
-        stopBg.setColor(0x33EF4444);
-        stopBg.setCornerRadius(Ui.px(stopD / 2f));
-        stopBg.setStroke(Math.max(1, Ui.px(1)), 0x80EF4444);
-        stopBtn.setBackground(stopBg);
-        stopBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (stopping) return;
-                stopping = true;
-                v.setAlpha(0.45f);
-                ((TextView) v).setText("…");
-                if (titleTx != null) titleTx.setText("正在停止");
-                if (subTx != null) subTx.setText("当前步骤结束后中止，不再执行后续步骤");
-                BootService.requestStop();
-                Logger.i("用户点了进度浮窗上的「停止」");
-            }
-        });
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(Ui.px(stopD), Ui.px(stopD));
-        slp.leftMargin = Ui.px(10);
-        head.addView(stopBtn, slp);
+        // v1.9.107：计数（停按钮已提到第一行最左，见上）
 
         root.addView(head, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -259,10 +261,10 @@ public class ProgressOverlay {
         } catch (Exception ignored) {
         }
         SharedPreferences sp = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE);
-        // v1.9.59：长条默认横着居中贴顶（跟手机上那条播放条一个位置）；之后沿用用户拖到的位置
-        int defX = Math.max(Ui.px(10), (dm0.widthPixels - cardW) / 2);
+        // v1.9.119：默认贴屏幕左上角（驾驶位一侧），不再居中 —— 主驾一眼看到、伸手就能按到「停」
+        int defX = Ui.px(24);
         int defY = sb + Ui.px(12);
-        boolean keepPos = sp.getBoolean(K_HAS, false) && sp.getBoolean("pos_v6", false);
+        boolean keepPos = sp.getBoolean(K_HAS, false) && sp.getBoolean("pos_v7", false);
         if (keepPos) {
             lp.x = sp.getInt(K_X, defX);
             lp.y = sp.getInt(K_Y, defY);
@@ -270,7 +272,7 @@ public class ProgressOverlay {
             // 让开状态栏，别压在时钟/信号图标上
             lp.x = defX;
             lp.y = defY;
-            sp.edit().putBoolean(K_HAS, false).putBoolean("pos_v6", true).apply();
+            sp.edit().putBoolean(K_HAS, false).putBoolean("pos_v7", true).apply();
         }
         // 换分辨率 / 上次拖到屏幕外时夹回可见区
         lp.x = Math.max(Ui.px(10), Math.min(lp.x, dm0.widthPixels - cardW - Ui.px(10)));

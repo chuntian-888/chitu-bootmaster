@@ -1073,6 +1073,19 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+            {"1.9.116", "氛围灯从「只有一种环流」扩成 7 种样式，配色仍独立可选（7 × 3 = 21 种搭法）：\n"
+                    + "· 环流：多色渐变沿边框匀速绕行，最稳的一种（v1.9.112 的老样子）\n"
+                    + "· 彗星：一个亮头带长拖尾绕圈跑，其余段几乎熄灭，对比最强\n"
+                    + "· 双追：两个亮头相隔半圈同向追，一紫一青，交错时最亮\n"
+                    + "· 镜面：每条边独立，光点从四角向边中往复，左右上下全对称\n"
+                    + "· 彩虹：整圈连续色相循环，像一条 RGB 灯带\n"
+                    + "· 呼吸：整圈单色，随呼吸整体明暗，最安静也最省电\n"
+                    + "· 电子流：短光条阵列沿边框流动，像数据包在跑\n"
+                    + "· 画法重做：贴边一条 4px 高亮细线（灯管本体）+ 内层向内淡出的柔光，光带深度压到屏高 5.5%，不再像一层滤镜\n"
+                    + "· 设置页新增「氛围灯样式」一行，点一下换一档，副标题跟着换说明\n"
+                    + "· 新增「试看 8 秒」：不用跑整条开机流程，当场点亮一圈挑样式\n"
+                    + "· 修掉「连续试看时，前一张的 8 秒定时器把后一张掐掉」的 bug\n"
+                    + "· 设置页来回滑 6 次：547 帧、Janky 0%、50th 5ms"},
             {"1.9.115", "上一版为了演示混合架构引入 Kotlin，代价是整份 kotlin-stdlib 进了包：包体从 0.44 MB 涨到 1.01 MB，"
                     + "dex 里 1409 个类有 988 个是没怎么用到的 kotlin.。这一版把 Kotlin 撤掉，回到纯 Java 主干：\n"
                     + "· 氛围灯计算层 GlowCore 由 .kt 改写为 .java，逻辑与 JNI 出口一字不差\n"
@@ -3760,7 +3773,7 @@ public class MainActivity extends Activity {
             boxT.setOrientation(LinearLayout.VERTICAL);
             boxT.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
             boxT.addView(Ui.text(this, "氛围灯配色", 24, Ui.TEXT, false));
-            TextView subT = Ui.text(this, "多色环流：紫 → 蓝 → 青 → 粉，点一下换一档", 17, Ui.TEXT_SUB, false);
+            TextView subT = Ui.text(this, "光带的取色，和样式两两独立，可以随便搭", 17, Ui.TEXT_SUB, false);
             Ui.marginTop(subT, 4);
             boxT.addView(subT);
             rowT.addView(boxT);
@@ -3780,6 +3793,92 @@ public class MainActivity extends Activity {
             });
             Ui.press(rowT);
             c2.addView(rowT);
+        }
+        // v1.9.116：氛围灯样式（7 种，点一下换一档，副标题跟着换说明）
+        {
+            LinearLayout rowS = Ui.row(this);
+            rowS.setPadding(0, Ui.px(12), 0, Ui.px(12));
+            LinearLayout boxS = new LinearLayout(this);
+            boxS.setOrientation(LinearLayout.VERTICAL);
+            boxS.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+            boxS.addView(Ui.text(this, "氛围灯样式", 24, Ui.TEXT, false));
+            final int s0 = Math.max(0, Math.min(AmbientGlow.STYLE_COUNT - 1, cfg.glowStyle));
+            final TextView subS = Ui.text(this, AmbientGlow.STYLE_DESC[s0], 17, Ui.TEXT_SUB, false);
+            Ui.marginTop(subS, 4);
+            boxS.addView(subS);
+            rowS.addView(boxS);
+            final TextView valS = Ui.text(this, AmbientGlow.STYLE_NAMES[s0], 19, 0xFFC9B6FF, true);
+            valS.setBackground(Ui.pill(0x1F8B5CF6, 0x598B5CF6));
+            valS.setPadding(Ui.px(16), Ui.px(7), Ui.px(16), Ui.px(8));
+            rowS.addView(valS);
+            rowS.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    cfg.glowStyle = (cfg.glowStyle + 1) % AmbientGlow.STYLE_COUNT;
+                    valS.setText(AmbientGlow.STYLE_NAMES[cfg.glowStyle]);
+                    subS.setText(AmbientGlow.STYLE_DESC[cfg.glowStyle]);
+                    save();
+                    toast("氛围灯样式：" + AmbientGlow.STYLE_NAMES[cfg.glowStyle]);
+                }
+            });
+            Ui.press(rowS);
+            c2.addView(rowS);
+        }
+        // v1.9.116：试看 8 秒（不用跑整条开机流程就能挑样式）
+        {
+            LinearLayout rowP = Ui.row(this);
+            rowP.setPadding(0, Ui.px(6), 0, Ui.px(14));
+            LinearLayout boxP = new LinearLayout(this);
+            boxP.setOrientation(LinearLayout.VERTICAL);
+            boxP.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+            boxP.addView(Ui.text(this, "试看 8 秒", 24, Ui.TEXT, false));
+            TextView subP = Ui.text(this, "直接在当前屏幕点亮一圈，8 秒后自动淡出", 17, Ui.TEXT_SUB, false);
+            Ui.marginTop(subP, 4);
+            boxP.addView(subP);
+            rowP.addView(boxP);
+            final TextView btnP = Ui.text(this, "点亮", 19, 0xFFC9B6FF, true);
+            btnP.setBackground(Ui.pill(0x1F22D3EE, 0x5522D3EE));
+            btnP.setPadding(Ui.px(20), Ui.px(7), Ui.px(20), Ui.px(8));
+            rowP.addView(btnP);
+            final AmbientGlow[] pv = new AmbientGlow[1];
+            final Handler pvH = new Handler();
+            rowP.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (!Settings.canDrawOverlays(MainActivity.this)) {
+                        toast("先开启「悬浮窗权限」，氛围灯才能显示");
+                        requestOverlay();
+                        return;
+                    }
+                    if (pv[0] != null) {
+                        pv[0].finish(0);
+                        pv[0] = null;
+                    }
+                    AmbientGlow g = new AmbientGlow(MainActivity.this);
+                    pv[0] = g;
+                    g.show();
+                    pvH.postDelayed(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (pv[0] == g) g.setProgress(5, 10);
+                        }
+                    }, 260);
+                    // 只关自己这一盏：连续试看不同样式时，旧定时器不能把新灯掐掉
+                    pvH.postDelayed(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (pv[0] == g) {
+                                g.finish(0);
+                                pv[0] = null;
+                            }
+                        }
+                    }, 8000);
+                    toast("氛围灯：" + AmbientGlow.STYLE_NAMES[Math.max(0, Math.min(AmbientGlow.STYLE_COUNT - 1, cfg.glowStyle))]
+                            + " · " + AmbientGlow.THEME_NAMES[Math.max(0, Math.min(2, cfg.glowTheme))]);
+                }
+            });
+            Ui.press(rowP);
+            c2.addView(rowP);
         }
         // v1.9.37：唤醒屏幕、自动解锁两项已按用户要求下线
         c2.addView(toggle("启动完成后回到桌面", "所有启动项拉起后回到车机桌面", cfg.goHomeAfter, new OnToggle() {

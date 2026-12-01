@@ -74,6 +74,8 @@ public class Config {
     public boolean ambientGlow = true;
     /** v1.9.112：氛围灯配色 0 极光 / 1 霓虹 / 2 单色紫 */
     public int glowTheme = 0;
+    /** v1.9.116：氛围灯光带样式 0 环流 / 1 彗星 / 2 双追 / 3 镜面 / 4 彩虹 / 5 呼吸 / 6 电子流 */
+    public int glowStyle = 0;
     /** 开机后自动做一次内存清理 */
     public boolean memCleanOnBoot = true;
     /** 内存清理在启动项全部拉起之后再等多少秒执行 */
@@ -432,6 +434,7 @@ public class Config {
             o.put("progressOverlay", progressOverlay);
             o.put("ambientGlow", ambientGlow);
             o.put("glowTheme", glowTheme);
+        o.put("glowStyle", glowStyle);
             o.put("memCleanOnBoot", memCleanOnBoot);
             o.put("memCleanDelaySec", memCleanDelaySec);
             o.put("memCleanDeep", memCleanDeep);
@@ -487,6 +490,7 @@ public class Config {
         c.progressOverlay = o.optBoolean("progressOverlay", c.progressOverlay);
         c.ambientGlow = o.optBoolean("ambientGlow", c.ambientGlow);
         c.glowTheme = o.optInt("glowTheme", c.glowTheme);
+        c.glowStyle = o.optInt("glowStyle", c.glowStyle);
         c.memCleanOnBoot = o.optBoolean("memCleanOnBoot", c.memCleanOnBoot);
         c.memCleanDelaySec = o.optInt("memCleanDelaySec", c.memCleanDelaySec);
         c.memCleanDeep = o.optBoolean("memCleanDeep", c.memCleanDeep);

@@ -1044,6 +1044,9 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+            {"1.9.108", "「选择操作」弹窗重排：最常用的两项提到最前面——「启动应用」第 1 行、「等待 N 秒」第 2 行，\n"
+                    + "新加一个「常用」分组，进弹窗不用滚动就能点到；打开指定界面、应用信息页、最近任务等往后挪一层，\n"
+                    + "系统设置、声音、媒体键、提示、清理这类低频动作全部排到列表下面"},
             {"1.9.107", "进度浮窗右上角加了「停」按钮：开机任务跑到一半想收手，点一下就行——"
                     + "正在等的延时秒数 1 秒内断掉，后面的步骤全部不再执行\n"
                     + "点下去按钮变暗显示「…」、标题改「正在停止」；真停下后浮窗换成橙红「停」徽章 +「已停止」，"
@@ -2789,8 +2792,12 @@ public class MainActivity extends Activity {
         list.setPadding(0, Ui.px(2), 0, Ui.px(2));
         sc.addView(list, new LinearLayout.LayoutParams(-1, -2));
 
-        addActionGroup(list, "应用与界面");
+        // v1.9.108：最常用的两项提到最前，其余按常用程度依次往下排
+        addActionGroup(list, "常用");
         list.addView(actionRow("▶", "启动应用", "从车机已装的应用里挑，可按名称或包名搜", Config.TYPE_APP, null, dlg, box, host));
+        list.addView(actionRow("⏱", "等待 N 秒", "这一段什么都不做，只等时间", Config.TYPE_WAIT, null, dlg, box, host));
+
+        addActionGroup(list, "应用与界面");
         list.addView(actionRow("⌗", "打开指定界面", "包名 + 类名直达某个 Activity，隐藏页也能进", Config.TYPE_COMPONENT, null, dlg, box, host));
         list.addView(actionRow("ⓘ", "应用信息页", "挑一个应用，打开它的详情 / 权限页", Config.TYPE_APPINFO, null, dlg, box, host));
         list.addView(actionRow("≡", "最近任务", "把最近任务面板调出来", Config.TYPE_RECENTS, "需无障碍", dlg, box, host));
@@ -2816,7 +2823,6 @@ public class MainActivity extends Activity {
         list.addView(actionRow("◉", "震动一下", "震 300 毫秒", Config.TYPE_VIBRATE, null, dlg, box, host));
 
         addActionGroup(list, "编排与状态");
-        list.addView(actionRow("⏱", "等待 N 秒", "这一段什么都不做", Config.TYPE_WAIT, null, dlg, box, host));
         list.addView(actionRow("⌂", "返回桌面", "回到车机主界面", Config.TYPE_HOME, null, dlg, box, host));
         list.addView(actionRow("⌗", "返回主页", "显式拉起车机主屏幕，再补 HOME 兜底", Config.TYPE_LAUNCHER, null, dlg, box, host));
         list.addView(actionRow("✧", "清理一次内存", "按「内存清理」页的规则清一次", Config.TYPE_MEMCLEAN, null, dlg, box, host));

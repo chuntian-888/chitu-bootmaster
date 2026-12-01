@@ -1077,6 +1077,18 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+            {"1.9.123", "氛围灯新增「跑马线」：\n"
+                    + "· 照 Muviz Edge 的默认灯效做的：一圈等距短色块，整列块沿边框滚动\n"
+                    + "· 每块颜色固定（按块序号取配色），块与块之间留 22% 的断口，滚起来才有「跑马灯」的断续感\n"
+                    + "· 厚度比「跑圈」薄一档，拐角处自动拆成两笔，不会切进屏幕里\n"
+                    + "· 配色列表前面加了色块预览，选之前就能看出是哪几色在跑\n"
+                    + "· 上一批的「跑圈」保留：它是一条连续色带在流动，这个是碎块在滚，两种都在"},
+            {"1.9.122", "氛围灯加了「线 / 点」类样式（第一批）：\n"
+                    + "· 新增 6 种走法：虚线框 · 四段断口 · 刻度阵列 · 圆点绕圈 · 粒子点 · 跑圈\n"
+                    + "· 这几种不再靠「贴边一层光带」，改成把屏幕一圈当成一条闭合路径，按周长参数化摆线、摆点\n"
+                    + "· 虚线框断口会自己往前走；刻度阵列长短随波纹起伏；圆点绕圈像跑道灯；粒子点大小交替\n"
+                    + "· 缩略图和效果预览照旧，选之前就能看见\n"
+                    + "· 下一批：波浪类（S 形摆线 / 粗波浪 / 上下切片）+ 粒子飘散"},
             {"1.9.121", "高级设置里的氛围灯加了实时预览：\n"
                     + "· 三行（风格 / 配色 / 样式）上面多了一块长条预览，和全屏那盏走同一条绘制链，30fps 实时在跑\n"
                     + "· 改配色、改样式、套风格，这块立刻跟着变，不用点「试看 8 秒」、更不用等开机\n"
@@ -3711,7 +3723,7 @@ public class MainActivity extends Activity {
         if (glowPreviewBox == null) return;
         glowPreviewBox.removeAllViews();
         android.view.View pv = AmbientGlow.makePreviewView(this, cfg.glowTheme, cfg.glowStyle, true, false);
-        glowPreviewBox.addView(pv, new FrameLayout.LayoutParams(-1, -1));
+        glowPreviewBox.addView(pv, new FrameLayout.LayoutParams(-1, -2));
     }
 
     /** v1.9.121：配色选择行首的渐变色块，一眼看出这套配色长什么样 */
@@ -3869,9 +3881,9 @@ public class MainActivity extends Activity {
             frame.setBackground(bgP);
             frame.setClipToOutline(true);
             glowPreviewBox = frame;
-            LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(Ui.px(800), Ui.px(450));
+            // v1.9.123：宽度跟着容器走（不再写死 800dp），高度交给 GlowView 的 onMeasure 按 16:9 算
+            LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(-1, -2);
             flp.topMargin = Ui.px(12);
-            flp.gravity = android.view.Gravity.CENTER_HORIZONTAL;
             wrapP.addView(frame, flp);
             c2.addView(wrapP);
             refreshGlowPreview();

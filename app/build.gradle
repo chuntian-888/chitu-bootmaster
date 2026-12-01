@@ -12,8 +12,8 @@ android {
         // 车机为 Android 8.0（API 26），向下兼容到 5.0
         minSdk 21
         targetSdk 26
-        versionCode 132
-        versionName "1.9.121"
+        versionCode 134
+        versionName "1.9.123"
         // 目标平台为 32 位 x86 车机
         ndk {
             abiFilters 'x86'

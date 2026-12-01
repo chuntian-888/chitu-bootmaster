@@ -16,7 +16,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/platform-Android%20x86%20%7C%208.0-0aa2c0?style=flat-square&logo=android&logoColor=white" alt="platform">
   <img src="https://img.shields.io/badge/client-%E8%BD%A6%E6%9C%BA%2012.3%22-7C3AED?style=flat-square" alt="client">
-  <a href="https://github.com/chuntian-888/chitu-bootmaster-releases/releases/latest"><img src="https://img.shields.io/badge/release-v1.9.121-EC4899?style=flat-square" alt="release"></a>
+  <a href="https://github.com/chuntian-888/chitu-bootmaster-releases/releases/latest"><img src="https://img.shields.io/badge/release-v1.9.123-EC4899?style=flat-square" alt="release"></a>
   <a href="https://github.com/chuntian-888/chitu-bootmaster-releases/releases"><img src="https://img.shields.io/badge/versions-114-brightgreen?style=flat-square" alt="versions"></a>
   <img src="https://img.shields.io/badge/size-0.44%20MB-FFB000?style=flat-square" alt="size">
   <img src="https://img.shields.io/badge/minSdk-21-4B5563?style=flat-square" alt="minSdk">
@@ -116,11 +116,12 @@
 
 ## 下载与安装
 
-**全部安装包都发在下载专区 [chitu-bootmaster-releases](https://github.com/chuntian-888/chitu-bootmaster-releases)** —— v1.2.0 到 v1.9.121 共 115 个 APK、114 个版本，点进去按版本号下附件即可，无需登录 GitHub。
+**全部安装包都发在下载专区 [chitu-bootmaster-releases](https://github.com/chuntian-888/chitu-bootmaster-releases)** —— v1.2.0 到 v1.9.123 共 117 个 APK、116 个版本，点进去按版本号下附件即可，无需登录 GitHub。
 
 | 文件 | 版本 | 体积 | 说明 |
 |---|---|---|---|
-| [`dist/chitu_v1.9.121.apk`](dist/chitu_v1.9.121.apk) | 1.9.121 (132) | 464,548 字节 | **当前版**，氛围灯实时预览：设置页内嵌 16:9 屏幕预览 + 配色色块 + 样式迷你缩略图 |
+| [`dist/chitu_v1.9.123.apk`](dist/chitu_v1.9.123.apk) | 1.9.123 (134) | 468,644 字节 | **当前版**，氛围灯新增「跑马线」（照 Muviz Edge 做的等距短色块绕边跑）+ 周长参数改按弧长等分 + 预览框 16:9 自适应 |
+| [`dist/chitu_v1.9.121.apk`](dist/chitu_v1.9.121.apk) | 1.9.121 (132) | 464,548 字节 | 氛围灯实时预览：设置页内嵌 16:9 屏幕预览 + 配色色块 + 样式迷你缩略图 |
 | [`dist/chitu_v1.9.120.apk`](dist/chitu_v1.9.120.apk) | 1.9.120 (131) | 460,452 字节 | 停止按钮写成「停止」两个字：96 × 44 胶囊、位在第一行最左（驾驶位一侧） |
 | [`dist/chitu_v1.9.119.apk`](dist/chitu_v1.9.119.apk) | 1.9.119 (130) | 460,452 字节 | 停按钮从最右挪到最左、直径 44，浮窗默认贴左上角 |
 | [`dist/chitu_v1.9.118.apk`](dist/chitu_v1.9.118.apk) | 1.9.118 (129) | 460,452 字节 | 氛围灯转低饱和柔光：7 配色 × 11 样式 + 4 套一键风格，配色/样式改为点开选 |
@@ -138,7 +139,7 @@
 | [`dist/chitu_v1.9.106.apk`](dist/chitu_v1.9.106.apk) | 1.9.106 (117) | 439,904 字节 | 上一版，字体改系统自带，包体从 10.29 MB 降到 0.42 MB |
 | [`dist/chitu_v1.9.105_font-embedded.apk`](dist/chitu_v1.9.105_font-embedded.apk) | 1.9.105 (116) | 10,286,755 字节 | 上一版（内置等线字体），留作对照 / 回滚 |
 
-MD5 与历代蓝奏云分享码见 [`docs/版本与安装包清单.md`](docs/版本与安装包清单.md)（当前版 MD5 `656546BB5BEAF8ACE5957811DA63DE2D`）。
+MD5 与历代蓝奏云分享码见 [`docs/版本与安装包清单.md`](docs/版本与安装包清单.md)（当前版 MD5 `D6CCB02E6CAA7949932C298681F23BB3`）。
 
 ```bash
 adb install -r -t dist/chitu_v1.9.121.apk

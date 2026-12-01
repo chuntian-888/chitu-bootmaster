@@ -12,6 +12,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffXfermode;
@@ -98,10 +99,11 @@ public class AmbientGlow {
     };
 
     /** 样式数量与名字 */
-    public static final int STYLE_COUNT = 11;
+    public static final int STYLE_COUNT = 18;
     public static final String[] STYLE_NAMES = {
             "环流", "彗星", "双追", "镜面", "彩虹", "呼吸", "电子流",
-            "柔焦", "流光", "四角", "上下"};
+            "柔焦", "流光", "四角", "上下",
+            "虚线框", "四段断口", "刻度阵列", "圆点绕圈", "粒子点", "跑圈", "跑马线"};
 
     /** 每种样式的一行说明，设置页显示用 */
     public static final String[] STYLE_DESC = {
@@ -116,6 +118,13 @@ public class AmbientGlow {
             "贴边一条细亮线，整圈缓慢呼吸，最利落",
             "光从四角向边中衰减，左右上下全对称，最低调",
             "上下边为主、左右极淡，蓝紫到青绿平缓过渡",
+            "一圈均匀断开的虚线缓走，断口之间有呼吸感",
+            "四条边各留一段、四角空出来，像四盏分开的灯",
+            "贴边一圈短刻度，长短随波纹起伏，像电平表",
+            "一圈等大的小圆点沿边缓慢绕行，像跑道灯",
+            "大小交替的点阵，密度不均，带一点颗粒感",
+            "一整条彩色光带贴着边绕圈跑，头部最亮、尾巴渐隐，色相头尾相接",
+            "整圈等距短色块绕边跑，每块颜色固定、块间留口，最接近跑马灯",
     };
 
     /**
@@ -123,13 +132,13 @@ public class AmbientGlow {
      * ADD 混合下 alpha 叠到 1 就饱和，倍率不必给太大，只用来把窄峰样式的头压出来。
      * 整圈均匀的样式倍率留 1。
      */
-    private static final float[] STYLE_GAIN = {1f, 1.16f, 1.12f, 1.08f, 1f, 1f, 1.10f, 1f, 1.30f, 1.16f, 1f};
+    private static final float[] STYLE_GAIN = {1f, 1.16f, 1.12f, 1.08f, 1f, 1f, 1.10f, 1f, 1.30f, 1.16f, 1f, 1f, 1f, 1f, 1f, 1f, 1.10f, 1.14f};
 
     /**
      * 每种样式的光带宽度倍率。
      * 只有「流光」是刻意做成窄带（贴边一条细线），其余都按满深度铺开。
      */
-    private static final float[] STYLE_DEPTH = {1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 0.46f, 1f, 1f};
+    private static final float[] STYLE_DEPTH = {1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 0.46f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f};
 
     private static final int FRAME_MS = 30;
     /** 每条边的采样点数：14 个足够平滑，再多也没区别 */
@@ -297,6 +306,13 @@ public class AmbientGlow {
         /** v1.9.121：设置页里那块大预览 —— 按屏高 10% 加深光带，缩小后仍读得出走法 */
         private boolean preview = false;
 
+        /** v1.9.122：沿周长路径类样式（线 / 点 / 刻度 / 波纹）用的 8 段颜色桶，复用不 new */
+        private static final int SEGS = 16;
+        private final Path[] segPath = new Path[SEGS];
+        private final Paint lp = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
+        private final float[] ptA = new float[2];
+        private final float[] ptB = new float[2];
+
         /** 复用的采样缓冲，避免每帧 new 数组（GC 压力） */
         private final int[] buf = new int[SAMPLES];
 
@@ -330,6 +346,21 @@ public class AmbientGlow {
             overrideColor = mode == 0 ? 0xFF22D3EE : 0xFFEF4444;
             flash = 1f;
             fading = true;
+        }
+
+        @Override
+        protected void onMeasure(int wSpec, int hSpec) {
+            // v1.9.123：只有设置页那块预览强制按 16:9 定高 —— 之前写死 800×450 dp，
+            // 在窄屏上会被父布局裁掉左右两边，只剩上下两条边能看见。
+            // 全屏浮窗、列表缩略图照旧走默认测量，别把 WRAP_CONTENT 量成 0。
+            if (preview) {
+                int w = MeasureSpec.getSize(wSpec);
+                if (w > 0) {
+                    setMeasuredDimension(w, Math.round(w * 9f / 16f));
+                    return;
+                }
+            }
+            super.onMeasure(wSpec, hSpec);
         }
 
         @Override
@@ -386,6 +417,13 @@ public class AmbientGlow {
             if (depth < 3f) depth = 3f;
             float coreW = mini ? Math.max(1.5f, h * 0.02f) : Math.max(2f, h * 0.0026f);   // 900 高约 2px 的灯芯，细一点才不刺眼
 
+            // v1.9.122：线 / 点 / 刻度类样式走「沿周长路径」分支，不再叠 bloom 光带
+            if (style >= 11) {
+                drawPathStyles(c, w, h, a);
+                if (animated && isShown()) postInvalidateDelayed(FRAME_MS);
+                return;
+            }
+
             // 由宽到窄叠 LAYERS 层：宽度递减、亮度递增，叠出连续衰减的光晕
             for (int i = 0; i < LAYERS; i++) {
                 float t = i / (float) (LAYERS - 1);
@@ -396,6 +434,323 @@ public class AmbientGlow {
             }
 
             if (animated && isShown()) postInvalidateDelayed(FRAME_MS);
+        }
+
+        // ========== v1.9.122：沿周长路径类样式 ==========
+        // 思路：把屏幕一圈参数化成 u ∈ [0,1)（上→右→下→左），每种样式只决定
+        // 「在 u 的哪些位置画多长的线 / 多大的点」，颜色统一按 u 取配色，
+        // 再按 8 个颜色桶攒成 8 条 Path，一桶一次 drawPath。
+
+        /** u → 屏幕坐标（内缩 6px，别让光被裁）；v1.9.123 起按「弧长」等分，长短边上的段才一样长 */
+        private void pointAt(int w, int h, float u, float[] out) {
+            float ins = 6f, W = w - 12f, H = h - 12f, L = 2f * (W + H);
+            if (W <= 0f || H <= 0f) {
+                out[0] = ins;
+                out[1] = ins;
+                return;
+            }
+            float q = u - (float) Math.floor(u);
+            if (q < 0f) q += 1f;
+            float s = q * L;
+            if (s < W) {
+                out[0] = ins + s;
+                out[1] = ins;
+            } else if (s < W + H) {
+                out[0] = w - ins;
+                out[1] = ins + (s - W);
+            } else if (s < 2f * W + H) {
+                out[0] = w - ins - (s - W - H);
+                out[1] = h - ins;
+            } else {
+                out[0] = ins;
+                out[1] = h - ins - (s - 2f * W - H);
+            }
+        }
+
+        /** u 所在边的法线（朝屏幕内侧），分界同样按弧长 */
+        private void normalAt(int w, int h, float u, float[] out) {
+            float W = w - 12f, H = h - 12f, L = 2f * (W + H);
+            float q = u - (float) Math.floor(u);
+            if (q < 0f) q += 1f;
+            float s = (W > 0f && H > 0f) ? q * L : 0f;
+            if (s < W) {
+                out[0] = 0f;
+                out[1] = 1f;
+            } else if (s < W + H) {
+                out[0] = -1f;
+                out[1] = 0f;
+            } else if (s < 2f * W + H) {
+                out[0] = 0f;
+                out[1] = -1f;
+            } else {
+                out[0] = 1f;
+                out[1] = 0f;
+            }
+        }
+
+        private int segOf(float u) {
+            float q = u - (float) Math.floor(u);
+            if (q < 0f) q += 1f;
+            int s = (int) (q * SEGS);
+            return s >= SEGS ? SEGS - 1 : s;
+        }
+
+        /** 把攒好的 8 桶一次性画掉；stroke=false 时按「填充圆点」画 */
+        private void flushSegs(Canvas c, float a, float strokeW, boolean stroke) {
+            lp.setXfermode(add);
+            lp.setStyle(stroke ? Paint.Style.STROKE : Paint.Style.FILL);
+            lp.setStrokeCap(style == 16 ? Paint.Cap.BUTT : Paint.Cap.ROUND);
+            lp.setStrokeJoin(Paint.Join.ROUND);
+            for (int i = 0; i < SEGS; i++) {
+                Path sp = segPath[i];
+                if (sp == null || sp.isEmpty()) continue;
+                float uc = (i + 0.5f) / SEGS;
+                int rgb = style == 16 ? vivid(paletteAt(uc)) : paletteAt(uc);
+                // 跑圈：每个颜色桶按「离头部多远」单独给亮度，头亮尾暗，才跑得起来
+                float k = 1f;
+                if (style == 16) {
+                    float e = env(uc, 0.5f);
+                    k = 0.45f + 0.55f * e;
+                }
+                if (stroke && style != 16) {
+                    // 先一层宽而淡的柔光，再压一层细芯：小圆点/细线才不显得「塑料」
+                    lp.setColor(blendRgb(rgb, 0x00FFFFFF, 0.30f));
+                    lp.setAlpha((int) (255f * Math.min(1f, a * 0.34f)));
+                    lp.setStrokeWidth(strokeW * 5f);
+                    c.drawPath(sp, lp);
+                    lp.setColor(rgb);
+                    lp.setAlpha((int) (255f * Math.min(1f, a * 0.92f * k)));
+                    lp.setStrokeWidth(strokeW);
+                    c.drawPath(sp, lp);
+                } else if (stroke) {
+                    // 跑圈只画一层实色，再叠一条更细的白芯：像截屏里那种「亮色块」而不是糊雾
+                    lp.setColor(rgb);
+                    lp.setAlpha((int) (255f * Math.min(1f, a * 1.35f * k)));
+                    lp.setStrokeWidth(strokeW);
+                    c.drawPath(sp, lp);
+                    lp.setColor(0x00FFFFFF | rgb);
+                    lp.setAlpha((int) (255f * Math.min(1f, a * 0.45f * k)));
+                    lp.setStrokeWidth(strokeW * 0.42f);
+                    c.drawPath(sp, lp);
+                } else {
+                    lp.setColor(blendRgb(rgb, 0x00FFFFFF, 0.20f));
+                    lp.setAlpha((int) (255f * Math.min(1f, a * 0.20f * k)));
+                    lp.setStrokeWidth(0f);
+                    lp.setStyle(Paint.Style.FILL);
+                    c.drawPath(sp, lp);
+                    lp.setColor(rgb);
+                    lp.setAlpha((int) (255f * Math.min(1f, a * 0.92f)));
+                    c.drawPath(sp, lp);
+                    lp.setStyle(Paint.Style.FILL);
+                }
+            }
+            lp.setXfermode(null);
+            for (int i = 0; i < SEGS; i++) {
+                if (segPath[i] != null) segPath[i].reset();
+            }
+        }
+
+        private void ensureSegPaths() {
+            for (int i = 0; i < SEGS; i++) {
+                if (segPath[i] == null) segPath[i] = new Path();
+            }
+        }
+
+        /** 一圈等长断口（on 亮 / off 灭），phase 驱动断口向前走 */
+        private void fillDashes(int w, int h, float on, float off, float phase, float thick) {
+            float L = 2f * ((w - 12f) + (h - 12f));
+            float period = on + off;
+            int n = (int) (L / period) + 2;
+            for (int i = 0; i < n; i++) {
+                float u = (i * period) / L + phase;
+                pointAt(w, h, u, ptA);
+                pointAt(w, h, u + on / L, ptB);
+                Path sp = segPath[segOf(u)];
+                sp.moveTo(ptA[0], ptA[1]);
+                sp.lineTo(ptB[0], ptB[1]);
+            }
+        }
+
+        /** 四条边各留一段，四角空出来（v1.9.123 起按弧长算，长短边各留各的） */
+        private void fillFourGaps(int w, int h, float frac) {
+            float W = w - 12f, H = h - 12f, L = 2f * (W + H);
+            for (int i = 0; i < 4; i++) {
+                float sideLen = (i % 2 == 0) ? W : H;          // 0 上、1 右、2 下、3 左
+                float s0 = (i == 0) ? 0f : (i == 1 ? W : (i == 2 ? W + H : 2f * W + H));
+                float pad = (1f - frac) * 0.5f * sideLen;
+                float u0 = (s0 + pad) / L;
+                pointAt(w, h, u0, ptA);
+                pointAt(w, h, u0 + (sideLen * frac) / L, ptB);
+                Path sp = segPath[segOf(u0)];
+                sp.moveTo(ptA[0], ptA[1]);
+                sp.lineTo(ptB[0], ptB[1]);
+            }
+        }
+
+        /** 贴边一圈短刻度，长短沿圈起伏并缓慢流动 */
+        private void fillTicks(int w, int h, float time) {
+            float L = 2f * ((w - 12f) + (h - 12f));
+            float gapPx = 9f;
+            int n = (int) (L / gapPx);
+            for (int i = 0; i < n; i++) {
+                float u = (i * gapPx) / L;
+                pointAt(w, h, u, ptA);
+                normalAt(w, h, u, ptB);
+                float amp = 3f + 7f * (0.5f + 0.5f * (float) Math.sin(u * 62f + time * 6.2831853f));
+                Path sp = segPath[segOf(u)];
+                sp.moveTo(ptA[0], ptA[1]);
+                sp.lineTo(ptA[0] + ptB[0] * amp, ptA[1] + ptB[1] * amp);
+            }
+        }
+
+        /** 一圈圆点；radVar>0 时半径沿圈交替变化 */
+        private void fillDots(int w, int h, int count, float rad, float radVar, float spin) {
+            for (int i = 0; i < count; i++) {
+                float u = (float) i / count + spin;
+                pointAt(w, h, u, ptA);
+                float r = rad;
+                if (radVar > 0f) {
+                    r += radVar * (0.5f + 0.5f * (float) Math.sin(u * 25.13274f + spin * 20f));
+                }
+                segPath[segOf(u)].addCircle(ptA[0], ptA[1], Math.max(1f, r), Path.Direction.CW);
+            }
+        }
+
+        /** 跑圈用色：色板本身被提亮成浅色，直接叠会糊成白，这里把饱和度和明度重新拉回彩色 */
+        private int vivid(int c) {
+            float[] hsv = new float[3];
+            Color.colorToHSV(c, hsv);
+            if (hsv[1] < 0.62f) hsv[1] = 0.62f;
+            if (hsv[2] > 0.86f) hsv[2] = 0.86f;
+            return Color.HSVToColor(hsv) & 0x00FFFFFF;
+        }
+
+        /** 跑圈：整圈按 16 个颜色桶各攒一条连续折线，桶内不 moveTo，才不会出一串珠子 */
+        private void fillRibbon(int w, int h) {
+            float L = 2f * ((w - 12f) + (h - 12f));
+            float du = 2.2f / L;
+            for (int seg = 0; seg < SEGS; seg++) {
+                Path sp = segPath[seg];
+                float u0 = (float) seg / SEGS;
+                float u1 = (float) (seg + 1) / SEGS;
+                pointAt(w, h, u0, ptA);
+                sp.moveTo(ptA[0], ptA[1]);
+                float u = u0;
+                while (u < u1) {
+                    u += du;
+                    pointAt(w, h, u, ptA);
+                    sp.lineTo(ptA[0], ptA[1]);
+                }
+            }
+        }
+
+        /**
+         * v1.9.123「跑马线」——照着 Muviz Edge 的默认灯效做的：
+         * 一圈等距短色块，**每块颜色固定**（按块序号取调色板），
+         * 整列块沿周长整体推进，块与块之间留 22% 的空口。
+         * 和「跑圈」的区别：跑圈是一条连续色带在流动，这个是碎块在滚。
+         */
+        private void drawMarquee(Canvas c, int w, int h, float a, float thick) {
+            ensureSegPaths();
+            float L = 2f * ((w - 12f) + (h - 12f));
+            float period = Math.max(16f, Math.min(140f, (float) Math.min(w, h) * 0.075f));
+            int n = Math.max(14, Math.round(L / period));
+            float segU = 0.78f / (float) n;            // 段长 78%，断口 22%
+            Path sp = segPath[0];
+            lp.setXfermode(add);
+            lp.setStyle(Paint.Style.STROKE);
+            lp.setStrokeCap(Paint.Cap.BUTT);
+            lp.setStrokeJoin(Paint.Join.MITER);
+            int coreA = (int) (255f * Math.min(0.62f, a * 0.52f));
+            int mainA = (int) (255f * Math.min(1f, a * 1.30f));
+            for (int i = 0; i < n; i++) {
+                float u0 = (float) i / (float) n + flow;
+                int rgb = vivid(paletteAt((float) i / (float) n));
+                sp.reset();
+                addSeg(sp, w, h, u0, u0 + segU);
+                lp.setColor(rgb);
+                lp.setAlpha(mainA);
+                lp.setStrokeWidth(thick);
+                c.drawPath(sp, lp);
+                if (coreA > 0) {
+                    lp.setColor(0x00FFFFFF);
+                    lp.setAlpha(coreA);
+                    lp.setStrokeWidth(Math.max(1f, thick * 0.26f));
+                    c.drawPath(sp, lp);
+                }
+            }
+            sp.reset();
+            lp.setXfermode(null);
+            lp.setStyle(Paint.Style.FILL);
+        }
+
+        /** 把一段沿周长弧（u0→u1）写进 path，跨角时在角点拆成两笔，避免直线切进屏幕里 */
+        private void addSeg(Path sp, int w, int h, float u0, float u1) {
+            float W = w - 12f, H = h - 12f, L = 2f * (W + H);
+            float q0 = u0 - (float) Math.floor(u0);
+            if (q0 < 0f) q0 += 1f;
+            float s0 = q0 * L;
+            float s1 = s0 + (u1 - u0) * L;
+            // u0 所在边之后第一个角点（按弧长）
+            float k = W;
+            if (s0 >= W) k = W + H;
+            if (s0 >= W + H) k = 2f * W + H;
+            if (s0 >= 2f * W + H) k = L;
+            pointAt(w, h, q0, ptA);
+            if (s1 > k) {
+                pointAt(w, h, k / L, ptB);
+                sp.moveTo(ptA[0], ptA[1]);
+                sp.lineTo(ptB[0], ptB[1]);
+                pointAt(w, h, k / L, ptA);
+                pointAt(w, h, s1 / L, ptB);
+                sp.moveTo(ptA[0], ptA[1]);
+                sp.lineTo(ptB[0], ptB[1]);
+            } else {
+                pointAt(w, h, s1 / L, ptB);
+                sp.moveTo(ptA[0], ptA[1]);
+                sp.lineTo(ptB[0], ptB[1]);
+            }
+        }
+
+        /** 主线：按 style 分派，画完统一 flush */
+        private void drawPathStyles(Canvas c, int w, int h, float a) {
+            ensureSegPaths();
+            float v = Math.min(w, h);
+            float thick = mini ? Math.max(1.4f, v * 0.026f) : Math.max(2.2f, v * 0.0032f);
+            boolean fill = false;
+            switch (style) {
+                case 11:   // 虚线框：均匀断口绕圈缓走
+                    fillDashes(w, h, v * 0.020f, v * 0.016f, flow, thick);
+                    break;
+                case 12:   // 四段断口：每边一段，四角空
+                    fillFourGaps(w, h, 0.62f);
+                    break;
+                case 13:   // 刻度阵列：贴边短刻度，长短起伏
+                    fillTicks(w, h, t);
+                    break;
+                case 14:   // 圆点绕圈：等大圆点绕边缓行
+                    fill = true;
+                    fillDots(w, h, (int) Math.max(18f, Math.min(72f, v / 9f)), v * 0.011f, 0f, flow);
+                    break;
+                case 15:   // 粒子点：大小交替的点阵
+                    fill = true;
+                    fillDots(w, h, (int) Math.max(24f, Math.min(96f, v / 7f)), v * 0.0075f, v * 0.0075f, flow * 0.6f);
+                    break;
+                case 16:   // 跑圈：一整条彩色光带贴着边绕圈跑
+                    thick = Math.max(6f, v * 0.021f);
+                    fillRibbon(w, h);
+                    break;
+                case 17:   // 跑马线：等距短色块整列绕边跑（Muviz Edge 那套）
+                    drawMarquee(c, w, h, a, mini ? Math.max(2.0f, v * 0.030f)
+                            : Math.max(4f, v * 0.0115f));
+                    return;
+                default:
+                    // 还没做的样式先退回柔焦，别画出空白屏
+                    fill = false;
+                    fillFourGaps(w, h, 1f);
+                    break;
+            }
+            flushSegs(c, a, thick, !fill);
         }
 
         /** 画一整圈某一层光：四条边各铺一条渐变矩形，ADD 叠加 */

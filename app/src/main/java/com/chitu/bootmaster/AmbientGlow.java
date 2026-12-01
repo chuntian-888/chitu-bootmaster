@@ -7,6 +7,7 @@ import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.Shader;
+import android.media.AudioManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -16,20 +17,37 @@ import android.view.View;
 import android.view.WindowManager;
 
 /**
- * 启动过程「屏幕氛围灯」：四边内发光，沿周长缓慢环流。
- * 不拦触摸（FLAG_NOT_TOUCHABLE），纯装饰，流程结束自行淡出。
- * 色相走 HSV 环流：紫 → 品红 → 紫，完成态转青绿、中止态转红，各闪一下再淡出。
+ * 启动过程「屏幕氛围灯」（v1.9.112 参考 Muviz Edge 的做法重做）。
+ *
+ * 与 v1.9.111 的区别：
+ * 1) 不再是单色呼吸，而是沿屏幕周长铺一条「多色环流」光带：紫 → 蓝 → 青 → 粉循环，色彩沿边持续绕行；
+ * 2) 每条边分内外两层台阶（外浓内淡），做出向屏幕内部真正淡出的柔光，而不是一刀切的硬边；
+ * 3) 检测系统是否正在放音乐（AudioManager.isMusicActive），放歌时呼吸加快、亮度略抬；
+ * 4) 三套配色可选（极光 / 霓虹 / 单色紫），配置在 Config.glowTheme。
  */
 public class AmbientGlow {
+
+    /** 配色一：极光（紫 → 蓝 → 青 → 粉） */
+    public static final int[][] THEMES = {
+            {0xFF7C3AED, 0xFF3B82F6, 0xFF22D3EE, 0xFFEC4899},
+            {0xFF22D3EE, 0xFF3B82F6, 0xFF8B5CF6, 0xFF06B6D4},
+            {0xFF8B5CF6, 0xFFA855F7, 0xFF7C3AED, 0xFF8B5CF6},
+    };
+    public static final String[] THEME_NAMES = {"极光", "霓虹", "单色紫"};
 
     private final Context ctx;
     private final Handler main = new Handler(Looper.getMainLooper());
     private WindowManager wm;
     private GlowView view;
+    private AudioManager am;
     private boolean added;
 
     public AmbientGlow(Context ctx) {
         this.ctx = ctx.getApplicationContext();
+        try {
+            am = (AudioManager) this.ctx.getSystemService(Context.AUDIO_SERVICE);
+        } catch (Exception ignored) {
+        }
     }
 
     public boolean canShow() {
@@ -60,7 +78,12 @@ public class AmbientGlow {
     private void addView() {
         wm = (WindowManager) ctx.getSystemService(Context.WINDOW_SERVICE);
         Ui.init(ctx);
-        view = new GlowView(ctx);
+        int theme = 0;
+        try {
+            theme = Config.load(ctx).glowTheme;
+        } catch (Exception ignored) {
+        }
+        view = new GlowView(ctx, theme);
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.MATCH_PARENT,
@@ -75,10 +98,10 @@ public class AmbientGlow {
         lp.gravity = Gravity.TOP | Gravity.START;
         wm.addView(view, lp);
         added = true;
-        Logger.i("启动氛围灯已显示");
+        Logger.i("启动氛围灯已显示（配色 " + THEME_NAMES[Math.max(0, Math.min(2, theme))] + "）");
     }
 
-    /** 进度联动：走过的步数越多，底色越亮一点，收尾时最亮 */
+    /** 进度联动：走过的步数越多，底色越亮一点 */
     public void setProgress(int cur, int total) {
         if (view == null) return;
         view.setProgress(cur, total);
@@ -108,32 +131,43 @@ public class AmbientGlow {
         });
     }
 
-    public boolean isShowing() {
-        return added;
+    private boolean musicPlaying() {
+        try {
+            return am != null && am.isMusicActive();
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private class GlowView extends View {
 
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
-        private final float[] hsv = new float[3];
-        private float t = 0f;              // 0..1 呼吸相位
-        private float intensity = 0.30f;   // 整体强度
-        private float flash = 0f;          // 完成/中止时的额外闪光
-        private float stateHue = 268f;     // 默认紫
-        private boolean fading = false;
+        private final int[] palette;
 
-        GlowView(Context c) {
+        /** 环流相位：0..1 绕周长一圈 */
+        private float flow = 0f;
+        /** 呼吸相位 */
+        private float t = 0f;
+        private float intensity = 0.34f;
+        private float flash = 0f;
+        private int overrideColor = 0;   // 完成/中止时的纯色，0 表示走多色环流
+        private boolean fading = false;
+        private int frame = 0;
+        private boolean music = false;
+
+        GlowView(Context c, int theme) {
             super(c);
+            palette = THEMES[Math.max(0, Math.min(THEMES.length - 1, theme))];
             setBackgroundColor(Color.TRANSPARENT);
         }
 
         void setProgress(int cur, int total) {
             float frac = total <= 0 ? 0f : Math.min(1f, (float) cur / total);
-            intensity = 0.28f + 0.16f * frac;
+            intensity = 0.32f + 0.18f * frac;
         }
 
         void finish(int mode) {
-            stateHue = mode == 0 ? 188f : 0f;
+            overrideColor = mode == 0 ? 0xFF22D3EE : 0xFFEF4444;
             flash = 1f;
             fading = true;
         }
@@ -145,70 +179,119 @@ public class AmbientGlow {
             if (w <= 0 || h <= 0) return;
 
             if (fading) {
-                flash -= 0.055f;
-                intensity -= 0.022f;
+                flash -= 0.05f;
+                intensity -= 0.028f;
                 if (intensity <= 0f) {
                     main.postDelayed(new Runnable() {
                         @Override
                         public void run() {
                             hide();
                         }
-                    }, 120);
+                    }, 140);
                     return;
                 }
             }
 
-            t += 0.017f;
+            // 每 12 帧查一次有没有在放歌（约 0.4 秒一次，不必每帧都问系统）
+            if (frame % 12 == 0) music = musicPlaying();
+            frame++;
+
+            float speed = music ? 0.032f : 0.021f;
+            flow += speed;
+            if (flow >= 1f) flow -= 1f;
+            t += music ? 0.056f : 0.026f;
             if (t >= 1f) t -= 1f;
-            float breathe = 0.55f + 0.45f * (float) Math.sin(t * Math.PI * 2);
+
+            float breathe = 0.52f + 0.48f * (float) Math.sin(t * Math.PI * 2);
             if (breathe < 0f) breathe = 0f;
+            float a = intensity * (0.5f + 0.5f * breathe);
+            if (music) a *= 1.12f;
+            if (flash > 0f) a += 0.3f * flash;
+            if (a > 0.88f) a = 0.88f;
 
-            float a = intensity * (0.55f + 0.45f * breathe);
-            if (flash > 0f) a += 0.32f * flash;
-            if (a > 0.85f) a = 0.85f;
+            int depth = (int) (Math.min(w, h) * 0.17f);
+            int half = depth / 2;
 
-            int depth = (int) (Math.min(w, h) * 0.165f);
-            float flow = t * 34f;   // 环流：每条边色相依次错开
-
-            // 上边：向内淡出
-            edge(c, 0, 0, 0, depth, stateHue + flow, a, true);
-            // 下边
-            edge(c, 0, h, 0, h - depth, stateHue + flow + 52, a * 0.92f, true);
-            // 左边：横向向内淡出
-            edgeH(c, 0, 0, depth, 0, stateHue + flow + 26, a * 0.96f);
-            // 右边
-            edgeH(c, w, 0, w - depth, 0, stateHue + flow + 78, a * 0.96f);
+            // 外层：贴边的浓光
+            band(c, w, h, 0, half, a);
+            // 内层：向内淡出的一半，做出柔边
+            band(c, w, h, half, depth, a * 0.42f);
 
             postInvalidateDelayed(30);
         }
 
-        /** 横向铺满、纵向渐隐（上下两条边用） */
-        private void edge(Canvas c, float x, float y0, float x2, float y1, float hue, float alpha, boolean vertical) {
-            int w = getWidth();
-            int col = hueColor(hue, alpha);
-            int clear = hueColor(hue, 0f);
-            LinearGradient g = new LinearGradient(x, y0, x2, y1, col, clear, Shader.TileMode.CLAMP);
-            p.setShader(g);
-            c.drawRect(0, Math.min(y0, y1), w, Math.max(y0, y1), p);
+        /** 画一整圈「台阶」光带：从 insetOuter 到 insetInner 的环带 */
+        private void band(Canvas c, int w, int h, int o, int i, float alpha) {
+            edgeTop(c, w, o, i, alpha);
+            edgeRight(c, w, h, o, i, alpha);
+            edgeBottom(c, w, h, o, i, alpha);
+            edgeLeft(c, h, o, i, alpha);
         }
 
-        /** 纵向铺满、横向渐隐（左右两条边用） */
-        private void edgeH(Canvas c, float x0, float y, float x1, float y2, float hue, float alpha) {
-            int h = getHeight();
-            int col = hueColor(hue, alpha);
-            int clear = hueColor(hue, 0f);
-            LinearGradient g = new LinearGradient(x0, y, x1, y2, col, clear, Shader.TileMode.CLAMP);
-            p.setShader(g);
-            c.drawRect(Math.min(x0, x1), 0, Math.max(x0, x1), h, p);
+        private void edgeTop(Canvas c, int w, int o, int i, float alpha) {
+            int[] cols = {
+                    colorAt(0.00f, alpha),
+                    colorAt(0.125f, alpha),
+                    colorAt(0.25f, alpha)
+            };
+            p.setShader(new LinearGradient(0, 0, w, 0, cols, null, Shader.TileMode.CLAMP));
+            c.drawRect(0, o, w, i, p);
         }
 
-        private int hueColor(float hue, float alpha) {
-            hsv[0] = ((hue % 360f) + 360f) % 360f;
-            hsv[1] = 0.62f;
-            hsv[2] = 1f;
-            int base = Color.HSVToColor(0, hsv);
+        private void edgeRight(Canvas c, int w, int h, int o, int i, float alpha) {
+            int[] cols = {
+                    colorAt(0.25f, alpha),
+                    colorAt(0.375f, alpha),
+                    colorAt(0.5f, alpha)
+            };
+            p.setShader(new LinearGradient(0, 0, 0, h, cols, null, Shader.TileMode.CLAMP));
+            c.drawRect(w - i, o, w - o, h - o, p);
+        }
+
+        private void edgeBottom(Canvas c, int w, int h, int o, int i, float alpha) {
+            int[] cols = {
+                    colorAt(0.75f, alpha),
+                    colorAt(0.625f, alpha),
+                    colorAt(0.5f, alpha)
+            };
+            p.setShader(new LinearGradient(0, 0, w, 0, cols, null, Shader.TileMode.CLAMP));
+            c.drawRect(0, h - i, w, h - o, p);
+        }
+
+        private void edgeLeft(Canvas c, int h, int o, int i, float alpha) {
+            int[] cols = {
+                    colorAt(1.00f, alpha),
+                    colorAt(0.875f, alpha),
+                    colorAt(0.75f, alpha)
+            };
+            p.setShader(new LinearGradient(0, h, 0, 0, cols, null, Shader.TileMode.CLAMP));
+            c.drawRect(o, 0, i, h, p);
+        }
+
+        /** 沿周长取色：u 环绕到调色板，alpha 按呼吸强度注入 */
+        private int colorAt(float u, float alpha) {
+            int base;
+            if (overrideColor != 0) {
+                base = overrideColor;
+            } else {
+                float pz = (u + flow) % 1f;
+                if (pz < 0f) pz += 1f;
+                float x = pz * palette.length;
+                int idx = (int) Math.floor(x);
+                int next = (idx + 1) % palette.length;
+                base = blend(palette[idx % palette.length], palette[next], x - idx);
+            }
             int a = (int) (Math.max(0f, Math.min(1f, alpha)) * 255);
             return Color.argb(a, Color.red(base), Color.green(base), Color.blue(base));
+        }
+
+        private int blend(int c1, int c2, float f) {
+            if (f <= 0f) return c1;
+            if (f >= 1f) return c2;
+            int r = (int) (Color.red(c1) + (Color.red(c2) - Color.red(c1)) * f);
+            int g = (int) (Color.green(c1) + (Color.green(c2) - Color.green(c1)) * f);
+            int b = (int) (Color.blue(c1) + (Color.blue(c2) - Color.blue(c1)) * f);
+            return Color.rgb(r, g, b);
         }
     }
 }

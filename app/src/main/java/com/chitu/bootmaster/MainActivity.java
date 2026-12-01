@@ -1047,6 +1047,11 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+            {"1.9.112", "氛围灯照 Muviz Edge 的做法重做了一版：\n"
+                    + "· 不再是单色呼吸，改成沿屏幕周长铺一条多色光带，紫→蓝→青→粉循环，颜色一直在沿边绕行\n"
+                    + "· 每条边拆成内外两层，外浓内淡，做出真正向屏幕里淡出的柔光，不再是硬边\n"
+                    + "· 检测系统有没有在放音乐，放歌时环流更快、亮度略抬\n"
+                    + "· 新增「氛围灯配色」一项，点一下换一档：极光 / 霓虹 / 单色紫"},
             {"1.9.111", "新增「启动过程氛围灯」。屏幕四边内发光，颜色沿边慢慢流动（紫→品红→紫），"
                     + "启动到第几步就亮一点点，全部完成时转青绿闪一下再淡出，手动中止时转红淡出。"
                     + "开关在「高级设置 · 开机附加动作」第二项，默认开着；用的是悬浮窗那一套权限，不抢点击"},
@@ -3696,6 +3701,35 @@ public class MainActivity extends Activity {
                 }
             }
         }));
+        // v1.9.112：氛围灯配色（点一下换一档，循环 极光 → 霓虹 → 单色紫）
+        {
+            LinearLayout rowT = Ui.row(this);
+            rowT.setPadding(0, Ui.px(12), 0, Ui.px(12));
+            LinearLayout boxT = new LinearLayout(this);
+            boxT.setOrientation(LinearLayout.VERTICAL);
+            boxT.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+            boxT.addView(Ui.text(this, "氛围灯配色", 24, Ui.TEXT, false));
+            TextView subT = Ui.text(this, "多色环流：紫 → 蓝 → 青 → 粉，点一下换一档", 17, Ui.TEXT_SUB, false);
+            Ui.marginTop(subT, 4);
+            boxT.addView(subT);
+            rowT.addView(boxT);
+            final TextView valT = Ui.text(this, AmbientGlow.THEME_NAMES[Math.max(0, Math.min(2, cfg.glowTheme))],
+                    19, 0xFFC9B6FF, true);
+            valT.setBackground(Ui.pill(0x1F8B5CF6, 0x598B5CF6));
+            valT.setPadding(Ui.px(16), Ui.px(7), Ui.px(16), Ui.px(8));
+            rowT.addView(valT);
+            rowT.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    cfg.glowTheme = (cfg.glowTheme + 1) % AmbientGlow.THEME_NAMES.length;
+                    valT.setText(AmbientGlow.THEME_NAMES[cfg.glowTheme]);
+                    save();
+                    toast("氛围灯配色：" + AmbientGlow.THEME_NAMES[cfg.glowTheme]);
+                }
+            });
+            Ui.press(rowT);
+            c2.addView(rowT);
+        }
         // v1.9.37：唤醒屏幕、自动解锁两项已按用户要求下线
         c2.addView(toggle("启动完成后回到桌面", "所有启动项拉起后回到车机桌面", cfg.goHomeAfter, new OnToggle() {
             @Override

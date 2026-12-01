@@ -38,6 +38,9 @@ public class ProgressOverlay {
     private TextView badgeTx;
     private TextView titleTx;
     private TextView countTx;
+    /** v1.9.107：右上角「停止」按钮，点一下就中止本轮启动流程 */
+    private TextView stopBtn;
+    private boolean stopping;
     private TextView subTx;
     /** 徽章字号（窄卡片时变得更小，和徽章直径一起缩） */
     private int badgeFont = 25;
@@ -174,6 +177,37 @@ public class ProgressOverlay {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         clp.leftMargin = Ui.px(14);
         head.addView(countTx, clp);
+
+        // v1.9.107：计数右边挂一个圆形「停」按钮，点一下中止本轮流程
+        int stopD = tight ? 32 : 36;
+        stopBtn = new TextView(ctx);
+        stopBtn.setText("停");
+        sizePx(stopBtn, tight ? 16 : 18);
+        stopBtn.setTextColor(0xFFFFE4E6);
+        stopBtn.setIncludeFontPadding(false);
+        stopBtn.setTypeface(Fonts.bold());
+        stopBtn.setGravity(Gravity.CENTER);
+        GradientDrawable stopBg = new GradientDrawable();
+        stopBg.setColor(0x33EF4444);
+        stopBg.setCornerRadius(Ui.px(stopD / 2f));
+        stopBg.setStroke(Math.max(1, Ui.px(1)), 0x80EF4444);
+        stopBtn.setBackground(stopBg);
+        stopBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (stopping) return;
+                stopping = true;
+                v.setAlpha(0.45f);
+                ((TextView) v).setText("…");
+                if (titleTx != null) titleTx.setText("正在停止");
+                if (subTx != null) subTx.setText("当前步骤结束后中止，不再执行后续步骤");
+                BootService.requestStop();
+                Logger.i("用户点了进度浮窗上的「停止」");
+            }
+        });
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(Ui.px(stopD), Ui.px(stopD));
+        slp.leftMargin = Ui.px(10);
+        head.addView(stopBtn, slp);
 
         root.addView(head, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -434,6 +468,7 @@ public class ProgressOverlay {
                 if (titleTx != null) titleTx.setText(title);
                 if (countTx != null) countTx.setText("");
                 if (subTx != null) subTx.setText(cleanDetail(detail));
+                if (stopBtn != null) stopBtn.setVisibility(View.GONE);
                 if (barView != null) {
                     barView.setDone(true);
                     barView.setFrac(1f, true);
@@ -444,6 +479,45 @@ public class ProgressOverlay {
                         hide();
                     }
                 }, 1600);
+            }
+        });
+    }
+
+    /** 手动停止：徽章变琥珀→红，停在当前进度，1.8 秒后收起 */
+    public void stopped(final int cur, final int total) {
+        main.post(new Runnable() {
+            @Override
+            public void run() {
+                if (dead) return;
+                if (!added) {
+                    try {
+                        addView();
+                    } catch (Exception e) {
+                        return;
+                    }
+                }
+                if (badge != null) {
+                    badge.setBackground(roundGrad(0xFFF59E0B, 0xFFEF4444, badgeFont * 0.9f));
+                    pulseBadge();
+                }
+                if (badgeTx != null) {
+                    badgeTx.setText("停");
+                    sizePx(badgeTx, badgeFont - 2);
+                }
+                if (titleTx != null) titleTx.setText("已停止");
+                if (countTx != null) countTx.setText(Math.max(1, cur) + " / " + total);
+                if (subTx != null) subTx.setText("手动中止 · 后续步骤不再执行");
+                if (stopBtn != null) stopBtn.setVisibility(View.GONE);
+                if (barView != null) {
+                    barView.setDone(false);
+                    barView.setFrac(Math.max(0f, Math.min(1f, cur / (float) Math.max(1, total))), false);
+                }
+                main.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        hide();
+                    }
+                }, 1800);
             }
         });
     }

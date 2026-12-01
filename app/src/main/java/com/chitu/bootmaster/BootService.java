@@ -50,6 +50,8 @@ public class BootService extends Service {
     private boolean simulate;
     private int targetTaskId = 0;
     private volatile boolean stopped;
+    /** 用户在悬浮窗上点「停止」：同进程静态置位，sleep 循环 1 秒内就能响应 */
+    private static volatile boolean stopFromUser = false;
     private volatile boolean planRunning;
     private ProgressOverlay overlay;
     private int stepCur = 0;
@@ -109,8 +111,19 @@ public class BootService extends Service {
 
     // ---------------- 主流程 ----------------
 
+    /** 悬浮窗「停止」按钮调用：浮窗和服务在同一进程，直接置位即可，不必 startService */
+    public static void requestStop() {
+        stopFromUser = true;
+    }
+
+    /** 是否已被用户叫停（浮窗用它决定按钮要不要变灰） */
+    public static boolean isStopRequested() {
+        return stopFromUser;
+    }
+
     private void runPlan(String source) {
         long t0 = System.currentTimeMillis();
+        stopFromUser = false;
         log("========== 开机启动流程开始 ==========");
         log("触发来源: " + source + "，模拟模式: " + (simulate ? "是" : "否"));
         log("设备: " + Build.MANUFACTURER + " " + Build.MODEL + "，Android " + Build.VERSION.RELEASE
@@ -146,7 +159,7 @@ public class BootService extends Service {
         if (total > 0) {
             sleepSeconds(total, "等待系统就绪");
         }
-        if (stopped) { finish(t0); return; }
+        if (stopped || stopFromUser) { abort(t0); return; }
 
         // v1.9.37：自动解锁已下线（不弹解锁页，免得多一个窗口抢焦点）
 
@@ -154,7 +167,7 @@ public class BootService extends Service {
         int okCount = 0;
         int appCount = 0;
         for (int i = 0; i < plan.size(); i++) {
-            if (stopped) { finish(t0); return; }
+            if (stopped || stopFromUser) { abort(t0); return; }
             Config.Item it = plan.get(i);
             int d = Math.max(0, it.delaySec);
             stepCur = i + 1;
@@ -181,7 +194,7 @@ public class BootService extends Service {
                 stepNote = "第 " + (i + 1) + "/" + plan.size() + " 步 · 回到车机主屏幕";
                 setStep(stepCur, stepTotal, stepName, stepNote);
                 if (d > 0) sleepSeconds(d, "返回主页");
-                if (stopped) { finish(t0); return; }
+                if (stopped || stopFromUser) { abort(t0); return; }
                 Launcher.goLauncherHome(this);
                 continue;
             }
@@ -207,7 +220,7 @@ public class BootService extends Service {
                 if (d > 0) {
                     sleepSeconds(d, at);
                 }
-                if (stopped) { finish(t0); return; }
+                if (stopped || stopFromUser) { abort(t0); return; }
                 boolean done = runAction(it);
                 log((done ? "动作完成: " : "动作未完成: ") + at);
                 stepNote = "第 " + (i + 1) + "/" + plan.size() + " 步 · " + (done ? "已完成" : "未执行");
@@ -230,7 +243,7 @@ public class BootService extends Service {
             if (d > 0) {
                 sleepSeconds(d, it.label);
             }
-            if (stopped) { finish(t0); return; }
+            if (stopped || stopFromUser) { abort(t0); return; }
 
             setStep(stepCur, stepTotal, stepName, "第 " + (i + 1) + "/" + plan.size() + " 步 · 正在拉起");
             boolean ok = launchWithRetry(it);
@@ -251,7 +264,7 @@ public class BootService extends Service {
             stepNote = "第 " + stepCur + "/" + stepTotal + " 步 · 收尾";
             setStep(stepCur, stepTotal, stepName, stepNote);
             if (md > 0) sleepSeconds(md, "内存清理等待");
-            if (stopped) { finish(t0); return; }
+            if (stopped || stopFromUser) { abort(t0); return; }
             updateNotification("正在清理内存");
             log("开始内存清理");
             long before = System.currentTimeMillis();
@@ -433,7 +446,7 @@ public class BootService extends Service {
 
     private boolean launchWithRetry(Config.Item it) {        int attempts = Math.max(0, cfg.retryCount) + 1;
         for (int a = 1; a <= attempts; a++) {
-            if (stopped) return false;
+            if (stopped || stopFromUser) return false;
             boolean ok = Launcher.launch(this, it.pkg, "normal");
             if (ok) {
                 log("启动成功: " + it.label + (a > 1 ? "（第 " + a + " 次尝试）" : ""));
@@ -532,7 +545,7 @@ public class BootService extends Service {
     private void sleepSeconds(int sec, String tag) {
         long end = System.currentTimeMillis() + sec * 1000L;
         int lastShown = -1;
-        while (System.currentTimeMillis() < end && !stopped) {
+        while (System.currentTimeMillis() < end && !stopped && !stopFromUser) {
             long left = end - System.currentTimeMillis();
             if (overlay != null && left > 0) {
                 int leftSec = (int) ((left + 999) / 1000);
@@ -547,6 +560,16 @@ public class BootService extends Service {
                 return;
             }
         }
+    }
+
+    /** 用户手动停止：日志记一笔，浮窗变「已停止」，然后照常收尾退场 */
+    private void abort(long t0) {
+        log("已按悬浮窗「停止」中止，停在第 " + stepCur + "/" + stepTotal + " 步，耗时 "
+                + ((System.currentTimeMillis() - t0) / 1000) + " 秒");
+        if (overlay != null) {
+            overlay.stopped(stepCur, stepTotal);
+        }
+        finish(t0);
     }
 
     private void finish(long t0) {

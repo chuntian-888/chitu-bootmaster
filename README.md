@@ -16,9 +16,9 @@
 <p align="center">
   <img src="https://img.shields.io/badge/platform-Android%20x86%20%7C%208.0-0aa2c0?style=flat-square&logo=android&logoColor=white" alt="platform">
   <img src="https://img.shields.io/badge/client-%E8%BD%A6%E6%9C%BA%2012.3%22-7C3AED?style=flat-square" alt="client">
-  <a href="https://github.com/chuntian-888/chitu-bootmaster-releases/releases/latest"><img src="https://img.shields.io/badge/release-v1.9.114-EC4899?style=flat-square" alt="release"></a>
-  <a href="https://github.com/chuntian-888/chitu-bootmaster-releases/releases"><img src="https://img.shields.io/badge/versions-107-brightgreen?style=flat-square" alt="versions"></a>
-  <img src="https://img.shields.io/badge/size-1.02%20MB-FFB000?style=flat-square" alt="size">
+  <a href="https://github.com/chuntian-888/chitu-bootmaster-releases/releases/latest"><img src="https://img.shields.io/badge/release-v1.9.115-EC4899?style=flat-square" alt="release"></a>
+  <a href="https://github.com/chuntian-888/chitu-bootmaster-releases/releases"><img src="https://img.shields.io/badge/versions-108-brightgreen?style=flat-square" alt="versions"></a>
+  <img src="https://img.shields.io/badge/size-0.44%20MB-FFB000?style=flat-square" alt="size">
   <img src="https://img.shields.io/badge/minSdk-21-4B5563?style=flat-square" alt="minSdk">
   <img src="https://img.shields.io/badge/build-Gradle%208.4-02303A?style=flat-square&logo=gradle&logoColor=white" alt="build">
   <img src="https://img.shields.io/badge/dependencies-0-brightgreen?style=flat-square" alt="deps">
@@ -116,11 +116,12 @@
 
 ## 下载与安装
 
-**全部安装包都发在下载专区 [chitu-bootmaster-releases](https://github.com/chuntian-888/chitu-bootmaster-releases)** —— v1.2.0 到 v1.9.114 共 108 个 APK、107 个版本，点进去按版本号下附件即可，无需登录 GitHub。
+**全部安装包都发在下载专区 [chitu-bootmaster-releases](https://github.com/chuntian-888/chitu-bootmaster-releases)** —— v1.2.0 到 v1.9.115 共 109 个 APK、108 个版本，点进去按版本号下附件即可，无需登录 GitHub。
 
 | 文件 | 版本 | 体积 | 说明 |
 |---|---|---|---|
-| [`dist/chitu_v1.9.114.apk`](dist/chitu_v1.9.114.apk) | 1.9.114 (125) | 1,059,141 字节 | **当前版**，日志带出处坐标 + 崩溃守门人 + 区段地图 |
+| [`dist/chitu_v1.9.115.apk`](dist/chitu_v1.9.115.apk) | 1.9.115 (126) | 456,356 字节 | **当前版**，撤掉 Kotlin 回到纯 Java，包体 1.01 → 0.44 MB |
+| [`dist/chitu_v1.9.114.apk`](dist/chitu_v1.9.114.apk) | 1.9.114 (125) | 1,059,141 字节 | 上一版，日志带出处坐标 + 崩溃守门人 + 区段地图 |
 | [`dist/chitu_v1.9.113.apk`](dist/chitu_v1.9.113.apk) | 1.9.113 (124) | 1,055,045 字节 | 上一版，架构改为 Java + Kotlin + C++ 原生库 |
 | [`dist/chitu_v1.9.112.apk`](dist/chitu_v1.9.112.apk) | 1.9.112 (123) | 448,096 字节 | 上一版，氛围灯多色环流（参考 Muviz Edge） |
 | [`dist/chitu_v1.9.111.apk`](dist/chitu_v1.9.111.apk) | 1.9.111 (122) | 444,000 字节 | 上一版，新增启动过程「屏幕氛围灯」 |
@@ -131,10 +132,10 @@
 | [`dist/chitu_v1.9.106.apk`](dist/chitu_v1.9.106.apk) | 1.9.106 (117) | 439,904 字节 | 上一版，字体改系统自带，包体从 10.29 MB 降到 0.42 MB |
 | [`dist/chitu_v1.9.105_font-embedded.apk`](dist/chitu_v1.9.105_font-embedded.apk) | 1.9.105 (116) | 10,286,755 字节 | 上一版（内置等线字体），留作对照 / 回滚 |
 
-MD5 与历代蓝奏云分享码见 [`docs/版本与安装包清单.md`](docs/版本与安装包清单.md)（当前版 MD5 `83CA57192B6FF78536DAB11E92F2529E`）。
+MD5 与历代蓝奏云分享码见 [`docs/版本与安装包清单.md`](docs/版本与安装包清单.md)（当前版 MD5 `4047564DC809B35C328D6BE37CB94B39`）。
 
 ```bash
-adb install -r -t dist/chitu_v1.9.114.apk
+adb install -r -t dist/chitu_v1.9.115.apk
 ```
 
 首次打开会要求四项权限（悬浮窗、电池优化白名单、通知、开机自启），按提示逐项开启即可。
@@ -168,7 +169,7 @@ java -jar $ANDROID_HOME/build-tools/33.0.1/lib/apksigner.jar sign \
 ## 技术要点
 
 - **定位体系（v1.9.114 起）**：日志每行自带 `[类名.方法名:行号]`；未捕获异常由 `CrashGuard` 落盘到 `crash_log.txt`（堆栈 + 最后 60 行日志 + 当时页面）；`MainActivity` 切成 M01–M18 十八段；每个源文件头部有「模块地图」。排查入口见 [docs/架构与排障.md](docs/架构与排障.md)。
-- **架构（v1.9.113 起）**：Java 承担 UI / 服务 / 配置（`MainActivity` 6400+ 行未动），Kotlin 承担计算与预设（`GlowCore.kt`：配色锚点、取色 API、原生桥、JVM 回退实现），C/C++ 只做最热的一段（`app/src/main/cpp/glowcore.cpp` → `libglowcore.so`，一次 JNI 算完整条边的三点取色 + 呼吸包络）。原生加载失败时自动退回 Kotlin 实现，上层无感。
+- **架构（v1.9.115 起）**：纯 Java 主干（30 个类，`MainActivity` 7000 行未动）+ 一个 4 KB 的 C++ 原生库（`app/src/main/cpp/glowcore.cpp` → `libglowcore.so`，一次 JNI 算完整条边的三点取色 + 呼吸包络）。v1.9.113 曾引入 Kotlin 层做过对照，实测只为 100 行代码的语法便利付出 0.57 MB 包体（整份 kotlin-stdlib，988 个类），v1.9.115 已撤掉改回 Java，逻辑与 JNI 出口一字不差，加载失败仍回退 JVM 实现。
 - **开机自启链路**：`BootReceiver` 监听 `BOOT_COMPLETED` / `QUICKBOOT_POWERON` / `MY_PACKAGE_REPLACED` → 起 `BootService`（前台服务）→ 先挂 1px 临时悬浮窗拿「可见窗口」资格 → 再拉起目标应用 → 结束后移除。
 - **字体**：v1.9.106 起不再内置字体，统一 `Typeface.SANS_SERIF`（粗体用 `Typeface.create(regular, BOLD)`），assets 只剩 `qr.html` / `qr.js`。
 - **日志**：内存保留 300 行；落盘 5 MB 上限，`rotateIfNeeded()` 每次写入先按行裁到 1500 行，再按字节兜底。

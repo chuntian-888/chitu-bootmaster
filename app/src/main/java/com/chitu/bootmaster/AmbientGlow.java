@@ -1,7 +1,7 @@
 package com.chitu.bootmaster;
 
 // ┌─ 模块地图 ────────────────────────────────────────────────
-// │ 层     boot 启动过程的屏幕氛围灯：四边多色环流光带 + 呼吸 BootService GlowCore.kt → libglowcore.so
+// │ 层     boot 启动过程的屏幕氛围灯：四边多色环流光带 + 呼吸 BootService GlowCore.java → libglowcore.so
 // │ 职责   
 // │ 上游   
 // │ 下游   

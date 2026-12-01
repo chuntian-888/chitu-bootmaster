@@ -1,5 +1,21 @@
 # 版本记录（赤兔自启）
 
+## v1.9.115（versionCode 126）
+
+- **撤掉 Kotlin，回到纯 Java 主干**。v1.9.113 引入 Kotlin 只是为了做架构对照，代价是整份 `kotlin-stdlib` 进包：
+  - `classes.dex` 解压后 2,443,976 字节（1,409 个类里 988 个是 `kotlin.*`），压缩进包 788,608；
+  - APK 从 448,096 涨到 1,059,141 字节；
+  - 而这一层实际只有 100 行：取色 API + JNI 桥 + 兜底实现。
+- 改动：
+  - `GlowCore.kt` → `GlowCore.java`，三个对外静态方法（`version()` / `colors()` / `breath()`）签名与行为一一对应，`AmbientGlow` 只改了一行注释；
+  - `app/build.gradle` 去掉 `org.jetbrains.kotlin.android` 插件与 `kotlinOptions`，构建回到纯 Java；配色锚点仍在 `AmbientGlow.THEMES`（本来就在那儿，Kotlin 版那份是重复的）；
+  - C++ 层完全保留：`libglowcore.so` 4,184 字节，`计算层 glowcore 1.0 (x86, -Os)` 照旧。
+- 结果：`classes.dex` 428,360 字节（压缩 195,731），APK **456,356 字节**，dex 类数回到 420 个量级。
+- 运行内存：同条件（force-stop 冷启 + `compile -m quicken` + 静置 22 秒）三轮采样，v1.9.114 121,106 KB / v1.9.115 113,006 KB，**差约 8 MB**；此前「内存涨 40 MB」的对比包含了 ART 编译模式与运行态差异，不是纯 Kotlin 造成的，特此更正。
+- 流畅度：同动作（列表来回滑 6 次）`dumpsys gfxinfo`，v1.9.114 与 v1.9.115 均为 **Janky 0%、50th/90th 5ms、99th 6ms**。
+- MD5：4047564DC809B35C328D6BE37CB94B39
+`
+
 ## v1.9.114（versionCode 125）
 
 - **定位体系（只加坐标，不加功能）**。代码 1.4 万行、30 个类、`MainActivity` 7000 行，出问题靠翻代码效率已经不行，这一版把「坐标」建起来：

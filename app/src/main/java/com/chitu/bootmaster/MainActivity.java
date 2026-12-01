@@ -1044,6 +1044,9 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+            {"1.9.109", "「开机附加动作」顺序按你说的调了：「启动进度浮窗」从第 5 项提到这一组第一项，进去就能看到它开没开；"
+                    + "后面依次是 启动完成后回到桌面、屏幕常亮、静音媒体音量、打开 WiFi、打开蓝牙、启动后显示本应用界面，"
+                    + "媒体音量滑条仍在最底。开关本身一个没动，只换了排列位置"},
             {"1.9.108", "「选择操作」弹窗重排：最常用的两项提到最前面——「启动应用」第 1 行、「等待 N 秒」第 2 行，\n"
                     + "新加一个「常用」分组，进弹窗不用滚动就能点到；打开指定界面、应用信息页、最近任务等往后挪一层，\n"
                     + "系统设置、声音、媒体键、提示、清理这类低频动作全部排到列表下面"},
@@ -3658,6 +3661,20 @@ public class MainActivity extends Activity {
         page.addView(c2);
         c2.addView(Ui.text(this, "开机附加动作（可多选）", 30, Ui.TEXT, true));
         c2.addView(Ui.divider(this));
+        // v1.9.109：进度浮窗最常开，按用户要求排到这一组第一项
+        c2.addView(toggle("启动进度浮窗", "屏幕左上角小卡片，实时显示第几步 / 共几步，完成后 1.6 秒自动消失", cfg.progressOverlay, new OnToggle() {
+            @Override
+            public void onToggle(boolean v) {
+                cfg.progressOverlay = v;
+                save();
+                if (v) {
+                    if (!Settings.canDrawOverlays(MainActivity.this)) {
+                        toast("先开启「悬浮窗权限」，浮窗才会显示");
+                        requestOverlay();
+                    }
+                }
+            }
+        }));
         // v1.9.37：唤醒屏幕、自动解锁两项已按用户要求下线
         c2.addView(toggle("启动完成后回到桌面", "所有启动项拉起后回到车机桌面", cfg.goHomeAfter, new OnToggle() {
             @Override
@@ -3692,19 +3709,6 @@ public class MainActivity extends Activity {
             public void onToggle(boolean v) {
                 cfg.bluetoothOn = v;
                 save();
-            }
-        }));
-        c2.addView(toggle("启动进度浮窗", "屏幕左上角小卡片，实时显示第几步 / 共几步，完成后 1.6 秒自动消失", cfg.progressOverlay, new OnToggle() {
-            @Override
-            public void onToggle(boolean v) {
-                cfg.progressOverlay = v;
-                save();
-                if (v) {
-                    if (!Settings.canDrawOverlays(MainActivity.this)) {
-                        toast("先开启「悬浮窗权限」，浮窗才会显示");
-                        requestOverlay();
-                    }
-                }
             }
         }));
         c2.addView(toggle("启动后显示本应用界面", "便于确认开机自启是否真的执行了", cfg.showSelf, new OnToggle() {

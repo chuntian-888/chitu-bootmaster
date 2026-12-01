@@ -1,62 +1,144 @@
 # 赤兔自启（Chitu BootMaster）
 
-哈弗赤兔（12.3 寸横屏 / x86 32 位）车机用的开机自启 + 后台管理工具。纯原生 Android，无第三方依赖，release 包约 0.4 MB。
+哈弗赤兔 12.3 寸横屏车机（Android 8.0 / x86 32 位）上的**开机自启 + 自动编排**工具：车机一上电，自动按编排好的步骤拉起应用、等待、回桌面，并顺手清一遍后台；全程有可拖动的进度悬浮窗和一份可回看的运行日志。
 
-- 包名：`com.chitu.bootmaster`
-- 架构：x86 32 位（`armeabi-v7a` 之外的模拟器/车机 x86 环境）
-- minSdk 21 / targetSdk 26 / compileSdk 33
-- 当前版本：**v1.9.106（versionCode 117）**
+纯原生 Android，无第三方依赖，release 包 **0.42 MB**。
 
-## 功能
+| 项 | 值 |
+|---|---|
+| 包名 | `com.chitu.bootmaster` |
+| 架构 | x86（32 位车机/模拟器） |
+| SDK | minSdk 21 / targetSdk 26 / compileSdk 33 |
+| 当前版本 | **v1.9.106（versionCode 117）** |
+| 签名 | debug 证书（仅车机调试用，不上架） |
+| 仓库 | 私有，源码 + 安装包 + 实测资料 |
 
-- **开机启动**：多套任务编排，每套可编排「等几秒 → 拉应用 → 等几秒 → 回桌面」，支持拖拽调序、单步延时、失败重试。
-- **打开软件自动执行**：进应用即跑一遍指定任务（60 秒内不重复），方便不用重启车机就验证编排。
-- **内存清理**：一键清后台 + 开机自动清理；自带跳过规则（桌面、前台、输入法、系统常驻、本应用、开机启动项）。
-- **快捷应用**：绑定常用应用卡片，点击直达；另含原厂界面一键直达（图库/环视、行车记录仪、车辆设置、工程模式）。
-- **网络存储**：蓝奏云 / 139 / 123 / 夸克等网盘登录与目录浏览，文件直接下到 `内部存储/Download`；带任务中心与下载进度。
-- **运行日志**：时间线记录每次拉起过程；落盘 `boot_log.txt` 上限 5 MB，超了自动清理只留最近 1500 行。
-- **高级设置**：开机等待、启动间隔、失败重试、去重窗口等参数；权限自检（悬浮窗、电池优化白名单、通知、开机自启）。
-- 进度悬浮窗（可拖动）在试跑、自动执行、开机流程三种触发下都会出现；开机流程会先挂 1px 临时悬浮窗绕过后台启动限制。
+## 它能干什么
+
+**1. 开机启动编排** —— 不是简单「自启一个 App」，而是多套任务、每套多步：
+每一步可以是「等待 N 秒 / 拉起某个应用 / 回桌面 / 清内存」，支持拖拽调序、单步延时、失败重试、去重窗口。典型场景是：开机 → 等 5 秒 → 拉图库（360 环视）→ 等 3 秒 → 回桌面 → 清一次后台。
+
+**2. 打开软件自动执行** —— 进应用即跑一遍指定任务（60 秒内不重复），不用重启车机就能验证编排是否正确。
+
+**3. 内存清理** —— 一键清后台 + 开机自动清理，自带跳过规则（桌面、前台应用、输入法、系统常驻、本应用、开机启动项），清完给出「可清理 N 个 / 清掉 M 个 / 释放 X MB」。
+
+**4. 快捷应用** —— 绑定常用应用卡片（横向卡片：图标 + 名称 + 包名 + 移除），点击直达；另含原厂界面一键直达（图库 / 环视、行车记录仪、车辆设置、工程模式）。
+
+**5. 网络存储** —— 蓝奏云 / 139 / 123 / 夸克等网盘登录与目录浏览，文件直接下到 `内部存储/Download`，带任务中心与下载进度。
+
+**6. 运行日志** —— 时间线记录每次拉起过程；落盘 `boot_log.txt` 上限 **5 MB**，超了自动清理、只保留最近 1500 行（按行裁剪 + 按字节兜底，能处理「单行 11 MB」的畸形日志）。日志页顶部显示「日志文件 X ／ 上限 5 MB」。
+
+**7. 高级设置** —— 开机等待、启动间隔、失败重试、去重窗口等参数；权限自检四项（悬浮窗 / 电池优化白名单 / 通知 / 开机自启），缺哪项直接显示「未开启」。
+
+进度悬浮窗在**试跑、打开应用自动执行、开机流程**三种触发下都会出现，可拖动；开机流程会先挂一个 1px 临时悬浮窗，用来绕过后台启动限制（Android 8+ 的后台启动拦截）。
+
+## 截图（Android 12 / Android 15 实测，v1.9.106）
+
+| 主界面 | 内存清理 | 运行日志 |
+|---|---|---|
+| ![高级设置](docs/screenshots/v1.9.106/01_高级设置_系统字体.png) | ![内存清理](docs/screenshots/v1.9.106/03_内存清理_系统字体.png) | ![运行日志](docs/screenshots/v1.9.106/04_运行日志_5MB上限.png) |
+
+| 安卓 12：首次授权弹窗 | 安卓 12：开机自启拉起图库 | 安卓 15：14 步执行中 |
+|---|---|---|
+| ![授权](docs/screenshots/v1.9.106/05_安卓12_首次授权弹窗.png) | ![自启](docs/screenshots/v1.9.106/07_安卓12_开机自启拉起图库.png) | ![执行中](docs/screenshots/v1.9.106/12_安卓15_14步执行中.png) |
+
+全部 14 张截图在 `docs/screenshots/v1.9.106/`。
+
+## 实测结论（v1.9.106）
+
+| 环境 | 结果 | 说明 |
+|---|---|---|
+| 安卓 12（MuMu 手机镜像，全新安装） | 通过 | 四项权限弹窗 → 授权悬浮窗 → 试跑 1 步任务浮窗正常 → `adb reboot` 后真实开机自启成功，日志有 `BOOT_COMPLETED` 与「已挂临时悬浮窗（1px）」 |
+| 安卓 15（MuMu 车机镜像，覆盖安装） | 功能通过 / 开机广播被镜像拦截 | 打开应用自动执行 14 步：7/14「等待 5 秒」→ 14/14 回主页，`启动成功 6/6，总耗时 53 秒`；手动补发开机广播同样跑完。真重启不自启的原因是镜像层拦截：`Skipping delivery to com.chitu.bootmaster blocked by mumu`，**非应用缺陷** |
+
+完整记录见 [`docs/测试记录/v1.9.106_双系统实测记录.md`](docs/测试记录/v1.9.106_双系统实测记录.md)。
+
+### 已知限制
+
+- **真车必须加白名单**：装好后要在车机设置里把「赤兔自启」加入自启动 / 后台运行白名单，否则系统会拦掉开机广播（应用内「高级设置 → 权限自检」会显示「开机自启 未开启」）。
+- **MuMu 安卓 15 镜像拦截开机广播**（如上），只能手动补发或换安卓 12 镜像验证。
+- **模拟器时钟跳变**：MuMu 重启后系统时间会回拨，日志里可能出现「总耗时 585 秒」这类异常显示，属模拟器环境问题。
+- 悬浮窗、电池优化等权限在部分车机上需要用 `cmd appops set com.chitu.bootmaster SYSTEM_ALERT_WINDOW allow` 授权（车机自带的权限弹窗有时点不动）。
+- debug 证书签名，升级安装需同签名；换机调试前建议先卸载旧版。
+
+## 下载与安装
+
+`dist/` 下有两个包：
+
+| 文件 | 版本 | 体积 | 说明 |
+|---|---|---|---|
+| `chitu_v1.9.106.apk` | 1.9.106 (117) | 439,904 字节 | **当前版**，字体改系统自带，包体从 10.29 MB 降到 0.42 MB |
+| `chitu_v1.9.105_font-embedded.apk` | 1.9.105 (116) | 10,286,755 字节 | 上一版（内置等线字体），留作对照 / 回滚 |
+
+MD5 与各版本蓝奏云分享码见 [`docs/版本与安装包清单.md`](docs/版本与安装包清单.md)。
+
+```bash
+adb install -r -t dist/chitu_v1.9.106.apk
+```
+
+首次打开会要求四项权限（悬浮窗、电池优化白名单、通知、开机自启），按提示逐项开启即可。
 
 ## 构建
 
-```bash
-# 需要 JDK 17 与 Android SDK（compileSdk 33、build-tools 33.0.1）
-./gradlew assembleRelease
-# 产物：app/build/outputs/apk/release/app-release.apk（未签名，需 zipalign + apksigner 自行签名）
-```
-
-`local.properties` 存放本机 SDK 路径，已被 `.gitignore` 排除，构建前自行创建：
-
-```
-sdk.dir=/path/to/Android/Sdk
-```
-
-## 安装
-
-`dist/chitu_v1.9.106.apk` 为已签名安装包（debug 证书签名，仅供车机调试）：
+需要 JDK 17 与 Android SDK（compileSdk 33、build-tools 33.0.1）：
 
 ```bash
-adb install -r -t chitu_v1.9.106.apk
+./gradlew assembleRelease     # 改过代码先 clean
+# 产物 app/build/outputs/apk/release/app-release.apk（未签名）
 ```
 
-真车装好后需要在车机设置里把「赤兔自启」加入**自启动 / 后台运行白名单**，否则系统会拦掉开机广播（应用内「高级设置 → 权限自检」会显示「开机自启 未开启」）。
+签名（zipalign 之后必须用 `java -jar apksigner.jar`，直接执行 jar 会报 "Cannot run a document in the middle of a pipeline"）：
 
-## 目录
+```bash
+zipalign -p -f 4 app-release.apk app-release-aligned.apk
+java -jar $ANDROID_HOME/build-tools/33.0.1/lib/apksigner.jar sign \
+  --ks ~/.android/debug.keystore --ks-key-alias androiddebugkey \
+  --ks-pass pass:android --key-pass pass:android --out chitu_vX.Y.Z.apk app-release-aligned.apk
+```
+
+`local.properties` 存放本机 SDK 路径，已被 `.gitignore` 排除，构建前自行创建（`sdk.dir=/path/to/Android/Sdk`）。
+
+## 技术要点
+
+- **开机自启链路**：`BootReceiver` 监听 `BOOT_COMPLETED` / `QUICKBOOT_POWERON` / `MY_PACKAGE_REPLACED` → 起 `BootService`（前台服务）→ 先挂 1px 临时悬浮窗拿「可见窗口」资格 → 再拉起目标应用 → 结束后移除。
+- **字体**：v1.9.106 起不再内置字体文件，统一 `Typeface.SANS_SERIF`（粗体用 `Typeface.create(regular, BOLD)`），assets 只剩 `qr.html` / `qr.js`。
+- **日志**：内存保留 300 行；落盘 5 MB 上限，`rotateIfNeeded()` 在每次写入时先按行裁到 1500 行，再按字节兜底。
+- **配色**：背景 `#0F0F13`、侧栏 `#15151C`、卡片 `#1A1A22`/`#232330`、强调 `#8B5CF6`、渐变 `#7C3AED → #EC4899`；界面按 12.3 寸横屏与竖屏两套尺寸自适应（`Ui.portrait`）。
+
+## 目录结构
 
 ```
 app/src/main/java/com/chitu/bootmaster/
-  MainActivity.java      全部页面 UI（侧栏 6 页：开机启动/内存清理/快捷应用/网络存储/运行日志/高级设置）
-  BootReceiver.java      开机广播接收（BOOT_COMPLETED / QUICKBOOT_POWERON / MY_PACKAGE_REPLACED）
-  BootService.java       开机启动流程执行体（前台服务 + 进度悬浮窗）
-  ProgressOverlay.java   进度悬浮窗
-  MemCleaner.java        内存清理
-  Config.java            任务与参数持久化
-  Logger.java            运行日志（内存 300 行 + 落盘 5MB 上限）
-  Ui.java / Fonts.java / NavIcon.java / Dlg.java / ToggleView.java / SliderBar.java   界面组件
-  NetDriveActivity.java / LanzouDriveActivity.java / GuangyaDriveActivity.java        网盘模块
+  MainActivity.java       全部页面 UI（侧栏 6 页：开机启动 / 内存清理 / 快捷应用 / 网络存储 / 运行日志 / 高级设置）
+  BootReceiver.java       开机广播接收（BOOT_COMPLETED / QUICKBOOT_POWERON / MY_PACKAGE_REPLACED）
+  BootService.java        开机流程执行体（前台服务 + 进度悬浮窗）
+  ProgressOverlay.java    进度悬浮窗（可拖动）
+  MemCleaner.java         内存清理（含跳过规则）
+  Config.java             任务与参数持久化
+  Logger.java             运行日志（内存 300 行 + 落盘 5 MB 上限）
+  NetDriveActivity.java / LanzouDriveActivity.java / GuangyaDriveActivity.java   网盘模块
+  Ui.java / Fonts.java / NavIcon.java / Dlg.java / ToggleView.java / SliderBar.java  界面组件
+app/src/main/assets/      qr.html / qr.js（网盘扫码登录页）
+dist/                     已签名安装包（当前版 + 上版对照）
+docs/                     实测记录、截图、配置与脚本、原厂清单、版本清单
 ```
+
+## 资料索引（docs/）
+
+| 目录 / 文件 | 内容 |
+|---|---|
+| `docs/测试记录/` | v1.9.106 双系统（安卓 12 / 安卓 15）实测记录，含日志原文与被拦截原因 |
+| `docs/screenshots/v1.9.106/` | 14 张实测截图（主界面、内存清理、日志、授权弹窗、开机自启、14 步执行） |
+| `docs/配置与脚本/` | 参数说明、默认配置、车机安装 / 触发 / 抓日志 / 卸载 / 看日志 五个 .bat、使用说明与调试报告 |
+| `docs/原厂清单/` | 原厂系统提取的 APK 清单与 360 相关清单（只放文本，APK 不入库） |
+| `docs/版本与安装包清单.md` | 各版本 versionCode、文件大小、MD5、蓝奏云分享码 |
+
+> 本地调试包 `D:\哈弗赤兔车机调试包` 里还有 101 个历史安装包（1.27 GB）、358 张截图（95 MB）和原厂系统 APK（89 MB）。这些超出 GitHub 仓库容量，只在本地与网盘保存，仓库内保留「当前版 + 对照版 + 关键截图 + 全部文字资料」。
 
 ## 版本记录
 
-见 `CHANGELOG.md`。
+见 [`CHANGELOG.md`](CHANGELOG.md)（v1.9.98 → v1.9.106）。
+
+## 声明
+
+个人自用车机的调试项目，仅供同款车型（哈弗赤兔 12.3 寸横屏 / x86）折腾参考；涉及车机系统的操作请自行评估风险。

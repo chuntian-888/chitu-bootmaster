@@ -1,0 +1,19 @@
+{
+  "enabled": true,
+  "globalDelaySec": 15,
+  "launchGapSec": 3,
+  "retryCount": 2,
+  "retryGapSec": 3,
+  "dedupeWindowSec": 180,
+  "launchMode": "auto",
+  "wakeScreen": true,
+  "dismissKeyguard": false,
+  "goHomeAfter": false,
+  "keepScreenOn": false,
+  "muteMedia": false,
+  "mediaVolume": -1,
+  "wifiOn": false,
+  "bluetoothOn": false,
+  "showSelf": false,
+  "items": []
+}

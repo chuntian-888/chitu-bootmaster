@@ -1,5 +1,18 @@
 # 版本记录（赤兔自启）
 
+## v1.9.113（versionCode 124）
+
+- **架构改为 Java + Kotlin + 少量 C/C++ 原生库的混合组合**（主流安卓应用的常见配法），老代码不重写：
+  - **Java**：`MainActivity`（6400+ 行 UI）、`BootService`、`AmbientGlow`、`ProgressOverlay`、`Config` 等全部保持原样，只把计算出口改成调用一层。
+  - **Kotlin**：新增 `GlowCore.kt` —— 氛围灯配色预设（三套锚点）、取色/呼吸 API、原生桥，以及原生不可用时的纯 JVM 同款实现（结果一致，无感回退）。
+  - **C/C++**：新增 `app/src/main/cpp/glowcore.cpp` + `CMakeLists.txt`，产出 `libglowcore.so`（x86，-Os + `--gc-sections` + `--strip-all`，约 20KB）。JNI 只有三个出口：
+    - `nativeVersion()` —— 版本串，日志里确认原生层生效；
+    - `nativeColors(palette, u0, step, flow, count, alpha)` —— 一次算完整条边要用的 3 个 ARGB，替代 Java 侧每帧 8 次的零散插值调用；
+    - `nativeBreath(t)` —— 呼吸包络（纯浮点正弦）。
+  - 构建链：NDK 25.2.9519653 + CMake 3.22.1 + Kotlin 1.9.22，`externalNativeBuild` 走 CMake，`abiFilters x86` 只打 32 位车机。
+- 体积变化：448,096 → 1,055,045 字节（0.43 MB → 1.01 MB），增量来自 kotlin-stdlib 与 `lib/x86/libglowcore.so`。
+- 实测：MuMu A15 装包后点「试跑一次」，日志打出 `启动氛围灯已显示（配色 极光，计算层 glowcore 1.0 (x86, -Os)）`，四边多色环流与 v1.9.112 视觉一致。
+
 ## v1.9.112（versionCode 123）
 
 - **氛围灯重做（参考 Muviz Edge）**：

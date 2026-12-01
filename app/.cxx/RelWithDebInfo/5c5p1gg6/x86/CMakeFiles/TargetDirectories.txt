@@ -1,0 +1,3 @@
+C:/Users/chuntian/AndroidBuild/src/ChituBoot/app/.cxx/RelWithDebInfo/5c5p1gg6/x86/CMakeFiles/glowcore.dir
+C:/Users/chuntian/AndroidBuild/src/ChituBoot/app/.cxx/RelWithDebInfo/5c5p1gg6/x86/CMakeFiles/edit_cache.dir
+C:/Users/chuntian/AndroidBuild/src/ChituBoot/app/.cxx/RelWithDebInfo/5c5p1gg6/x86/CMakeFiles/rebuild_cache.dir

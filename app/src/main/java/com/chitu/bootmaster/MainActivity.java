@@ -1047,6 +1047,12 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+            {"1.9.113", "整体架构换成了「Java + Kotlin + 少量 C/C++ 原生库」这一套标准组合（界面和流程仍走 Java，老代码一行没重写）：\n"
+                    + "· Kotlin 层 GlowCore：氛围灯的计算与配色预设，并负责加载原生库\n"
+                    + "· C++ 层 libglowcore.so（JNI）：把每帧几十次的沿边取色、呼吸波形搬到原生侧，一次调用算完整条边\n"
+                    + "· 原生库加载失败会自动回退到 Kotlin 实现，车机上不会因此白屏\n"
+                    + "代价：多了 kotlin-stdlib 和 20KB 的 .so，包体 0.43 MB → 1.01 MB。\n"
+                    + "日志里能看到「计算层 glowcore 1.0 (x86, -Os)」就说明 C++ 那层生效了"},
             {"1.9.112", "氛围灯照 Muviz Edge 的做法重做了一版：\n"
                     + "· 不再是单色呼吸，改成沿屏幕周长铺一条多色光带，紫→蓝→青→粉循环，颜色一直在沿边绕行\n"
                     + "· 每条边拆成内外两层，外浓内淡，做出真正向屏幕里淡出的柔光，不再是硬边\n"

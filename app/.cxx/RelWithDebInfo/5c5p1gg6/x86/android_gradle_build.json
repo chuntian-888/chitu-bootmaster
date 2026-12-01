@@ -1,0 +1,38 @@
+{
+  "buildFiles": [
+    "C:\\Users\\chuntian\\AndroidBuild\\src\\ChituBoot\\app\\src\\main\\cpp\\CMakeLists.txt"
+  ],
+  "cleanCommandsComponents": [
+    [
+      "C:\\Users\\chuntian\\AppData\\Local\\Android\\Sdk\\cmake\\3.22.1\\bin\\ninja.exe",
+      "-C",
+      "C:\\Users\\chuntian\\AndroidBuild\\src\\ChituBoot\\app\\.cxx\\RelWithDebInfo\\5c5p1gg6\\x86",
+      "clean"
+    ]
+  ],
+  "buildTargetsCommandComponents": [
+    "C:\\Users\\chuntian\\AppData\\Local\\Android\\Sdk\\cmake\\3.22.1\\bin\\ninja.exe",
+    "-C",
+    "C:\\Users\\chuntian\\AndroidBuild\\src\\ChituBoot\\app\\.cxx\\RelWithDebInfo\\5c5p1gg6\\x86",
+    "{LIST_OF_TARGETS_TO_BUILD}"
+  ],
+  "libraries": {
+    "glowcore::@6890427a1f51a3e7e1df": {
+      "toolchain": "toolchain",
+      "abi": "x86",
+      "artifactName": "glowcore",
+      "output": "C:\\Users\\chuntian\\AndroidBuild\\src\\ChituBoot\\app\\build\\intermediates\\cxx\\RelWithDebInfo\\5c5p1gg6\\obj\\x86\\libglowcore.so",
+      "runtimeFiles": []
+    }
+  },
+  "toolchains": {
+    "toolchain": {
+      "cCompilerExecutable": "C:\\Users\\chuntian\\AppData\\Local\\Android\\Sdk\\ndk\\25.1.8937393\\toolchains\\llvm\\prebuilt\\windows-x86_64\\bin\\clang.exe",
+      "cppCompilerExecutable": "C:\\Users\\chuntian\\AppData\\Local\\Android\\Sdk\\ndk\\25.1.8937393\\toolchains\\llvm\\prebuilt\\windows-x86_64\\bin\\clang++.exe"
+    }
+  },
+  "cFileExtensions": [],
+  "cppFileExtensions": [
+    "cpp"
+  ]
+}

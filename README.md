@@ -16,9 +16,9 @@
 <p align="center">
   <img src="https://img.shields.io/badge/platform-Android%20x86%20%7C%208.0-0aa2c0?style=flat-square&logo=android&logoColor=white" alt="platform">
   <img src="https://img.shields.io/badge/client-%E8%BD%A6%E6%9C%BA%2012.3%22-7C3AED?style=flat-square" alt="client">
-  <a href="https://github.com/chuntian-888/chitu-bootmaster-releases/releases/latest"><img src="https://img.shields.io/badge/release-v1.9.112-EC4899?style=flat-square" alt="release"></a>
-  <a href="https://github.com/chuntian-888/chitu-bootmaster-releases/releases"><img src="https://img.shields.io/badge/versions-105-brightgreen?style=flat-square" alt="versions"></a>
-  <img src="https://img.shields.io/badge/size-0.44%20MB-FFB000?style=flat-square" alt="size">
+  <a href="https://github.com/chuntian-888/chitu-bootmaster-releases/releases/latest"><img src="https://img.shields.io/badge/release-v1.9.113-EC4899?style=flat-square" alt="release"></a>
+  <a href="https://github.com/chuntian-888/chitu-bootmaster-releases/releases"><img src="https://img.shields.io/badge/versions-106-brightgreen?style=flat-square" alt="versions"></a>
+  <img src="https://img.shields.io/badge/size-1.01%20MB-FFB000?style=flat-square" alt="size">
   <img src="https://img.shields.io/badge/minSdk-21-4B5563?style=flat-square" alt="minSdk">
   <img src="https://img.shields.io/badge/build-Gradle%208.4-02303A?style=flat-square&logo=gradle&logoColor=white" alt="build">
   <img src="https://img.shields.io/badge/dependencies-0-brightgreen?style=flat-square" alt="deps">
@@ -116,11 +116,12 @@
 
 ## 下载与安装
 
-**全部安装包都发在下载专区 [chitu-bootmaster-releases](https://github.com/chuntian-888/chitu-bootmaster-releases)** —— v1.2.0 到 v1.9.112 共 106 个 APK、105 个版本，点进去按版本号下附件即可，无需登录 GitHub。
+**全部安装包都发在下载专区 [chitu-bootmaster-releases](https://github.com/chuntian-888/chitu-bootmaster-releases)** —— v1.2.0 到 v1.9.113 共 107 个 APK、106 个版本，点进去按版本号下附件即可，无需登录 GitHub。
 
 | 文件 | 版本 | 体积 | 说明 |
 |---|---|---|---|
-| [`dist/chitu_v1.9.112.apk`](dist/chitu_v1.9.112.apk) | 1.9.112 (123) | 448,096 字节 | **当前版**，氛围灯参考 Muviz Edge 重做为多色环流 |
+| [`dist/chitu_v1.9.113.apk`](dist/chitu_v1.9.113.apk) | 1.9.113 (124) | 1,055,045 字节 | **当前版**，架构改为 Java + Kotlin + C++ 原生库 |
+| [`dist/chitu_v1.9.112.apk`](dist/chitu_v1.9.112.apk) | 1.9.112 (123) | 448,096 字节 | 上一版，氛围灯多色环流（参考 Muviz Edge） |
 | [`dist/chitu_v1.9.111.apk`](dist/chitu_v1.9.111.apk) | 1.9.111 (122) | 444,000 字节 | 上一版，新增启动过程「屏幕氛围灯」 |
 | [`dist/chitu_v1.9.110.apk`](dist/chitu_v1.9.110.apk) | 1.9.110 (121) | 444,000 字节 | 上一版，侧栏底部重做为一张「身份卡」 |
 | [`dist/chitu_v1.9.109.apk`](dist/chitu_v1.9.109.apk) | 1.9.109 (120) | 444,000 字节 | 上一版，「开机附加动作」里进度浮窗置顶 |
@@ -129,17 +130,23 @@
 | [`dist/chitu_v1.9.106.apk`](dist/chitu_v1.9.106.apk) | 1.9.106 (117) | 439,904 字节 | 上一版，字体改系统自带，包体从 10.29 MB 降到 0.42 MB |
 | [`dist/chitu_v1.9.105_font-embedded.apk`](dist/chitu_v1.9.105_font-embedded.apk) | 1.9.105 (116) | 10,286,755 字节 | 上一版（内置等线字体），留作对照 / 回滚 |
 
-MD5 与历代蓝奏云分享码见 [`docs/版本与安装包清单.md`](docs/版本与安装包清单.md)（当前版 MD5 `5851839B6CBF09D7E0498304D3828F2B`）。
+MD5 与历代蓝奏云分享码见 [`docs/版本与安装包清单.md`](docs/版本与安装包清单.md)（当前版 MD5 `3D78087935EAB205137EDA40ADC04DE5`）。
 
 ```bash
-adb install -r -t dist/chitu_v1.9.112.apk
+adb install -r -t dist/chitu_v1.9.113.apk
 ```
 
 首次打开会要求四项权限（悬浮窗、电池优化白名单、通知、开机自启），按提示逐项开启即可。
 
 ## 构建
 
-需要 JDK 17 与 Android SDK（compileSdk 33、build-tools 33.0.1）：
+需要 JDK 17、Android SDK（compileSdk 33、build-tools 33.0.1）。v1.9.113 起引入 Kotlin 与 C/C++ 原生库，还要：
+
+| 组件 | 本项目用到的版本 |
+|---|---|
+| Kotlin Gradle Plugin | 1.9.22（`org.jetbrains.kotlin.android`） |
+| NDK | 25.2.9519653 |
+| CMake | 3.22.1 |
 
 ```bash
 ./gradlew assembleRelease     # 改过代码先 clean
@@ -159,6 +166,7 @@ java -jar $ANDROID_HOME/build-tools/33.0.1/lib/apksigner.jar sign \
 
 ## 技术要点
 
+- **架构（v1.9.113 起）**：Java 承担 UI / 服务 / 配置（`MainActivity` 6400+ 行未动），Kotlin 承担计算与预设（`GlowCore.kt`：配色锚点、取色 API、原生桥、JVM 回退实现），C/C++ 只做最热的一段（`app/src/main/cpp/glowcore.cpp` → `libglowcore.so`，一次 JNI 算完整条边的三点取色 + 呼吸包络）。原生加载失败时自动退回 Kotlin 实现，上层无感。
 - **开机自启链路**：`BootReceiver` 监听 `BOOT_COMPLETED` / `QUICKBOOT_POWERON` / `MY_PACKAGE_REPLACED` → 起 `BootService`（前台服务）→ 先挂 1px 临时悬浮窗拿「可见窗口」资格 → 再拉起目标应用 → 结束后移除。
 - **字体**：v1.9.106 起不再内置字体，统一 `Typeface.SANS_SERIF`（粗体用 `Typeface.create(regular, BOLD)`），assets 只剩 `qr.html` / `qr.js`。
 - **日志**：内存保留 300 行；落盘 5 MB 上限，`rotateIfNeeded()` 每次写入先按行裁到 1500 行，再按字节兜底。

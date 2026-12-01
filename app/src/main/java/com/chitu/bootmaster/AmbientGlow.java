@@ -98,7 +98,7 @@ public class AmbientGlow {
         lp.gravity = Gravity.TOP | Gravity.START;
         wm.addView(view, lp);
         added = true;
-        Logger.i("启动氛围灯已显示（配色 " + THEME_NAMES[Math.max(0, Math.min(2, theme))] + "）");
+        Logger.i("启动氛围灯已显示（配色 " + THEME_NAMES[Math.max(0, Math.min(2, theme))] + "，计算层 " + GlowCore.version() + "）");
     }
 
     /** 进度联动：走过的步数越多，底色越亮一点 */
@@ -202,7 +202,7 @@ public class AmbientGlow {
             t += music ? 0.056f : 0.026f;
             if (t >= 1f) t -= 1f;
 
-            float breathe = 0.52f + 0.48f * (float) Math.sin(t * Math.PI * 2);
+            float breathe = GlowCore.breath(t);
             if (breathe < 0f) breathe = 0f;
             float a = intensity * (0.5f + 0.5f * breathe);
             if (music) a *= 1.12f;
@@ -229,43 +229,36 @@ public class AmbientGlow {
         }
 
         private void edgeTop(Canvas c, int w, int o, int i, float alpha) {
-            int[] cols = {
-                    colorAt(0.00f, alpha),
-                    colorAt(0.125f, alpha),
-                    colorAt(0.25f, alpha)
-            };
+            int[] cols = cols(0.00f, 0.125f, alpha);
             p.setShader(new LinearGradient(0, 0, w, 0, cols, null, Shader.TileMode.CLAMP));
             c.drawRect(0, o, w, i, p);
         }
 
         private void edgeRight(Canvas c, int w, int h, int o, int i, float alpha) {
-            int[] cols = {
-                    colorAt(0.25f, alpha),
-                    colorAt(0.375f, alpha),
-                    colorAt(0.5f, alpha)
-            };
+            int[] cols = cols(0.25f, 0.125f, alpha);
             p.setShader(new LinearGradient(0, 0, 0, h, cols, null, Shader.TileMode.CLAMP));
             c.drawRect(w - i, o, w - o, h - o, p);
         }
 
         private void edgeBottom(Canvas c, int w, int h, int o, int i, float alpha) {
-            int[] cols = {
-                    colorAt(0.75f, alpha),
-                    colorAt(0.625f, alpha),
-                    colorAt(0.5f, alpha)
-            };
+            int[] cols = cols(0.75f, -0.125f, alpha);
             p.setShader(new LinearGradient(0, 0, w, 0, cols, null, Shader.TileMode.CLAMP));
             c.drawRect(0, h - i, w, h - o, p);
         }
 
         private void edgeLeft(Canvas c, int h, int o, int i, float alpha) {
-            int[] cols = {
-                    colorAt(1.00f, alpha),
-                    colorAt(0.875f, alpha),
-                    colorAt(0.75f, alpha)
-            };
+            int[] cols = cols(1.00f, -0.125f, alpha);
             p.setShader(new LinearGradient(0, h, 0, 0, cols, null, Shader.TileMode.CLAMP));
             c.drawRect(o, 0, i, h, p);
+        }
+
+        /** v1.9.113：一条边的三点取色交给原生层（GlowCore.colors），一次 JNI 算完 */
+        private int[] cols(float u0, float step, float alpha) {
+            if (overrideColor != 0) {
+                int c = colorAt(u0, alpha);
+                return new int[]{c, c, c};
+            }
+            return GlowCore.colors(palette, u0, step, flow, 3, alpha);
         }
 
         /** 沿周长取色：u 环绕到调色板，alpha 按呼吸强度注入 */

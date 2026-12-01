@@ -1,5 +1,6 @@
 plugins {
     id 'com.android.application'
+    id 'org.jetbrains.kotlin.android' version '1.9.22'
 }
 
 android {
@@ -12,13 +13,30 @@ android {
         // 车机为 Android 8.0（API 26），向下兼容到 5.0
         minSdk 21
         targetSdk 26
-        versionCode 123
-        versionName "1.9.112"
-        // 目标平台为 32 位 x86 车机；本程序为纯 Java 实现，无 64 位依赖
+        versionCode 124
+        versionName "1.9.113"
+        // 目标平台为 32 位 x86 车机
         ndk {
             abiFilters 'x86'
         }
+        externalNativeBuild {
+            cmake {
+                cppFlags '-std=c++17 -Os -fno-exceptions -fno-rtti'
+                arguments '-DANDROID_STL=c++_static'
+            }
+        }
         resConfigs "zh", "en"
+    }
+
+    externalNativeBuild {
+        cmake {
+            path file('src/main/cpp/CMakeLists.txt')
+            version '3.22.1'
+        }
+    }
+
+    buildFeatures {
+        buildConfig true
     }
 
     buildTypes {
@@ -37,6 +55,10 @@ android {
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    kotlinOptions {
+        jvmTarget = '1.8'
     }
 
     lint {

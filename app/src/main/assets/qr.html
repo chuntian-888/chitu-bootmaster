@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+html,body{margin:0;padding:0;background:#0b1020;}
+#wrap{display:flex;align-items:center;justify-content:center;height:100vh;}
+#q{background:#fff;padding:14px;border-radius:10px;}
+</style>
+<script src="qr.js"></script>
+</head>
+<body>
+<div id="wrap"><div id="q"></div></div>
+<script>
+function drawQr(text){
+  var box=document.getElementById('q');
+  box.innerHTML='';
+  var side=Math.floor(Math.min(window.innerWidth,window.innerHeight)*0.80);
+  if(side<240) side=240;
+  new QRCode(box,{text:text,width:side,height:side,correctLevel:QRCode.CorrectLevel.M,
+                  colorDark:'#000000',colorLight:'#ffffff'});
+  return side;
+}
+</script>
+</body>
+</html>

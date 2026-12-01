@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">赤兔自启</string>
+    <string name="action_service_desc">只用来执行「返回键 / 最近任务 / 通知栏」这几个动作，不读取任何界面内容。</string>
+</resources>

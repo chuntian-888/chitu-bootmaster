@@ -1,0 +1,22 @@
+# 赤兔自启（com.chitu.bootmaster）源码仓库
+# 构建产物与本地环境配置不进仓库
+
+.gradle/
+build/
+app/build/
+captures/
+.idea/
+*.iml
+
+# 本机路径（含 SDK 目录）
+local.properties
+
+# 签名文件绝不外传
+*.jks
+*.keystore
+*.keystore.bak
+
+# 临时/备份
+*.bak
+*.tmp
+~$*

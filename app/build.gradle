@@ -1,0 +1,60 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.chitu.bootmaster'
+    compileSdk 33
+    buildToolsVersion '33.0.1'
+
+    defaultConfig {
+        applicationId "com.chitu.bootmaster"
+        // 车机为 Android 8.0（API 26），向下兼容到 5.0
+        minSdk 21
+        targetSdk 26
+        versionCode 117
+        versionName "1.9.106"
+        // 目标平台为 32 位 x86 车机；本程序为纯 Java 实现，无 64 位依赖
+        ndk {
+            abiFilters 'x86'
+        }
+        resConfigs "zh", "en"
+    }
+
+    buildTypes {
+        debug {
+            minifyEnabled false
+            debuggable true
+        }
+        release {
+            minifyEnabled false
+            shrinkResources false
+            // 车机侧无签名校验需求，release 直接沿用 debug 签名，方便直接安装
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+
+    androidResources {
+        // 字体资源不压缩，避免老系统解压异常
+        noCompress 'ttf'
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+
+
+
+

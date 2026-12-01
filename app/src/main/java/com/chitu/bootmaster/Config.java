@@ -78,6 +78,8 @@ public class Config {
     public int glowStyle = 0;
     /** v1.9.125：音乐律动 —— 播放音乐时氛围灯跟着音频能量跳，暂停就停 */
     public boolean musicPulse = false;
+    /** v1.9.126：底部频谱柱 —— app 在跑就一直挂着，播歌时那排细条随音乐摆，暂停落回一条线 */
+    public boolean musicWave = true;
     /** 推荐风格（0~3），-1 表示没套用过、配色和样式是手动单独调的 */
     public int glowPreset = -1;
     /** 开机后自动做一次内存清理 */
@@ -441,6 +443,7 @@ public class Config {
         o.put("glowStyle", glowStyle);
             o.put("glowPreset", glowPreset);
         o.put("musicPulse", musicPulse);
+        o.put("musicWave", musicWave);
             o.put("memCleanOnBoot", memCleanOnBoot);
             o.put("memCleanDelaySec", memCleanDelaySec);
             o.put("memCleanDeep", memCleanDeep);
@@ -499,6 +502,7 @@ public class Config {
         c.glowStyle = o.optInt("glowStyle", c.glowStyle);
         c.glowPreset = o.optInt("glowPreset", c.glowPreset);
         c.musicPulse = o.optBoolean("musicPulse", c.musicPulse);
+        c.musicWave = o.optBoolean("musicWave", c.musicWave);
         c.memCleanOnBoot = o.optBoolean("memCleanOnBoot", c.memCleanOnBoot);
         c.memCleanDelaySec = o.optInt("memCleanDelaySec", c.memCleanDelaySec);
         c.memCleanDeep = o.optBoolean("memCleanDeep", c.memCleanDeep);

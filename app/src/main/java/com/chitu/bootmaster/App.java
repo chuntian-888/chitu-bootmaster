@@ -22,6 +22,8 @@ public class App extends Application {
         // v1.9.114：先装崩溃守门人，再打日志 —— 早期崩溃也能留下现场
         CrashGuard.install(this);
         Logger.i("应用启动 v" + BuildConfig.VERSION_NAME + "（code " + BuildConfig.VERSION_CODE + "）");
+        // v1.9.126：底部频谱柱常驻 —— 只要本应用在跑就挂着，播放时随音乐摆、暂停落回一条线
+        MusicWaveOverlay.sync(this);
     }
 
     public static Context ctx() {

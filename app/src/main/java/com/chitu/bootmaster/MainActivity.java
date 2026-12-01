@@ -1097,6 +1097,12 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+            {"1.9.126", "加了屏幕底部那排频谱柱：\n"
+                    + "· 就是桌面最下沿那一排细竖条，播歌时随音乐高低摆，暂停就落回一条几乎看不见的线\n"
+                    + "· 它跟四边那圈氛围灯不是一回事：这是常驻的，只要本应用在运行就一直挂在那儿，不占焦点、不挡点击\n"
+                    + "· 按 16 段频谱驱动，低频厚、高频薄，相邻柱错半个相位，看着像一排而不是一整块\n"
+                    + "· 30fps 重绘，静音时整条压到 2.5px 高、透明度降到 22，看着就是停了\n"
+                    + "· 高级设置里单独一个开关「音乐律动条」，关掉就撤掉浮层，默认开着"},
             {"1.9.125", "氛围灯加了「音乐律动」：\n"
                     + "· 新增一个独立开关「音乐律动」：播歌时灯跟着节奏跳，暂停就停；跟另外 18 种样式互不影响，开关关掉照常用\n"
                     + "· 新增两种样式：律动（跑马线跟着能量跑，响的时候块更长更亮、也跑得更快）、律动波（整圈柔光随低频起伏，安静时只剩一条微光线）\n"
@@ -4084,6 +4090,25 @@ public class MainActivity extends Activity {
                     toast("音乐律动已关：灯回到固定节奏");
                 }
                 refreshGlowPreview();
+            }
+        }));
+        // v1.9.126：底部频谱柱 —— 常驻，只要本应用在跑就在那儿摆；跟上面那个「音乐律动」不是一回事
+        c2.addView(toggle("音乐律动条", "屏幕最下沿一排细竖条：播歌时随音乐高低摆，暂停落回一条线；只要本应用在运行就一直显示（需悬浮窗权限）", cfg.musicWave, new OnToggle() {
+            @Override
+            public void onToggle(boolean v) {
+                cfg.musicWave = v;
+                save();
+                MusicWaveOverlay.sync(MainActivity.this);
+                if (v) {
+                    AudioPulse.start(MainActivity.this);
+                    if (MusicWaveOverlay.shown()) {
+                        toast("音乐律动条已开：底部那排条会跟着音乐摆");
+                    } else {
+                        toast("音乐律动条已开，但缺悬浮窗权限 —— 去上面自检那段给一下");
+                    }
+                } else {
+                    toast("音乐律动条已关");
+                }
             }
         }));
         // v1.9.116：试看 8 秒（不用跑整条开机流程就能挑样式）

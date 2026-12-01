@@ -27,11 +27,18 @@ public final class AudioPulse {
     /** 是否真的拿到了频谱（false 时走合成包络） */
     public static volatile boolean visualizerOk = false;
 
+    /** v1.9.126：频谱柱要用的分段能量，0~1，低频在前 */
+    public static final int BAND_COUNT = 16;
+    public static volatile float[] bands = new float[BAND_COUNT];
+
     private static volatile boolean running = false;
     private static AudioManager am;
     private static Visualizer vis;
     private static float targetL = 0f, targetB = 0f;
     private static float envL = 0f, envB = 0f;
+    /** 每段的目标值与平滑值 */
+    private static final float[] bandTarget = new float[BAND_COUNT];
+    private static final float[] bandEnv = new float[BAND_COUNT];
     private static float synthPhase = 0f;
     private static final Handler H = new Handler(Looper.getMainLooper());
 
@@ -134,6 +141,28 @@ public final class AudioPulse {
         float b = mag / 96f;
         if (b > 1f) b = 1f;
         targetB = b;
+
+        // v1.9.126：按指数分 16 段，给底部频谱柱用。高频补一点增益，免得右边永远贴地
+        int total = fft.length / 2;
+        if (total > 16) {
+            for (int s = 0; s < BAND_COUNT; s++) {
+                int from = (int) Math.floor(Math.pow(total, s / (double) BAND_COUNT));
+                int to = (int) Math.ceil(Math.pow(total, (s + 1) / (double) BAND_COUNT));
+                if (from < 1) from = 1;
+                if (to <= from) to = from + 1;
+                if (to > total) to = total;
+                float e2 = 0f;
+                int cnt = 0;
+                for (int i = from; i < to; i++) {
+                    float re = fft[2 * i], im = fft[2 * i + 1];
+                    e2 += re * re + im * im;
+                    cnt++;
+                }
+                float m = (float) Math.sqrt(e2 / Math.max(1, cnt)) / 96f;
+                m *= 1f + s * 0.09f;
+                bandTarget[s] = m > 1f ? 1f : m;
+            }
+        }
     }
 
     private static void tick() {
@@ -147,6 +176,7 @@ public final class AudioPulse {
             // 暂停 / 没在放：能量在 6 帧（约 240ms）内落到底
             targetL = 0f;
             targetB = 0f;
+            for (int s = 0; s < BAND_COUNT; s++) bandTarget[s] = 0f;
         } else if (!visualizerOk) {
             // 拿不到频谱：用两条正弦 + 一个衰减脉冲凑一个「像样」的律动
             synthPhase += 0.11f;
@@ -155,6 +185,14 @@ public final class AudioPulse {
             float s2 = 0.5f + 0.5f * (float) Math.sin(synthPhase * 2.3f + 1.1f);
             targetL = 0.30f + 0.42f * s1 * s2;
             targetB = 0.20f + 0.55f * s2;
+            // 合成频谱：低频厚、高频薄，再加两层错相的正弦，看着像真的
+            for (int s = 0; s < BAND_COUNT; s++) {
+                float slope = 1f - 0.88f * s / (float) (BAND_COUNT - 1);
+                float w1 = 0.5f + 0.5f * (float) Math.sin(synthPhase * 1.0f + s * 0.42f);
+                float w2 = 0.5f + 0.5f * (float) Math.sin(synthPhase * 2.1f + s * 0.9f + 0.7f);
+                float e = (0.16f + 0.40f * w1 * 0.7f + 0.22f * w2 * 0.5f) * slope;
+                bandTarget[s] = e > 1f ? 1f : e;
+            }
         }
 
         // 快升慢落，避免跟着每一帧抖
@@ -170,6 +208,15 @@ public final class AudioPulse {
         if (envB < 0.002f) envB = 0f;
         level = envL;
         bass = envB;
+
+        // v1.9.126：频谱柱的 16 段各自平滑，停播时一起落到底
+        for (int s = 0; s < BAND_COUNT; s++) {
+            float k = bandTarget[s] > bandEnv[s] ? 0.42f : 0.12f;
+            bandEnv[s] += (bandTarget[s] - bandEnv[s]) * k;
+            if (!playing) bandEnv[s] *= 0.90f;
+            if (bandEnv[s] < 0.003f) bandEnv[s] = 0f;
+            bands[s] = bandEnv[s];
+        }
     }
 
     /** 给绘制的能量：没开律动时给一个小的固定值，样式本身还能看出个静态样子 */

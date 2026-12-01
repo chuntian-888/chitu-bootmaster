@@ -350,13 +350,17 @@ public class AmbientGlow {
 
         @Override
         protected void onMeasure(int wSpec, int hSpec) {
-            // v1.9.123：只有设置页那块预览强制按 16:9 定高 —— 之前写死 800×450 dp，
-            // 在窄屏上会被父布局裁掉左右两边，只剩上下两条边能看见。
+            // v1.9.124：设置页那块预览不再铺满内容区（太压人），改成最多占内容区宽 62%，
+            // 同时高度不许超过屏高 42%（12.3 寸 1920×720 上按宽算会到 843px，直接顶出屏幕）。
             // 全屏浮窗、列表缩略图照旧走默认测量，别把 WRAP_CONTENT 量成 0。
             if (preview) {
                 int w = MeasureSpec.getSize(wSpec);
                 if (w > 0) {
-                    setMeasuredDimension(w, Math.round(w * 9f / 16f));
+                    int wLimitByBox = Math.round(w * 0.52f);
+                    int screenH = getResources().getDisplayMetrics().heightPixels;
+                    int wLimitByH = Math.round(screenH * 0.30f * 16f / 9f);
+                    int ww = Math.max(Math.round(w * 0.3f), Math.min(wLimitByBox, wLimitByH));
+                    setMeasuredDimension(ww, Math.round(ww * 9f / 16f));
                     return;
                 }
             }

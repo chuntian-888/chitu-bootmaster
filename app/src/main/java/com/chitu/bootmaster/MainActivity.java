@@ -1077,11 +1077,17 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+            {"1.9.124", "设置页那块氛围灯预览缩小了：\n"
+                    + "· 以前宽度铺满整个内容区，高度按 16:9 顶到 358px，一块黑屏占掉半屏，看着压人\n"
+                    + "· 现在最多占内容区宽度的 52%，整体居中摆，四周留白，像一块挂在墙上的小屏\n"
+                    + "· 另外加了高度上限：不超过屏高的 30%。之前只在窄屏上算，12.3 寸 1920×720 上车机按满宽算会到 843px，直接顶出屏幕\n"
+                    + "· 比例仍是严格 16:9，灯带厚度跟着尺寸自适应，跑马线的块不会因为变小就连成一条\n"
+                    + "· 顺带修了更新弹窗的排版：以前每条正文自己带「· 」，外面又补一个，渲染成「· · 」，现在不再重复"},
             {"1.9.123", "氛围灯新增「跑马线」：\n"
                     + "· 照 Muviz Edge 的默认灯效做的：一圈等距短色块，整列块沿边框滚动\n"
                     + "· 每块颜色固定（按块序号取配色），块与块之间留 22% 的断口，滚起来才有「跑马灯」的断续感\n"
                     + "· 厚度比「跑圈」薄一档，拐角处自动拆成两笔，不会切进屏幕里\n"
-                    + "· 配色列表前面加了色块预览，选之前就能看出是哪几色在跑\n"
+                    + "· 顺手修了两处：周长参数改成按弧长等分（以前每边各占 1/4，长短边不同的屏上段长差 2.7 倍）；预览框改成按 16:9 自适应，四边都看得见\n"
                     + "· 上一批的「跑圈」保留：它是一条连续色带在流动，这个是碎块在滚，两种都在"},
             {"1.9.122", "氛围灯加了「线 / 点」类样式（第一批）：\n"
                     + "· 新增 6 种走法：虚线框 · 四段断口 · 刻度阵列 · 圆点绕圈 · 粒子点 · 跑圈\n"
@@ -1406,7 +1412,9 @@ public class MainActivity extends Activity {
             list.addView(head);
 
             for (String ln : UPDATE_LOG[i][1].split("\n")) {
-                TextView li = Ui.text(this, "· " + ln, 20, isNow ? 0xFFE6E6F0 : 0xFFA9A9B8, false);
+                // v1.9.124：条目正文自己已经带「· 」的，不再重复加前缀（以前会渲染成「· · 」
+                String prefix = ln.startsWith("· ") ? "" : "· ";
+                TextView li = Ui.text(this, prefix + ln, 20, isNow ? 0xFFE6E6F0 : 0xFFA9A9B8, false);
                 li.setLineSpacing(Ui.px(6), 1f);
                 Ui.marginTop(li, 10);
                 list.addView(li);
@@ -3723,7 +3731,7 @@ public class MainActivity extends Activity {
         if (glowPreviewBox == null) return;
         glowPreviewBox.removeAllViews();
         android.view.View pv = AmbientGlow.makePreviewView(this, cfg.glowTheme, cfg.glowStyle, true, false);
-        glowPreviewBox.addView(pv, new FrameLayout.LayoutParams(-1, -2));
+        glowPreviewBox.addView(pv, new FrameLayout.LayoutParams(-2, -2));
     }
 
     /** v1.9.121：配色选择行首的渐变色块，一眼看出这套配色长什么样 */
@@ -3881,8 +3889,9 @@ public class MainActivity extends Activity {
             frame.setBackground(bgP);
             frame.setClipToOutline(true);
             glowPreviewBox = frame;
-            // v1.9.123：宽度跟着容器走（不再写死 800dp），高度交给 GlowView 的 onMeasure 按 16:9 算
-            LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(-1, -2);
+            // v1.9.124：预览缩到内容区的六成左右，宽度不再撑满容器，居中摆放
+            LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(-2, -2);
+            flp.gravity = android.view.Gravity.CENTER_HORIZONTAL;
             flp.topMargin = Ui.px(12);
             wrapP.addView(frame, flp);
             c2.addView(wrapP);

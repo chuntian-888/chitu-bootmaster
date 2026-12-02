@@ -311,10 +311,9 @@ public class AmbientGlow {
     private boolean musicPlaying() {
         try {
             if (am == null) return false;
-            if (!am.isMusicActive()) return false;
-            // v1.9.132：个别 ROM 上空跑一条静音流也会一直报「在放歌」，媒体音量 0 时一律按没放歌算
-            if (am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) <= 0) return false;
-            return true;
+            if (am.isMusicActive()) return true;
+            // v1.9.133：有的车机 isMusicActive 报不准，但频谱/包络确实有能量，那就按「在放」算
+            return AudioPulse.level > 0.05f;
         } catch (Exception e) {
             return false;
         }
@@ -435,19 +434,23 @@ public class AmbientGlow {
             // 每 12 帧查一次有没有在放歌（约 0.36 秒一次，不必每帧都问系统）
             if (frame % 12 == 0) music = musicPlaying();
             frame++;
-            // v1.9.132：开了「音乐律动」但此刻没在放歌 → 整圈淡出到看不见，一按播放马上回来
-            if (pulseEnabled && !music && !preview && !mini) musicFade -= 0.10f;
-            else musicFade += 0.08f;
-            if (musicFade < 0f) musicFade = 0f;
-            else if (musicFade > 1f) musicFade = 1f;
+            // v1.9.133：判不到「在放歌」时不再整圈熄灭 —— 车机若把音频走独立功放，isMusicActive
+            // 可能是恒 false，那样开音乐律动等于把灯关死（就是「功能用不了」的现场）。
+            // 改成收敛成一条静止的淡光：亮度剩 34%、速度剩 18%，一放歌立刻回满。
+            boolean quiet = pulseEnabled && !music && !preview && !mini;
+            musicFade += ((quiet ? 0f : 1f) - musicFade) * 0.10f;
+            if (musicFade < 0.004f) musicFade = 0f;
+            else if (musicFade > 0.996f) musicFade = 1f;
 
-            float speed = music ? 0.032f : 0.021f;
+            float speed = music ? 0.042f : 0.020f;
             // v1.9.125：律动样式按实时音频能量走，响的时候跑得快、静下来就慢到几乎不动
             float en = 0.30f;
             if (style >= 18) {
                 en = mini ? 0.62f : AudioPulse.drawLevel(pulseEnabled);
                 // 预览框里通常没在放歌，给个中等能量让它看得出「会跳」，不然像坏了一样死黑
                 if (preview && en < 0.15f) en = 0.45f;
+                // v1.9.133：静止时也留一排很短的块，别让律动样式在暂停那一刻变成空白
+                if (!preview && !mini && en < 0.22f) en = 0.22f;
             }
             pulse = en;
             if (mini) {
@@ -456,8 +459,9 @@ public class AmbientGlow {
                 flow = 0.30f;
                 t = 0.42f;
             } else {
-                float sp = speed;
-                if (style >= 18) sp = speed * (0.18f + 1.45f * en);
+                // v1.9.133：静止态只走 18% 的进度，看起来是「停在那儿」而不是还在跑
+                float sp = speed * (0.18f + 0.82f * musicFade);
+                if (style >= 18) sp = speed * (0.18f + 1.45f * en) * (0.20f + 0.80f * musicFade);
                 flow += sp * dirSign;                 // v1.9.131：逆时针就是把相位反着推，取样全部跟着走
                 if (flow >= 1f) flow -= 1f;
                 else if (flow < 0f) flow += 1f;
@@ -467,19 +471,14 @@ public class AmbientGlow {
 
             float breathe = GlowCore.breath(t);
             if (breathe < 0f) breathe = 0f;
-            float a = intensity * (0.5f + 0.5f * breathe) * musicFade;
-            if (music) a *= 1.12f;
+            // v1.9.133：静止态留 34% 亮度，播歌时再抬 22%，两者差一倍多，一眼能看出「在不在跟」
+            float a = intensity * (0.5f + 0.5f * breathe) * (0.34f + 0.66f * musicFade);
+            if (music) a *= 1.22f;
             if (flash > 0f) a += 0.3f * flash;
             // 缩略图只有 60px 高，同样的 alpha 在这么小的面积上根本读不出来，单独抬一档
             if (mini) a *= 1.85f;
             else if (preview) a *= 1.30f;
             if (a > 0.95f) a = 0.95f;
-            // v1.9.132：整圈已经熄透，这一帧就不画了；循环不停，等下一次查到「开始放歌」会自己亮回来
-            // （完成/中止那一下的 flash 不受影响，照样能闪）
-            if (musicFade < 0.01f && flash <= 0f) {
-                if (animated && isShown()) postInvalidateDelayed(FRAME_MS);
-                return;
-            }
             // v1.9.125：律动波整圈亮度直接跟能量走，静音时只剩一条很淡的底线
             if (style == 19) a *= (0.22f + 1.05f * en);
 

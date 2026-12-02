@@ -1112,6 +1112,12 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+{"1.9.149", "律动条的密度和条宽也能调了，以前只有位置、长度、厚度三段。\n"
+                    + "· 「律动条外观」多了两段：密度 · 条间距（疏约 60 根 / 标准约 94 根 / 密约 133 根，按 1600 宽屏算）、条宽（细 / 中 / 粗）\n"
+                    + "· 间距没有单独一项 —— 条数定了节距，条宽占了节距的一部分，剩下的才是缝。所以调「密 + 粗」是几乎连成一条带，调「疏 + 细」是一根根分开的针\n"
+                    + "· 改完当场重算条数和条宽，不拆浮层、不重建 View；底色光晕、顶部胶囊半径都跟着条宽一起缩\n"
+                    + "· 默认还是标准密 + 中宽，跟上一版的观感一样，不动设置的人看不出差别\n"
+                    + "· 行右边那颗胶囊现在会显示「底部 · 全宽 · 中 · 标准密 · 中宽」，调完立刻变\n"},
 {"1.9.148", "跟着歌换色：切下一首，灯自己就变了，不用再点「从专辑封面取色」。\n"
                     + "· 设置页「颜色自定义专区」下面多了一个开关「跟着当前歌曲换色」，打开就行，不用手动点取色\n"
                     + "· 每 1.5 秒问一次系统「现在放的是哪首」，歌名或歌手一变就去读新封面；切歌那一下会等 600ms，等播放器把封面补上再取\n"
@@ -4530,7 +4536,7 @@ public class MainActivity extends Activity {
             boxW.addView(Ui.text(this, "律动条外观", 24, Ui.TEXT, false));
             LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-2, -2);
             slp.topMargin = Ui.px(4);
-            boxW.addView(Ui.text(this, "贴哪条边 / 占多宽 / 多厚，「我的配色」会同步到这一排条", 17, Ui.TEXT_SUB, false), slp);
+            boxW.addView(Ui.text(this, "贴哪条边 / 多长 / 多厚 / 多密 / 多粗，五样都在这一页", 17, Ui.TEXT_SUB, false), slp);
             rowW.addView(boxW);
             final TextView valW = Ui.text(this, MusicWaveOverlay.desc(cfg), 19, 0xFFC9B6FF, true);
             valW.setBackground(Ui.pill(0x1F8B5CF6, 0x598B5CF6));
@@ -5111,17 +5117,22 @@ public class MainActivity extends Activity {
     }
 
     private void showWaveLook(final TextView valW) {
-        final Dlg d = Dlg.make(this, "律动条外观", "改完立刻生效；跟「音乐律动条」那个开关是分开的，先开开关再调这里");
+        final Dlg d = Dlg.make(this, "律动条外观", "长度 / 密度 / 条宽 / 厚度都在这页；条间距由「密度 + 条宽」共同决定，条越密越宽，缝就越窄。改完立刻生效");
         LinearLayout cv = d.content();
         final String[] POS = {"贴底边", "贴顶边"};
         final String[] LEN = {"短 60%", "中 80%", "全宽 100%"};
         final int[] LENV = {60, 80, 100};
         final String[] THK = {"薄", "中", "厚"};
         final int[] THKV = {8, 14, 20};
+        // v1.9.149：密度（节距）与条宽。1600 宽屏下约 60 / 94 / 133 根
+        final String[] DEN = {"疏 · 约 60 根", "标准 · 约 94 根", "密 · 约 133 根"};
+        final String[] BAR = {"细", "中", "粗"};
 
         int posCur = cfg.wavePos == 1 ? 1 : 0;
         int lenCur = cfg.waveLen >= 100 ? 2 : (cfg.waveLen >= 80 ? 1 : 0);
         int thkCur = cfg.waveThick >= 18 ? 2 : (cfg.waveThick <= 10 ? 0 : 1);
+        int denCur = Math.max(0, Math.min(2, cfg.waveDensity));
+        int barCur = Math.max(0, Math.min(2, cfg.waveBar));
 
         waveGroup(cv, "位置", POS, posCur, new Dlg.OnIndex() {
             @Override
@@ -5143,6 +5154,23 @@ public class MainActivity extends Activity {
             @Override
             public void on(int k) {
                 cfg.waveThick = THKV[k];
+                waveApply();
+                valW.setText(MusicWaveOverlay.desc(cfg));
+            }
+        });
+        // v1.9.149：密度 = 条间距（同一屏宽里能放几根），条宽 = 每根多粗，两者一起决定缝
+        waveGroup(cv, "密度 · 条间距", DEN, denCur, new Dlg.OnIndex() {
+            @Override
+            public void on(int k) {
+                cfg.waveDensity = k;
+                waveApply();
+                valW.setText(MusicWaveOverlay.desc(cfg));
+            }
+        });
+        waveGroup(cv, "条宽", BAR, barCur, new Dlg.OnIndex() {
+            @Override
+            public void on(int k) {
+                cfg.waveBar = k;
                 waveApply();
                 valW.setText(MusicWaveOverlay.desc(cfg));
             }

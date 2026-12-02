@@ -81,6 +81,7 @@ public final class MusicWaveOverlay {
             MusicWave.setPalette(paletteOf(Config.load(app)));
             view = new MusicWave(app);
             ((MusicWave) view).setFlip(Config.load(app).wavePos == 1);
+            ((MusicWave) view).applyLook(Config.load(app).waveDensity, Config.load(app).waveBar);
             lp = build(app, Config.load(app));
             wm.addView(view, lp);
             AudioPulse.start(app);
@@ -100,7 +101,11 @@ public final class MusicWaveOverlay {
                 return;
             }
             lp = build(c.getApplicationContext(), cfg);
-            if (view instanceof MusicWave) ((MusicWave) view).setFlip(cfg.wavePos == 1);
+            if (view instanceof MusicWave) {
+                MusicWave mw = (MusicWave) view;
+                mw.setFlip(cfg.wavePos == 1);
+                mw.applyLook(cfg.waveDensity, cfg.waveBar);   // v1.9.149：密度/条宽改完当场重算
+            }
             wm.updateViewLayout(view, lp);
             Logger.i("音乐律动条外观已更新（" + desc(cfg) + "）");
         } catch (Throwable t) {
@@ -165,7 +170,7 @@ public final class MusicWaveOverlay {
         return view != null;
     }
 
-    /** 给界面用的一句话摘要：「底部 · 全宽 · 中」 */
+    /** 给界面用的一句话摘要：「底部 · 全宽 · 中 · 标准密 · 中宽」 */
     public static String desc(Config cfg) {
         String pos = (cfg.wavePos == 1) ? "顶部" : "底部";
         String len = (cfg.waveLen >= 100) ? "全宽" : (cfg.waveLen + "%");
@@ -173,6 +178,8 @@ public final class MusicWaveOverlay {
         if (cfg.waveThick <= 10) th = "薄";
         else if (cfg.waveThick >= 18) th = "厚";
         else th = "中";
-        return pos + " · " + len + " · " + th;
+        String dn = cfg.waveDensity <= 0 ? "疏" : (cfg.waveDensity >= 2 ? "密" : "中");
+        String bn = cfg.waveBar <= 0 ? "细" : (cfg.waveBar >= 2 ? "粗" : "中");
+        return pos + " · " + len + " · " + th + " · " + dn + "/" + bn;
     }
 }

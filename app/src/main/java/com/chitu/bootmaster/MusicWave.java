@@ -27,10 +27,15 @@ import android.view.View;
 
 public class MusicWave extends View implements Choreographer.FrameCallback {
 
-    /** 条数上限（宽屏才会用满；实际条数按屏宽算，见 onSizeChanged） */
+    /** 条数上限（宽屏才会用满；实际条数按屏宽算，见 recalc） */
     public static final int MAX_BARS = 200;
-    /** 目标节距：11px 一条，1600 宽约 145 根、900 宽约 82 根 */
-    private static final float TARGET_PITCH = 17f;
+    /** 目标节距：默认 17px 一条；v1.9.149 起可在「律动条外观」里切 疏 26 / 中 17 / 密 12 */
+    private static final float[] PITCH_LEVELS = {26f, 17f, 12f};
+    /** 条宽占节距的比例：细 20% / 中 30% / 粗 42%；条越宽，缝自然越窄 */
+    private static final float[] BAR_LEVELS = {0.20f, 0.30f, 0.42f};
+    /** 当前生效的节距与条宽比例（静态：新建的实例也直接沿用，切歌重建不会跳回默认） */
+    private static volatile float pitchTarget = 17f;
+    private static volatile float barRatio = 0.30f;
 
     /** attack：30ms，一冲就到顶 */
     private static final float TAU_ATTACK = 0.030f;
@@ -132,17 +137,37 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
     protected void onSizeChanged(int nw, int nh, int ow, int oh) {
         w = nw;
         h = nh;
-        // v1.9.141：铺满整条底边。条数跟屏宽走，节距稳定在 11px 上下，
-        // 所以 1600 的车机和 900 的竖屏都是同一种密度，不再一头空一半。
-        int cnt = Math.round(w / TARGET_PITCH);
+        // v1.9.141：铺满整条底边。条数跟屏宽走，节距按「密度」档位定，
+        // 所以 1600 的车机和 900 的竖屏都是同一种观感，不再一头空一半。
+        recalc();
+        buildShaders();
+    }
+
+    /** v1.9.149：按节距算条数、按比例定条宽；改密度/条宽时也走这里 */
+    private void recalc() {
+        if (w <= 0) return;
+        int cnt = Math.round(w / Math.max(6f, pitchTarget));
         if (cnt < 36) cnt = 36;
         if (cnt > MAX_BARS) cnt = MAX_BARS;
         n = cnt;
         blockL = 0f;
         blockW = w;
         pitch = blockW / (float) n;
-        barW = Math.max(3.4f, Math.min(5.0f, pitch * 0.30f));
+        barW = Math.max(2.0f, Math.min(pitch * 0.92f, pitch * barRatio));
+    }
+
+    /**
+     * v1.9.149：密度 / 条宽改完立刻生效 —— 不拆浮窗、不重建 View，
+     * 只重算条数与条宽、重建着色器，再请求一帧重绘。
+     */
+    public void applyLook(int density, int bar) {
+        int d = Math.max(0, Math.min(PITCH_LEVELS.length - 1, density));
+        int b = Math.max(0, Math.min(BAR_LEVELS.length - 1, bar));
+        pitchTarget = PITCH_LEVELS[d];
+        barRatio = BAR_LEVELS[b];
+        recalc();
         buildShaders();
+        invalidate();
     }
 
     private void buildShaders() {

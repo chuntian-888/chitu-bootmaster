@@ -86,6 +86,10 @@ public class Config {
     public int waveLen = 100;
     /** v1.9.127：律动条厚度 —— 占屏幕高度的百分比（8 / 14 / 20） */
     public int waveThick = 14;
+    /** v1.9.149：律动条密度（条间距）—— 0 疏 26px / 1 中 17px / 2 密 12px */
+    public int waveDensity = 1;
+    /** v1.9.149：律动条条宽 —— 0 细 20% / 1 中 30% / 2 粗 42%（占节距的比例，缝随之变窄） */
+    public int waveBar = 1;
     /** 推荐风格（0~3），-1 表示没套用过、配色和样式是手动单独调的 */
     public int glowPreset = -1;
     /** v1.9.131：氛围灯绕行方向 —— 0 顺时针 / 1 逆时针 */
@@ -468,6 +472,8 @@ public class Config {
         o.put("wavePos", wavePos);
         o.put("waveLen", waveLen);
         o.put("waveThick", waveThick);
+        o.put("waveDensity", waveDensity);
+        o.put("waveBar", waveBar);
             o.put("memCleanOnBoot", memCleanOnBoot);
             o.put("memCleanDelaySec", memCleanDelaySec);
             o.put("memCleanDeep", memCleanDeep);
@@ -536,6 +542,8 @@ public class Config {
         c.wavePos = o.optInt("wavePos", c.wavePos);
         c.waveLen = o.optInt("waveLen", c.waveLen);
         c.waveThick = o.optInt("waveThick", c.waveThick);
+        c.waveDensity = o.optInt("waveDensity", c.waveDensity);
+        c.waveBar = o.optInt("waveBar", c.waveBar);
         c.memCleanOnBoot = o.optBoolean("memCleanOnBoot", c.memCleanOnBoot);
         c.memCleanDelaySec = o.optInt("memCleanDelaySec", c.memCleanDelaySec);
         c.memCleanDeep = o.optBoolean("memCleanDeep", c.memCleanDeep);

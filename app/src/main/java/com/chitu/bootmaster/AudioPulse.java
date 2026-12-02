@@ -22,6 +22,23 @@ public final class AudioPulse {
     public static volatile float level = 0f;
     /** 平滑后的低频能量 0~1（鼓点最明显） */
     public static volatile float bass = 0f;
+    /** v1.9.141：判据来源，给设置页的「音频判据」自检用 */
+    public static volatile String judgeSource = "未启动";
+    /** v1.9.141：诊断用的数字，会话条数 / 播放配置条数 / STARTED 条数 / isMusicActive */
+    public static volatile int diagSessions = 0;
+    public static volatile int diagCfgs = 0;
+    public static volatile int diagStarted = 0;
+    public static volatile boolean diagMusicActive = false;
+    /** 通知使用权是否已给（MediaSession 判据的前提） */
+    public static volatile boolean diagSessionAllowed = false;
+
+    private static Context appCtx = null;
+    /** v1.9.142：媒体会话结果的缓存（200ms 问一次，Binder 调用别每帧都打） */
+    private static Boolean sessCache = null;
+    private static boolean sessValid = false;
+    private static float sessT = 0f;
+    /** v1.9.142：判据变化才写一条日志，方便真机上自查 */
+    private static String lastSig = "";
     /** 当前是否有音乐在播放 */
     public static volatile boolean musicPlaying = false;
     /** 是否真的拿到了频谱（false 时走合成包络） */
@@ -72,6 +89,7 @@ public final class AudioPulse {
     public static void start(Context c) {
         if (running) return;
         running = true;
+        appCtx = c.getApplicationContext();
         try {
             am = (AudioManager) c.getApplicationContext().getSystemService(Context.AUDIO_SERVICE);
         } catch (Throwable t) {
@@ -181,45 +199,76 @@ public final class AudioPulse {
 
     private static void tick() {
         boolean playing = false;
-        // v1.9.138：主判据换成「有没有一个媒体用途的播放器真的在 STARTED」。
-        // isMusicActive() 只看音频轨是否活跃——很多播放器暂停时不释放 AudioTrack，
-        // 它照样返回 true，于是暂停后律动条还在跳。播放配置能区分 STARTED / PAUSED。
-        boolean fromConfig = false;
+        String src = "系统标志";
+        diagCfgs = 0;
+        diagStarted = 0;
         try {
-            java.util.List<android.media.AudioPlaybackConfiguration> cfgs = am.getActivePlaybackConfigurations();
-            if (cfgs != null && !cfgs.isEmpty()) {
-                boolean hasMedia = false, started = false;
-                for (android.media.AudioPlaybackConfiguration c : cfgs) {
-                    try {
-                        android.media.AudioAttributes aa = c.getAudioAttributes();
-                        int usage = aa != null ? aa.getUsage() : -1;
-                        if (usage == android.media.AudioAttributes.USAGE_MEDIA
-                                || usage == android.media.AudioAttributes.USAGE_UNKNOWN) {
-                            hasMedia = true;
-                            int ps = -1;
-                            try {
-                                java.lang.reflect.Method m = c.getClass().getMethod("getPlayerState");
-                                Object v = m.invoke(c);
-                                if (v instanceof Integer) ps = (Integer) v;
-                            } catch (Throwable ignore) { }
-                            if (ps == STATE_STARTED) started = true;
-                        }
-                    } catch (Throwable ignore) { }
-                }
-                if (hasMedia) {
-                    playing = started;
-                    fromConfig = true;
-                }
-            }
+            diagMusicActive = am != null && am.isMusicActive();
         } catch (Throwable ignore) { }
-        if (!fromConfig) {
-            try {
-                playing = am != null && am.isMusicActive();
-            } catch (Throwable ignore) { }
-        }
 
-        // v1.9.137 兜底：有些系统（模拟器、部分车机）上面的判据都不准，
-        // 有真频谱时，能量长期为 0 就按「没放」算。
+        // v1.9.141：第一优先 —— MediaSession 里播放器自己报的状态。
+        // 汽水音乐这类播放器暂停时不释放 AudioTrack，播放配置照样报 started、isMusicActive 恒 true，
+        // 只有它自己上报的 PlaybackState 会在按下暂停那一刻变成 PAUSED。
+        if (appCtx != null) {
+            sessT += 0.04f;
+            if (!sessValid || sessT >= 0.20f) {
+                sessT = 0f;
+                sessCache = AudioWatchService.queryPlaying(appCtx);
+                sessValid = true;
+            }
+        }
+        Boolean bySession = sessCache;
+        diagSessionAllowed = bySession != null;
+        if (bySession != null) {
+            playing = bySession.booleanValue();
+            src = "媒体会话";
+            diagSessions = 1;
+        } else {
+            boolean fromConfig = false;
+            int total = 0, starts = 0;
+            try {
+                java.util.List<android.media.AudioPlaybackConfiguration> cfgs = am.getActivePlaybackConfigurations();
+                if (cfgs != null && !cfgs.isEmpty()) {
+                    boolean hasMedia = false, started = false;
+                    for (android.media.AudioPlaybackConfiguration pc : cfgs) {
+                        try {
+                            android.media.AudioAttributes aa = pc.getAudioAttributes();
+                            int usage = aa != null ? aa.getUsage() : -1;
+                            if (usage == android.media.AudioAttributes.USAGE_MEDIA
+                                    || usage == android.media.AudioAttributes.USAGE_UNKNOWN) {
+                                hasMedia = true;
+                                total++;
+                                int ps = -1;
+                                try {
+                                    java.lang.reflect.Method m = pc.getClass().getMethod("getPlayerState");
+                                    Object v = m.invoke(pc);
+                                    if (v instanceof Integer) ps = (Integer) v;
+                                } catch (Throwable ignore) { }
+                                if (ps == STATE_STARTED) {
+                                    started = true;
+                                    starts++;
+                                }
+                            }
+                        } catch (Throwable ignore) { }
+                    }
+                    diagCfgs = total;
+                    diagStarted = starts;
+                    if (hasMedia) {
+                        playing = started;
+                        fromConfig = true;
+                        src = "播放配置";
+                    }
+                }
+            } catch (Throwable ignore) { }
+            if (!fromConfig) {
+                try {
+                    playing = am != null && am.isMusicActive();
+                } catch (Throwable ignore) { }
+            }
+        }
+        judgeSource = src;
+
+        // v1.9.137 兜底：有真频谱时，能量长期为 0 就按「没放」算
         if (playing && visualizerOk) {
             if (targetL > 0.004f || targetB > 0.004f) {
                 silentT = 0f;
@@ -231,6 +280,12 @@ public final class AudioPulse {
             silentT = 0f;
         }
         musicPlaying = playing;
+        String sig = src + "/" + playing + "/" + diagCfgs + "/" + diagStarted + "/" + diagMusicActive;
+        if (!sig.equals(lastSig)) {
+            lastSig = sig;
+            Logger.i("音频判据 " + src + " playing=" + playing + " 会话n=" + diagSessions
+                    + " 配置n=" + diagCfgs + " started=" + diagStarted + " musicActive=" + diagMusicActive);
+        }
 
         if (!playing) {
             // 暂停 / 没在放：能量在 6 帧（约 240ms）内落到底

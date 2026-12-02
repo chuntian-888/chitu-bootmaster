@@ -1109,7 +1109,18 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
-            {"1.9.140", "「试看 8 秒」挪了位置：从页面底部的「跟音乐」组里提上来，放进「外观」组末尾，紧跟在「方向与厚度」下面。\n"
+            {"1.9.142", "核心是两件：让「暂停」真的停，让条长得像样。\n"
+                    + "· 修根：上一版加的「媒体会话」判据其实一直没生效（上下文没赋值，永远查不到会话），所以汽水一暂停还是跳；现在补上了，实测暂停 0.7 秒判据就转 false、0.3 秒隐没\n"
+                    + "· 判据改成 200ms 一问并缓存，不再每 40ms 打一次 Binder，车机上更省更稳\n"
+                    + "· 观感重做：灰光晕、峰值残影、顶端光团全部删掉 —— 它们贴在深色桌面上就是一个一个灰方块，正是你说的「大方框」\n"
+                    + "· 现在是干净的冷白胶囊：节距 17px、1600 的屏约 94 根、条宽 5px，从最左铺到最右，底对齐\n"
+                    + "· 底部整块柔光和灰横带删掉，基线收成 1px 淡白线，不再糊成一条框\n"
+                    + "· 日志：判据变化、条显示 / 隐身都写一行，真机「运行日志」里能直接看\n"},            {"1.9.141", "这一版专治三件事：条要铺满、条要圆角、暂停要真的停。\n"
+                    + "· 铺满整条底边：不再封在中间 780px（那就是左右两头空着的原因），条数按屏宽算，1600 的屏约 145 根、900 的屏约 82 根\n"
+                    + "· 圆角：条不再是大方框，按真实高度画圆角，头顶是半个胶囊；矮条半径自动收，不会糊成椭圆\n"
+                    + "· 暂停真停：加了一层「媒体会话」判据 —— 播放器自己上报的状态，按下暂停那一刻就是 PAUSED；要给它「通知使用权」才生效，设置页新增「音频判据」一行自查\n"
+                    + "· 判据顺序：媒体会话 → 播放配置 → 系统标志，哪层能用用哪层；没有媒体会话才回退，不会因为换判据就永远不动\n"
+                    + "· 顺手收紧：没歌 0.30 秒就开始淡、0.16 秒淡完，淡完连基线都不画"},            {"1.9.140", "「试看 8 秒」挪了位置：从页面底部的「跟音乐」组里提上来，放进「外观」组末尾，紧跟在「方向与厚度」下面。\n"
                     + "· 改完风格 / 配色 / 样式 / 厚度，手指不用再往下拉一屏，抬眼就是「点亮」按钮\n"
                     + "· 上下留白按外观组统一成 12，和其他四行对齐，不再像夹在中间的一行\n"
                     + "· 功能一点没动：点亮当前屏幕一整圈、8 秒后淡出；连续点也不会互相把灯掐掉"},            {"1.9.139", "底部律动条按你给的那份参考重画：条距压紧、条数加上去，整排才连成一条带，而不是一根根孤立的针。\n"
@@ -4387,7 +4398,63 @@ public class MainActivity extends Activity {
             Ui.press(rowW);
             c2.addView(rowW);
         }
-        // v1.9.37：唤醒屏幕、自动解锁两项已按用户要求下线
+        // v1.9.141：音频判据自检 —— 暂停了还在跳时，点开就知道系统到底给了什么信号
+        {
+            LinearLayout rowAud = Ui.row(this);
+            rowAud.setPadding(0, Ui.px(4), 0, Ui.px(12));
+            LinearLayout boxAud = new LinearLayout(this);
+            boxAud.setOrientation(LinearLayout.VERTICAL);
+            boxAud.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+            boxAud.addView(Ui.text(this, "音频判据", 24, Ui.TEXT, false));
+            TextView subAud = Ui.text(this, "暂停了还在跳？点开看现在靠什么判断「有没有歌」", 17, Ui.TEXT_SUB, false);
+            Ui.marginTop(subAud, 4);
+            boxAud.addView(subAud);
+            rowAud.addView(boxAud);
+            final TextView valAud = Ui.text(this, AudioPulse.judgeSource, 19, 0xFFC9B6FF, true);
+            valAud.setBackground(Ui.pill(0x1F8B5CF6, 0x598B5CF6));
+            valAud.setPadding(Ui.px(16), Ui.px(7), Ui.px(16), Ui.px(8));
+            rowAud.addView(valAud);
+            rowAud.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    valAud.setText(AudioPulse.judgeSource);
+                    final Dlg d = Dlg.make(MainActivity.this, "音频判据",
+                            "系统能给的信号有三种，从上往下依次尝试；右侧显示的是当前实际在用的一层");
+                    LinearLayout cvA = d.content();
+                    String[] lines = new String[]{
+                            "当前判据：" + AudioPulse.judgeSource,
+                            "通知使用权：" + (AudioPulse.diagSessionAllowed
+                                    ? "已生效（第一层，播放器自己报暂停就立刻停）"
+                                    : "没给，退到下一层 —— 想根治请点下面那个按钮"),
+                            "媒体会话：" + (AudioPulse.diagSessionAllowed ? "已读到" : "读不到"),
+                            "播放配置：媒体流 " + AudioPulse.diagCfgs + " 条，其中 STARTED " + AudioPulse.diagStarted + " 条",
+                            "系统标志 isMusicActive：" + (AudioPulse.diagMusicActive ? "true（它暂停也常是 true）" : "false"),
+                            "真频谱：" + (AudioPulse.visualizerOk ? "有（录音权限已给）" : "没有（走合成律动）"),
+                            "当前判定：" + (AudioPulse.musicPlaying ? "在放歌" : "没在放")
+                    };
+                    for (int i = 0; i < lines.length; i++) {
+                        TextView lnA = Ui.text(MainActivity.this, lines[i], 18, Ui.TEXT_SUB, false);
+                        Ui.marginTop(lnA, i == 0 ? 6 : 8);
+                        cvA.addView(lnA);
+                    }
+                    d.primary("去给「通知使用权」", new Dlg.OnAct() {
+                        @Override
+                        public void on() {
+                            try {
+                                startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"));
+                                toast("在列表里找到「赤兔自启」打开，再回来按一次暂停看看");
+                            } catch (Throwable t) {
+                                toast("这个系统没有这页，去设置里搜「通知使用权」");
+                            }
+                            d.dismiss();
+                        }
+                    });
+                    d.show();
+                }
+            });
+            Ui.press(rowAud);
+            c2.addView(rowAud);
+        }        // v1.9.37：唤醒屏幕、自动解锁两项已按用户要求下线
         c2.addView(toggle("启动完成后回到桌面", "所有启动项拉起后回到车机桌面", cfg.goHomeAfter, new OnToggle() {
             @Override
             public void onToggle(boolean v) {

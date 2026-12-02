@@ -1097,6 +1097,12 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+            {"1.9.129", "「媒体音量」那个滑条以前只把数存下来、等开机流程才执行一次，所以你拖着它当然不动。改成拖哪就是哪：\n"
+                    + "· 条一动就直接改系统媒体流，正在放的歌当场变大小声\n"
+                    + "· 上限不再写死 15，按系统 getStreamMaxVolume 取（车机常见 30/40）\n"
+                    + "· 最左 -1 仍是「不碰系统音量」，那一档只记着、不动手\n"
+                    + "· 下面多一行「当前系统媒体音量 x/y」，点一下就读一次\n"
+                    + "· 只改系统媒体流；车机若把音量固定在功放/sound system 上，这里改了也不动，那种得用车机自己的音量旋钮"},
             {"1.9.128", "氛围灯加了「波浪」这一类，就是参考 App 里「波浪」那一栏的样子：\n"
                     + "· 波浪：一条正弦线贴着四边走，像心电图贴着边爬\n"
                     + "· 波浪 · 双：两条反相的波线叠在一起，中间留一道缝\n"
@@ -4259,14 +4265,89 @@ public class MainActivity extends Activity {
             }
         }));
         c2.addView(Ui.divider(this));
-        c2.addView(sliderRow("媒体音量", "0 = 静音，15 = 最大；最左 -1 表示不碰系统音量", -1, 15, cfg.mediaVolume, "档", new OnNum() {
+        // v1.9.129：滑条从「只存配置」改成「拖哪就是哪」——条一动就真去改系统媒体流；
+        // 上限也不再写死 15，按系统 getStreamMaxVolume 取（车机常见 30/40）
+        final int vmax = mediaMax();
+        c2.addView(sliderRow("媒体音量", "0 = 静音，" + vmax + " = 最大；最左 -1 表示不碰系统音量。拖动即刻生效，只动媒体流",
+                -1, vmax, Math.min(Math.max(-1, cfg.mediaVolume), vmax), "档", new OnNum() {
             @Override
             public void onNum(int v) {
                 cfg.mediaVolume = v;
                 save();
+                applyMediaVolume(v, false);
             }
         }));
+        {
+            LinearLayout rowV = Ui.row(this);
+            rowV.setPadding(0, 0, 0, Ui.px(16));
+            final TextView cur = Ui.text(this, "当前系统媒体音量 " + mediaCur() + "/" + vmax + " · 点这里读一次", 18, Ui.TEXT_SUB, false);
+            volCurLabel = cur;
+            rowV.addView(cur);
+            rowV.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    updateVolLabel();
+                    toast("当前系统媒体音量 " + mediaCur() + "/" + mediaMax() + "；滑条拖到 -1 就不动它");
+                }
+            });
+            Ui.press(rowV);
+            c2.addView(rowV);
+        }
         return page;
+    }
+
+    // ---------------- v1.9.129：系统媒体音量（真去改，不再只存配置） ----------------
+
+    /** 「当前系统媒体音量 x/y」那行，拖完滑条要跟着刷新 */
+    private TextView volCurLabel;
+
+    private void updateVolLabel() {
+        if (volCurLabel == null) return;
+        volCurLabel.setText("当前系统媒体音量 " + mediaCur() + "/" + mediaMax() + " · 点这里读一次");
+    }
+
+    private int mediaMax() {
+        try {
+            android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            if (am != null) {
+                int m = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC);
+                if (m > 3 && m <= 200) return m;
+            }
+        } catch (Throwable ignore) {
+        }
+        return 15;
+    }
+
+    private int mediaCur() {
+        try {
+            android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            if (am != null) return am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC);
+        } catch (Throwable ignore) {
+        }
+        return 0;
+    }
+
+    /** v：-1 表示不碰系统音量；其余直接 setStreamVolume，播着的歌当场就变 */
+    private void applyMediaVolume(int v, boolean speak) {
+        try {
+            android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            if (am == null) {
+                if (speak) toast("拿不到音频服务，改不了音量");
+                return;
+            }
+            int max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC);
+            int cur = am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC);
+            if (v < 0) {
+                if (speak) toast("媒体音量：不碰系统（当前 " + cur + "/" + max + "）");
+                return;
+            }
+            int target = Math.max(0, Math.min(v, max));
+            am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, target, 0);
+            updateVolLabel();
+            if (speak) toast("媒体音量已到 " + target + "/" + max);
+        } catch (Throwable t) {
+            if (speak) toast("改音量失败：" + t);
+        }
     }
 
     interface OnToggle {

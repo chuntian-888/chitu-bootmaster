@@ -180,10 +180,19 @@ public class MainActivity extends Activity {
     private boolean updNoteShowing = false;
     private String lastPermSig = null;
 
+    @Override
+    protected void onPause() {
+        super.onPause();
+        // v1.9.132：退到后台再把底部律动条挂回去
+        MusicWaveOverlay.sync(this);
+    }
+
     /** 每次回到界面（含首次安装后第一次打开）都查一遍权限，缺就弹，补齐了自然不再弹 */
     @Override
     protected void onResume() {
         super.onResume();
+        // v1.9.132：自己的界面在前台时先收掉底部律动条 —— 它会正好压在这一页的说明文字上
+        MusicWaveOverlay.hide();
         getWindow().getDecorView().postDelayed(new Runnable() {
             @Override
             public void run() {
@@ -1097,6 +1106,13 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+            {"1.9.132", "氛围灯这轮的几件事都落在明面上了：\n"
+                    + "· 样式备注全部改成大白话，每条前面先标清楚是「绕屏一圈」「单边往复」还是「跟音乐」\n"
+                    + "· 围着屏幕转一圈的那个叫「跑圈」，备注直接写成【绕屏一圈 · 你要的就是这个】一整条实线贴四边绕一圈\n"
+                    + "· 样式列表的缩略图原来几乎全黑 —— 光带正好压在圆角上被裁掉了，现在往里收 6px、线也加粗，一圈光看得见\n"
+                    + "· 打开「音乐律动」后，没在放歌的时候整圈淡到看不见（约半秒），一按播放自己亮回来\n"
+                    + "· 修掉一个老 bug：音乐律动开关原来只在点它那一下赋值，冷启动/开进服务时其实没生效\n"
+                    + "· 本应用在前台时自动收掉底部的律动条，不再压住设置页的说明文字"},
             {"1.9.131", "氛围灯「绕屏一圈」这条线按参考 App 补了细节，现在能真正调了：\n"
                     + "· 绕行方向：顺时针 / 逆时针两档，所有绕着边跑的样式都跟着掉头\n"
                     + "· 线条厚度：40%~220% 连续滑条，线宽和外圈光晕一起变，亮度不变\n"
@@ -3818,7 +3834,11 @@ public class MainActivity extends Activity {
         chip.setBackground(bg);
         chip.setClipToOutline(true);
         android.view.View pv = AmbientGlow.makePreviewView(this, cfg.glowTheme, style, false, true);
-        chip.addView(pv, new FrameLayout.LayoutParams(Ui.px(128), Ui.px(60)));
+        // v1.9.132：预览要往里收 6px —— 之前光带正好压在圆角上，被 clipToOutline 切掉，
+        // 128×60 的格子只剩黑底，这才是一整列缩略图全黑的真正原因
+        FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(Ui.px(116), Ui.px(52));
+        flp.gravity = android.view.Gravity.CENTER;
+        chip.addView(pv, flp);
         return chip;
     }
 
@@ -4077,9 +4097,9 @@ public class MainActivity extends Activity {
             rowS.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    final Dlg d = Dlg.make(MainActivity.this, "氛围灯样式", "分四组：流光 / 线点刻度 / 音乐律动 / 波浪；选完可以点「试看 8 秒」");
+                    final Dlg d = Dlg.make(MainActivity.this, "氛围灯样式", "分四组：绕屏一圈的光带 / 线点刻度 / 跟音乐的 / 贴边起伏的波；选完可以点「试看 8 秒」");
                     final LinearLayout cvS = d.content();
-                    final String[] GNAME = {"流光 · 柔光", "线 / 点 / 刻度", "音乐律动", "波浪"};
+                    final String[] GNAME = {"① 绕屏一圈 · 光带", "② 绕屏一圈 · 线点刻度", "③ 跟音乐的律动", "④ 贴边起伏的波"};
                     final int[] GAT = {0, 11, 18, 20};
                     for (int i = 0; i < AmbientGlow.STYLE_COUNT; i++) {
                         for (int g = 0; g < GAT.length; g++) {
@@ -4167,7 +4187,7 @@ public class MainActivity extends Activity {
             }
         }));
         // v1.9.125：音乐律动（独立开关，不影响另外 18 种样式；关了律动样式就按固定节奏走）
-        c2.addView(toggle("音乐律动", "播放音乐时灯跟着节奏跳，暂停就停；真频谱需要录音权限，拒绝也能用合成律动", cfg.musicPulse, new OnToggle() {
+        c2.addView(toggle("音乐律动", "只有放歌的时候才有光：播歌时灯跟着节奏跳，按下暂停约半秒整圈淡到看不见，再播自动亮回来；关掉则一直按固定节奏走", cfg.musicPulse, new OnToggle() {
             @Override
             public void onToggle(boolean v) {
                 cfg.musicPulse = v;

@@ -64,6 +64,9 @@ public class AmbientGlow {
         if (m < 0.4f) m = 0.4f;
         if (m > 2.2f) m = 2.2f;
         thickMul = m;
+        // v1.9.132：这个开关原来是「在设置页点一下才赋值」，冷启动进服务时一直是 false，
+        // 于是「音乐律动」在设置里明明是开的、开机跑起来却不生效 —— 每次建视图都重新读一遍配置
+        pulseEnabled = cfg.musicPulse;
     }
 
     /**
@@ -125,31 +128,31 @@ public class AmbientGlow {
     /** v1.9.125：音乐律动总开关（打开才走 AudioPulse 的实时能量） */
     public static boolean pulseEnabled = false;
 
-    /** 每种样式的一行说明，设置页显示用 */
+    /** 每种样式的一行说明，设置页显示用（v1.9.132 起全部改成大白话，并标清楚是不是「绕屏一圈」） */
     public static final String[] STYLE_DESC = {
-            "多色渐变沿边框匀速绕行，最稳的一种",
-            "一个亮头带长拖尾绕圈跑，其余段几乎熄灭",
-            "两个亮头相隔半圈同向追，交错时最亮",
-            "每条边独立，光点从四角向边中往复，全对称",
-            "整圈连续色相循环，像一条 RGB 灯带",
-            "整圈单色，随呼吸整体明暗，最安静",
-            "短光条阵列沿边框流动，像数据包在跑",
-            "整圈匀开的一层雾光，像磨砂玻璃后透出来，无硬边",
-            "贴边一条细亮线，整圈缓慢呼吸，最利落",
-            "光从四角向边中衰减，左右上下全对称，最低调",
-            "上下边为主、左右极淡，蓝紫到青绿平缓过渡",
-            "一圈均匀断开的虚线缓走，断口之间有呼吸感",
-            "四条边各留一段、四角空出来，像四盏分开的灯",
-            "贴边一圈短刻度，长短随波纹起伏，像电平表",
-            "一圈等大的小圆点沿边缓慢绕行，像跑道灯",
-            "大小交替的点阵，密度不均，带一点颗粒感",
-            "一整条彩色光带贴着边绕圈跑，头部最亮、尾巴渐隐，色相头尾相接",
-            "整圈等距短色块绕边跑，每块颜色固定、块间留口，最接近跑马灯",
-            "跑马线跟着音乐能量跑：响的时候块更长更亮、跑得更快，暂停就停在暗处",
-            "整圈柔光跟着音乐起伏，低频重的时候最亮，暂停后慢慢熄成一条微光线",
-            "沿四边画一条正弦波线，像心电图贴着边爬；摆幅跟着音乐能量走，静音时拉成一条直线",
-            "两条反相的波线贴在一起走，中间留一道缝，像水面上的双波纹",
-            "只在上下两条边起波，左右留空，最克制的一种",
+            "【绕屏一圈】彩色光带贴着四条边绕圈跑，最稳，日常首选",
+            "【绕屏一圈】一个亮点带长尾巴，绕满一圈头尾相接，最像参考里的「追逐」",
+            "【绕屏一圈】两个亮点一前一后追，亮的地方多一些",
+            "【单边往复】四条边各自在本边上跑来跑去，左右上下全对称",
+            "【绕屏一圈】整圈颜色顺着一路渐变，像 RGB 灯带在转",
+            "【整圈明暗】整圈一起亮、一起暗，没有移动，最安静",
+            "【绕屏一圈】一串小光条排着队绕边跑，像数据流",
+            "【不动】整圈一层雾光，磨砂玻璃后面的感觉，没有硬边",
+            "【不动】贴边一条细亮线，慢慢呼吸，最干净利落",
+            "【四角】四个角最亮，往每条边的中间渐渐淡掉",
+            "【上下为主】只有上下两条边亮，左右几乎看不见",
+            "【绕屏一圈】一圈虚线慢慢转，断口之间有呼吸感",
+            "【四段】四条边各留一段，四个角空出来，像四盏分开的灯",
+            "【绕屏一圈】贴边一圈小刻度，长短起伏，像电平表",
+            "【绕屏一圈】一圈小圆点排着队绕行，像机场跑道灯",
+            "【绕屏一圈】大小不一的点沿边飘，带一点颗粒感",
+            "【绕屏一圈 · 你要的就是这个】一整条实线贴着四条边绕一圈，头部最亮、尾巴渐隐",
+            "【绕屏一圈】一圈小色块排队跑，块间留口，最像跑马灯",
+            "【跟音乐】小色块跟着节奏跳动，音乐停了就停在暗处",
+            "【跟音乐】整圈光跟着音乐起伏，低频重的时候最亮",
+            "【贴边起伏】一条正弦线贴着四条边爬，像心电图",
+            "【贴边起伏】两条波线错开走，中间留一道缝",
+            "【贴边起伏】只在上下两条边起波，左右留空，最克制",
     };
 
     /**
@@ -307,7 +310,11 @@ public class AmbientGlow {
 
     private boolean musicPlaying() {
         try {
-            return am != null && am.isMusicActive();
+            if (am == null) return false;
+            if (!am.isMusicActive()) return false;
+            // v1.9.132：个别 ROM 上空跑一条静音流也会一直报「在放歌」，媒体音量 0 时一律按没放歌算
+            if (am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) <= 0) return false;
+            return true;
         } catch (Exception e) {
             return false;
         }
@@ -325,6 +332,8 @@ public class AmbientGlow {
 
         /** 环流相位：0..1 绕周长一圈 */
         private float flow = 0f;
+        /** v1.9.132：音乐律动开着时的「有没有在放歌」淡入淡出系数，0 就是整圈熄掉 */
+        private float musicFade = 1f;
         /** 呼吸相位 */
         private float t = 0f;
         private float intensity = 0.80f;
@@ -426,6 +435,11 @@ public class AmbientGlow {
             // 每 12 帧查一次有没有在放歌（约 0.36 秒一次，不必每帧都问系统）
             if (frame % 12 == 0) music = musicPlaying();
             frame++;
+            // v1.9.132：开了「音乐律动」但此刻没在放歌 → 整圈淡出到看不见，一按播放马上回来
+            if (pulseEnabled && !music && !preview && !mini) musicFade -= 0.10f;
+            else musicFade += 0.08f;
+            if (musicFade < 0f) musicFade = 0f;
+            else if (musicFade > 1f) musicFade = 1f;
 
             float speed = music ? 0.032f : 0.021f;
             // v1.9.125：律动样式按实时音频能量走，响的时候跑得快、静下来就慢到几乎不动
@@ -453,25 +467,31 @@ public class AmbientGlow {
 
             float breathe = GlowCore.breath(t);
             if (breathe < 0f) breathe = 0f;
-            float a = intensity * (0.5f + 0.5f * breathe);
+            float a = intensity * (0.5f + 0.5f * breathe) * musicFade;
             if (music) a *= 1.12f;
             if (flash > 0f) a += 0.3f * flash;
             // 缩略图只有 60px 高，同样的 alpha 在这么小的面积上根本读不出来，单独抬一档
-            if (mini) a *= 1.55f;
+            if (mini) a *= 1.85f;
             else if (preview) a *= 1.30f;
             if (a > 0.95f) a = 0.95f;
+            // v1.9.132：整圈已经熄透，这一帧就不画了；循环不停，等下一次查到「开始放歌」会自己亮回来
+            // （完成/中止那一下的 flash 不受影响，照样能闪）
+            if (musicFade < 0.01f && flash <= 0f) {
+                if (animated && isShown()) postInvalidateDelayed(FRAME_MS);
+                return;
+            }
             // v1.9.125：律动波整圈亮度直接跟能量走，静音时只剩一条很淡的底线
             if (style == 19) a *= (0.22f + 1.05f * en);
 
             // 缩略图按「小图比例」加深光带，不然 4px 的光在 60px 高的格子里看不见
-            float depth = mini ? Math.min(w, h) * 0.22f * STYLE_DEPTH[style]
+            float depth = mini ? Math.min(w, h) * 0.34f * STYLE_DEPTH[style]
                     : (preview ? Math.min(w, h) * 0.088f : Math.min(w, h) * 0.076f) * STYLE_DEPTH[style];
             depth *= thickMul;
-            float depthCap = Math.min(w, h) * (mini ? 0.34f : 0.24f);
+            float depthCap = Math.min(w, h) * (mini ? 0.44f : 0.24f);
             if (depth > depthCap) depth = depthCap;
             if (!mini && depth < 14f) depth = 14f;
             if (depth < 3f) depth = 3f;
-            float coreW = mini ? Math.max(3f, h * 0.02f) * thickMul
+            float coreW = mini ? Math.max(4.2f, h * 0.05f) * thickMul
                     : Math.max(2f, h * 0.0026f * thickMul);   // 900 高约 2px 的灯芯，细一点才不刺眼
 
             // v1.9.122：线 / 点 / 刻度类样式走「沿周长路径」分支，不再叠 bloom 光带
@@ -709,7 +729,7 @@ public class AmbientGlow {
          */
         private void drawWaveStyle(Canvas c, int w, int h, float a, int lines, boolean onlyTB) {
             float v = Math.min(w, h);
-            float thick = (mini ? Math.max(1.4f, v * 0.028f) : Math.max(2.0f, v * 0.0030f)) * thickMul;
+            float thick = (mini ? Math.max(3.2f, v * 0.062f) : Math.max(2.0f, v * 0.0030f)) * thickMul;
             float amp = Math.max(1.5f, v * (mini ? 0.042f : 0.012f));
             for (int k = 0; k < lines; k++) {
                 fillWave(w, h, amp, k * (float) Math.PI, onlyTB);
@@ -828,11 +848,13 @@ public class AmbientGlow {
         private void drawPathStyles(Canvas c, int w, int h, float a) {
             ensureSegPaths();
             float v = Math.min(w, h);
-            float thick = (mini ? Math.max(2.8f, v * 0.055f)
+            float thick = (mini ? Math.max(4.2f, v * 0.085f)
                     : (preview ? Math.max(3.0f, v * 0.0042f) : Math.max(2.2f, v * 0.0032f))) * thickMul;
             // v1.9.131：线类样式也垫一层贴边柔光，线才像会发光的灯管，而不是贴纸
-            if (!mini) bloom(c, w, h, (preview ? Math.max(10f, v * 0.08f) : Math.max(12f, v * 0.05f)) * thickMul,
-                    a * (preview ? 0.14f : 0.16f), 0f);
+            // v1.9.132：缩略图也垫，而且垫得更重 —— 小格子里只剩下一圈亮线，才有「一圈」这个印象
+            float bloomW = mini ? Math.max(9f, v * 0.17f)
+                    : (preview ? Math.max(10f, v * 0.08f) : Math.max(12f, v * 0.05f));
+            bloom(c, w, h, bloomW * thickMul, a * (mini ? 0.30f : (preview ? 0.14f : 0.16f)), 0f);
             boolean fill = false;
             switch (style) {
                 case 11:   // 虚线框：均匀断口绕圈缓走
@@ -857,11 +879,11 @@ public class AmbientGlow {
                     fillRibbon(w, h);
                     break;
                 case 17:   // 跑马线：等距短色块整列绕边跑（Muviz Edge 那套）
-                    drawMarquee(c, w, h, a, (mini ? Math.max(2.0f, v * 0.030f)
+                    drawMarquee(c, w, h, a, (mini ? Math.max(3.4f, v * 0.065f)
                             : Math.max(4f, v * 0.0115f)) * thickMul, 1f);
                     return;
                 case 18:   // 律动：跑马线跟着音频能量跑
-                    drawMarquee(c, w, h, a, (mini ? Math.max(2.0f, v * 0.030f)
+                    drawMarquee(c, w, h, a, (mini ? Math.max(3.4f, v * 0.065f)
                             : Math.max(4f, v * 0.0115f)) * (0.55f + 1.05f * pulse) * thickMul, pulse);
                     return;
                 case 20:   // 波浪：单条正弦线贴边走

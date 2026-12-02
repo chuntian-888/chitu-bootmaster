@@ -16,8 +16,8 @@
 <p align="center">
   <img src="https://img.shields.io/badge/platform-Android%20x86%20%7C%208.0-0aa2c0?style=flat-square&logo=android&logoColor=white" alt="platform">
   <img src="https://img.shields.io/badge/client-%E8%BD%A6%E6%9C%BA%2012.3%22-7C3AED?style=flat-square" alt="client">
-  <a href="https://github.com/chuntian-888/chitu-bootmaster-releases/releases/latest"><img src="https://img.shields.io/badge/release-v1.9.149-EC4899?style=flat-square" alt="release"></a>
-  <a href="https://github.com/chuntian-888/chitu-bootmaster-releases/releases"><img src="https://img.shields.io/badge/versions-128-brightgreen?style=flat-square" alt="versions"></a>
+  <a href="https://github.com/chuntian-888/chitu-bootmaster-releases/releases/latest"><img src="https://img.shields.io/badge/release-v1.9.150-EC4899?style=flat-square" alt="release"></a>
+  <a href="https://github.com/chuntian-888/chitu-bootmaster-releases/releases"><img src="https://img.shields.io/badge/versions-129-brightgreen?style=flat-square" alt="versions"></a>
   <img src="https://img.shields.io/badge/size-0.31%20MB-FFB000?style=flat-square" alt="size">
   <img src="https://img.shields.io/badge/minSdk-21-4B5563?style=flat-square" alt="minSdk">
   <img src="https://img.shields.io/badge/build-Gradle%208.4-02303A?style=flat-square&logo=gradle&logoColor=white" alt="build">
@@ -50,7 +50,7 @@
 | 包名 | `com.chitu.bootmaster` |
 | 架构 | x86（32 位车机 / 模拟器） |
 | SDK | minSdk 21 · targetSdk 26 · compileSdk 33 |
-| 当前版本 | **v1.9.149（versionCode 160）** |
+| 当前版本 | **v1.9.150（versionCode 161）** |
 | 签名 | debug 证书（仅车机调试，不上架） |
 | 体积 | 439,904 字节 |
 
@@ -116,11 +116,12 @@
 
 ## 下载与安装
 
-**全部安装包都发在下载专区 [chitu-bootmaster-releases](https://github.com/chuntian-888/chitu-bootmaster-releases)** —— v1.2.0 到 v1.9.149 共 142 个 APK、141 个版本，点进去按版本号下附件即可，无需登录 GitHub。
+**全部安装包都发在下载专区 [chitu-bootmaster-releases](https://github.com/chuntian-888/chitu-bootmaster-releases)** —— v1.2.0 到 v1.9.150 共 143 个 APK、142 个版本，点进去按版本号下附件即可，无需登录 GitHub。
 
 | 文件 | 版本 | 体积 | 说明 |
 |---|---|---|---|
-| [chitu_v1.9.149_universal.apk](https://github.com/chuntian-888/chitu-bootmaster-releases/releases/tag/chitu-v1.9.149) | 1.9.149 (160) | 327,367 字节 | **当前版 · 通用包**，律动条可调密度与条宽（疏/标准/密 × 细/中/粗） |
+| [chitu_v1.9.150_universal.apk](https://github.com/chuntian-888/chitu-bootmaster-releases/releases/tag/chitu-v1.9.150) | 1.9.150 (161) | 328,189 字节 | **当前版 · 通用包**，设置页文案全改成人话：音频判据 → 播放状态识别、试看 8 秒 → 预览效果，胶囊与五段标题重写 |
+| [chitu_v1.9.149_universal.apk](https://github.com/chuntian-888/chitu-bootmaster-releases/releases/tag/chitu-v1.9.149) | 1.9.149 (160) | 327,367 字节 | 上一版 · 通用包，律动条可调密度与条宽（疏/标准/密 × 细/中/粗） |
 | [chitu_v1.9.148_universal.apk](https://github.com/chuntian-888/chitu-bootmaster-releases/releases/tag/chitu-v1.9.148) | 1.9.148 (159) | 326,431 字节 | 上一版 · 通用包，跟着歌换色：切下一首自动重读封面，灯与律动条同步换 |
 | [chitu_v1.9.147_universal.apk](https://github.com/chuntian-888/chitu-bootmaster-releases/releases/tag/chitu-v1.9.147) | 1.9.147 (158) | 323,414 字节 | 上一版 · 通用包，图标换成「白车 + 蓝天」：车在前、天空在后，灰度下轮廓不糊 |
 | [chitu_v1.9.146_universal.apk](https://github.com/chuntian-888/chitu-bootmaster-releases/releases/tag/chitu-v1.9.146) | 1.9.146 (157) | 322,803 字节 | 上一版 · 通用包，律动条跟着「我的配色」走：专辑封面取到的三色，氛围灯 / 音乐律动 / 底部律动条一起换 |
@@ -232,7 +233,7 @@ docs/                     实测记录、截图、配置与脚本、原厂清单
 | `docs/screenshots/v1.9.106/` | 14 张实测截图（主界面、内存清理、日志、授权弹窗、开机自启、14 步执行） |
 | `docs/配置与脚本/` | 参数说明、默认配置、车机安装 / 触发 / 抓日志 / 卸载 / 看日志 五个 .bat、使用说明与调试报告 |
 | `docs/原厂清单/` | 原厂系统提取的 APK 清单与 360 相关清单（只放文本，APK 不入库） |
-| `docs/版本与安装包清单.md` | 历代 versionCode、文件大小、MD5、蓝奏云分享码（v1.9.98 → v1.9.149） |
+| `docs/版本与安装包清单.md` | 历代 versionCode、文件大小、MD5、蓝奏云分享码（v1.9.98 → v1.9.150） |
 | `docs/assets/` | 仓库头图 |
 
 > 本地调试包 `D:\哈弗赤兔车机调试包` 里还有 101 个历史安装包（1.27 GB）、358 张截图（95 MB）和原厂系统 APK（89 MB）。这些超出 GitHub 仓库容量（单文件 100 MB / 仓库建议 1 GB 内），只在本地与网盘保存，仓库内保留「当前版 + 对照版 + 关键截图 + 全部文字资料」。
@@ -243,4 +244,4 @@ docs/                     实测记录、截图、配置与脚本、原厂清单
 
 ## 更新日志
 
-见 [`CHANGELOG.md`](CHANGELOG.md)（v1.9.98 → v1.9.149）。
+见 [`CHANGELOG.md`](CHANGELOG.md)（v1.9.98 → v1.9.150）。

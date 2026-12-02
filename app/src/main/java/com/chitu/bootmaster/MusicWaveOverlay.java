@@ -170,16 +170,20 @@ public final class MusicWaveOverlay {
         return view != null;
     }
 
-    /** 给界面用的一句话摘要：「底部 · 全宽 · 中 · 标准密 · 中宽」 */
+    /**
+     * 给界面用的一句话摘要。
+     * v1.9.150：改成自解释写法 —— 每段都带名词，不再出现「中/中」这种看不懂的斜杠组合：
+     * 「贴底 · 满宽 · 中厚 · 标准 · 中条」
+     */
     public static String desc(Config cfg) {
-        String pos = (cfg.wavePos == 1) ? "顶部" : "底部";
-        String len = (cfg.waveLen >= 100) ? "全宽" : (cfg.waveLen + "%");
+        String pos = (cfg.wavePos == 1) ? "贴顶" : "贴底";
+        String len = (cfg.waveLen >= 100) ? "满宽" : (cfg.waveLen >= 80 ? "80%宽" : "60%宽");
         String th;
         if (cfg.waveThick <= 10) th = "薄";
         else if (cfg.waveThick >= 18) th = "厚";
-        else th = "中";
-        String dn = cfg.waveDensity <= 0 ? "疏" : (cfg.waveDensity >= 2 ? "密" : "中");
-        String bn = cfg.waveBar <= 0 ? "细" : (cfg.waveBar >= 2 ? "粗" : "中");
-        return pos + " · " + len + " · " + th + " · " + dn + "/" + bn;
+        else th = "中厚";
+        String dn = cfg.waveDensity <= 0 ? "稀疏" : (cfg.waveDensity >= 2 ? "密排" : "标准");
+        String bn = cfg.waveBar <= 0 ? "细条" : (cfg.waveBar >= 2 ? "粗条" : "中条");
+        return pos + " · " + len + " · " + th + " · " + dn + " · " + bn;
     }
 }

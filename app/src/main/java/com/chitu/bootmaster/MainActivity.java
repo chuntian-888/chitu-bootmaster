@@ -1112,6 +1112,17 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+{"1.9.150", "把设置页那些看不懂的说法全换成大白话，功能一个没动。\n"
+                    + "· 「音频判据」改名「播放状态识别」—— 这个名词以前没人看得懂；副标题直说「底部条停不下来、暂停了还在跳？点开看它靠什么判断你在放歌」\n"
+                    + "· 里面那堆技术词也翻了：系统标志 / 媒体会话 / 播放配置 → 系统标记 / 播放器上报 / 播放器状态；STARTED 几条 → 真的在出声几个\n"
+                    + "· 「试看 8 秒」改名「预览效果」，副标题改成「在真实屏幕上亮一圈，8 秒后自动收起」\n"
+                    + "· 氛围灯配色 / 氛围灯样式 / 颜色自定义专区 / 跟着当前歌曲换色 / 音乐律动 / 底部律动条 / 方向与厚度，七条副标题全部重写，改成「这条管什么、开了会怎样」\n"
+                    + "· 「音乐律动」和「底部律动条」以前看不出区别，现在各自写明：一个管四周那圈灯，一个管屏幕最下沿那排条，互不影响\n"
+                    + "· 「律动条外观」右边胶囊从「底部 · 全宽 · 厚 · 中/中」改成「贴底 · 满宽 · 中厚 · 标准 · 中条」，每段都带名词，不再有斜杠\n"
+                    + "· 密度三档不再写死「约 60 / 94 / 133 根」（那是 1600 宽屏的数），改成「稀疏 · 缝宽 / 标准 · 默认 / 密排 · 缝窄」—— 换车机、改长度都不会对不上\n"
+                    + "· 弹窗五段标题改成「贴哪边 / 长度（占屏宽）/ 厚度（占屏高）/ 密度（一排排几根）/ 条宽（每根多粗）」\n"
+                    + "· 色调、布局、功能项一个没改，只是把说明文字说成人话。"},
+
 {"1.9.149", "律动条的密度和条宽也能调了，以前只有位置、长度、厚度三段。\n"
                     + "· 「律动条外观」多了两段：密度 · 条间距（疏约 60 根 / 标准约 94 根 / 密约 133 根，按 1600 宽屏算）、条宽（细 / 中 / 粗）\n"
                     + "· 间距没有单独一项 —— 条数定了节距，条宽占了节距的一部分，剩下的才是缝。所以调「密 + 粗」是几乎连成一条带，调「疏 + 细」是一根根分开的针\n"
@@ -4106,7 +4117,7 @@ public class MainActivity extends Activity {
             boxG.setOrientation(LinearLayout.VERTICAL);
             boxG.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
             boxG.addView(Ui.text(this, "氛围灯风格", 24, Ui.TEXT, false));
-            TextView subG = Ui.text(this, "四套现成搭配，一按配好", 17, Ui.TEXT_SUB, false);
+            TextView subG = Ui.text(this, "四套配好的组合，点一下连颜色带样式一起换", 17, Ui.TEXT_SUB, false);
             Ui.marginTop(subG, 4);
             boxG.addView(subG);
             rowG.addView(boxG);
@@ -4159,7 +4170,7 @@ public class MainActivity extends Activity {
             boxT.setOrientation(LinearLayout.VERTICAL);
             boxT.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
             boxT.addView(Ui.text(this, "氛围灯配色", 24, Ui.TEXT, false));
-            TextView subT = Ui.text(this, "7 套预设 + 我的配色，和样式各调各的", 17, Ui.TEXT_SUB, false);
+            TextView subT = Ui.text(this, "灯用哪种颜色：7 套现成 + 你自己存的那套，和样式分开调", 17, Ui.TEXT_SUB, false);
             Ui.marginTop(subT, 4);
             boxT.addView(subT);
             rowT.addView(boxT);
@@ -4213,7 +4224,7 @@ public class MainActivity extends Activity {
             boxP.setOrientation(LinearLayout.VERTICAL);
             boxP.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
             boxP.addView(Ui.text(this, "颜色自定义专区", 24, Ui.TEXT, false));
-            TextView subP = Ui.text(this, "挑一套三色，或让专辑封面自己长出来，存成「我的配色」", 17, Ui.TEXT_SUB, false);
+            TextView subP = Ui.text(this, "自己挑三个色，或从歌曲封面自动取色，存成「我的配色」", 17, Ui.TEXT_SUB, false);
             Ui.marginTop(subP, 4);
             boxP.addView(subP);
             rowP.addView(boxP);
@@ -4260,7 +4271,7 @@ public class MainActivity extends Activity {
             boxF.setOrientation(LinearLayout.VERTICAL);
             boxF.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
             boxF.addView(Ui.text(this, "跟着当前歌曲换色", 24, Ui.TEXT, false));
-            TextView subF = Ui.text(this, "开着就不用管了：播放器切下一首，我重读新封面的三色，氛围灯、底部律动条当场跟着换；要先选「我的配色」才看得到。", 17, Ui.TEXT_SUB, false);
+            TextView subF = Ui.text(this, "开着就不用管：切下一首自动按新封面换色，四周那圈氛围灯和底部律动条一起变。配色要先选「我的配色」，否则看不到效果。", 17, Ui.TEXT_SUB, false);
             Ui.marginTop(subF, 4);
             boxF.addView(subF);
             rowF.addView(boxF);
@@ -4305,7 +4316,7 @@ public class MainActivity extends Activity {
             boxS.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
             boxS.addView(Ui.text(this, "氛围灯样式", 24, Ui.TEXT, false));
             final int s0 = Math.max(0, Math.min(AmbientGlow.STYLE_COUNT - 1, cfg.glowStyle));
-            final TextView subS = Ui.text(this, "23 种，分四组，点开挑", 17, Ui.TEXT_SUB, false);
+            final TextView subS = Ui.text(this, "23 种走灯方式，分四组：绕圈光带 / 线点刻度 / 跟音乐 / 贴边波", 17, Ui.TEXT_SUB, false);
             glowSubStyle = subS;
             Ui.marginTop(subS, 4);
             boxS.addView(subS);
@@ -4369,7 +4380,7 @@ public class MainActivity extends Activity {
             boxDT.setOrientation(LinearLayout.VERTICAL);
             boxDT.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
             boxDT.addView(Ui.text(this, "方向与厚度", 24, Ui.TEXT, false));
-            TextView subDT = Ui.text(this, "光带走哪边、线有多粗", 17, Ui.TEXT_SUB, false);
+            TextView subDT = Ui.text(this, "绕圈的光带往哪边跑、光带多粗", 17, Ui.TEXT_SUB, false);
             Ui.marginTop(subDT, 4);
             boxDT.addView(subDT);
             rowDT.addView(boxDT);
@@ -4428,8 +4439,8 @@ public class MainActivity extends Activity {
             LinearLayout boxP = new LinearLayout(this);
             boxP.setOrientation(LinearLayout.VERTICAL);
             boxP.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
-            boxP.addView(Ui.text(this, "试看 8 秒", 24, Ui.TEXT, false));
-            TextView subP = Ui.text(this, "当前屏幕点亮一圈，8 秒后淡出", 17, Ui.TEXT_SUB, false);
+            boxP.addView(Ui.text(this, "预览效果", 24, Ui.TEXT, false));
+            TextView subP = Ui.text(this, "在真实屏幕上亮一圈，8 秒后自动收起", 17, Ui.TEXT_SUB, false);
             Ui.marginTop(subP, 4);
             boxP.addView(subP);
             rowP.addView(boxP);
@@ -4487,7 +4498,7 @@ public class MainActivity extends Activity {
             c2.addView(gM, gMlp);
         }
         // v1.9.125：音乐律动（独立开关，不影响另外 18 种样式；关了律动样式就按固定节奏走）
-        c2.addView(toggle("音乐律动", "放歌跟节奏，停了收敛成淡光", cfg.musicPulse, new OnToggle() {
+        c2.addView(toggle("音乐律动", "四周那圈灯跟着歌的节奏亮，停了变淡光", cfg.musicPulse, new OnToggle() {
             @Override
             public void onToggle(boolean v) {
                 cfg.musicPulse = v;
@@ -4508,7 +4519,7 @@ public class MainActivity extends Activity {
             }
         }));
         // v1.9.126：底部频谱柱 —— 常驻，只要本应用在跑就在那儿摆；跟上面那个「音乐律动」不是一回事
-        c2.addView(toggle("底部律动条", "屏幕最下沿一排细光条，常驻", cfg.musicWave, new OnToggle() {
+        c2.addView(toggle("底部律动条", "屏幕最下沿一排光条，跟着音乐高低跳；和上面那圈灯互不影响", cfg.musicWave, new OnToggle() {
             @Override
             public void onToggle(boolean v) {
                 cfg.musicWave = v;
@@ -4536,7 +4547,7 @@ public class MainActivity extends Activity {
             boxW.addView(Ui.text(this, "律动条外观", 24, Ui.TEXT, false));
             LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-2, -2);
             slp.topMargin = Ui.px(4);
-            boxW.addView(Ui.text(this, "贴哪条边 / 多长 / 多厚 / 多密 / 多粗，五样都在这一页", 17, Ui.TEXT_SUB, false), slp);
+            boxW.addView(Ui.text(this, "贴哪边 / 多宽 / 多厚 / 多密 / 多粗，五样都在这页", 17, Ui.TEXT_SUB, false), slp);
             rowW.addView(boxW);
             final TextView valW = Ui.text(this, MusicWaveOverlay.desc(cfg), 19, 0xFFC9B6FF, true);
             valW.setBackground(Ui.pill(0x1F8B5CF6, 0x598B5CF6));
@@ -4558,8 +4569,8 @@ public class MainActivity extends Activity {
             LinearLayout boxAud = new LinearLayout(this);
             boxAud.setOrientation(LinearLayout.VERTICAL);
             boxAud.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
-            boxAud.addView(Ui.text(this, "音频判据", 24, Ui.TEXT, false));
-            TextView subAud = Ui.text(this, "暂停了还在跳？点开看现在靠什么判断「有没有歌」", 17, Ui.TEXT_SUB, false);
+            boxAud.addView(Ui.text(this, "播放状态识别", 24, Ui.TEXT, false));
+            TextView subAud = Ui.text(this, "底部条停不下来、暂停了还在跳？点开看它靠什么判断你在放歌", 17, Ui.TEXT_SUB, false);
             Ui.marginTop(subAud, 4);
             boxAud.addView(subAud);
             rowAud.addView(boxAud);
@@ -4571,26 +4582,26 @@ public class MainActivity extends Activity {
                 @Override
                 public void onClick(View v) {
                     valAud.setText(AudioPulse.judgeSource);
-                    final Dlg d = Dlg.make(MainActivity.this, "音频判据",
-                            "系统能给的信号有三种，从上往下依次尝试；右侧显示的是当前实际在用的一层");
+                    final Dlg d = Dlg.make(MainActivity.this, "播放状态识别",
+                            "三种信号从上往下依次尝试，右侧是现在真正在用的那一种");
                     LinearLayout cvA = d.content();
                     String[] lines = new String[]{
-                            "当前判据：" + AudioPulse.judgeSource,
+                            "现在在用：" + AudioPulse.judgeSource,
                             "通知使用权：" + (AudioPulse.diagSessionAllowed
-                                    ? "已生效（第一层，播放器自己报暂停就立刻停）"
-                                    : "没给，退到下一层 —— 想根治请点下面那个按钮"),
-                            "媒体会话：" + (AudioPulse.diagSessionAllowed ? "已读到" : "读不到"),
-                            "播放配置：媒体流 " + AudioPulse.diagCfgs + " 条，其中 STARTED " + AudioPulse.diagStarted + " 条",
-                            "系统标志 isMusicActive：" + (AudioPulse.diagMusicActive ? "true（它暂停也常是 true）" : "false"),
-                            "真频谱：" + (AudioPulse.visualizerOk ? "有（录音权限已给）" : "没有（走合成律动）"),
-                            "当前判定：" + (AudioPulse.musicPlaying ? "在放歌" : "没在放")
+                                    ? "已给（最准的一层，播放器一暂停就立刻停）"
+                                    : "没给，只能退到下一层 —— 想根治请点下面那个按钮"),
+                            "播放器上报：" + (AudioPulse.diagSessionAllowed ? "读得到" : "读不到"),
+                            "播放器状态：正在播的媒体任务 " + AudioPulse.diagCfgs + " 个，其中真的在出声 " + AudioPulse.diagStarted + " 个",
+                            "系统「有音乐」标记：" + (AudioPulse.diagMusicActive ? "有（暂停了也常亮着，只能当兜底）" : "没有"),
+                            "真实频谱：" + (AudioPulse.visualizerOk ? "有（录音权限已给）" : "没有（改用合成律动）"),
+                            "此刻判定：" + (AudioPulse.musicPlaying ? "在放歌" : "没在放")
                     };
                     for (int i = 0; i < lines.length; i++) {
                         TextView lnA = Ui.text(MainActivity.this, lines[i], 18, Ui.TEXT_SUB, false);
                         Ui.marginTop(lnA, i == 0 ? 6 : 8);
                         cvA.addView(lnA);
                     }
-                    d.primary("去给「通知使用权」", new Dlg.OnAct() {
+                    d.primary("去开「通知使用权」", new Dlg.OnAct() {
                         @Override
                         public void on() {
                             try {
@@ -5117,15 +5128,16 @@ public class MainActivity extends Activity {
     }
 
     private void showWaveLook(final TextView valW) {
-        final Dlg d = Dlg.make(this, "律动条外观", "长度 / 密度 / 条宽 / 厚度都在这页；条间距由「密度 + 条宽」共同决定，条越密越宽，缝就越窄。改完立刻生效");
+        final Dlg d = Dlg.make(this, "律动条外观", "五样都在这一页：贴哪边 / 多宽 / 多厚 / 每根多粗 / 一排排几根。条间距不用单独调 —— 条越密、条越粗，缝自然越窄。改完立刻生效");
         LinearLayout cv = d.content();
         final String[] POS = {"贴底边", "贴顶边"};
         final String[] LEN = {"短 60%", "中 80%", "全宽 100%"};
         final int[] LENV = {60, 80, 100};
         final String[] THK = {"薄", "中", "厚"};
         final int[] THKV = {8, 14, 20};
-        // v1.9.149：密度（节距）与条宽。1600 宽屏下约 60 / 94 / 133 根
-        final String[] DEN = {"疏 · 约 60 根", "标准 · 约 94 根", "密 · 约 133 根"};
+        // v1.9.150：不再写死「约 60 / 94 / 133 根」（那是 1600 宽屏的数，换了屏就不对），
+        // 只写相对观感 —— 改长度/换车机都不会出现「文案与实际不符」
+        final String[] DEN = {"稀疏 · 缝宽", "标准 · 默认", "密排 · 缝窄"};
         final String[] BAR = {"细", "中", "粗"};
 
         int posCur = cfg.wavePos == 1 ? 1 : 0;
@@ -5134,7 +5146,7 @@ public class MainActivity extends Activity {
         int denCur = Math.max(0, Math.min(2, cfg.waveDensity));
         int barCur = Math.max(0, Math.min(2, cfg.waveBar));
 
-        waveGroup(cv, "位置", POS, posCur, new Dlg.OnIndex() {
+        waveGroup(cv, "贴哪边", POS, posCur, new Dlg.OnIndex() {
             @Override
             public void on(int k) {
                 cfg.wavePos = k;
@@ -5142,7 +5154,7 @@ public class MainActivity extends Activity {
                 valW.setText(MusicWaveOverlay.desc(cfg));
             }
         });
-        waveGroup(cv, "长度", LEN, lenCur, new Dlg.OnIndex() {
+        waveGroup(cv, "长度（占屏宽）", LEN, lenCur, new Dlg.OnIndex() {
             @Override
             public void on(int k) {
                 cfg.waveLen = LENV[k];
@@ -5150,7 +5162,7 @@ public class MainActivity extends Activity {
                 valW.setText(MusicWaveOverlay.desc(cfg));
             }
         });
-        waveGroup(cv, "厚度", THK, thkCur, new Dlg.OnIndex() {
+        waveGroup(cv, "厚度（占屏高）", THK, thkCur, new Dlg.OnIndex() {
             @Override
             public void on(int k) {
                 cfg.waveThick = THKV[k];
@@ -5159,7 +5171,7 @@ public class MainActivity extends Activity {
             }
         });
         // v1.9.149：密度 = 条间距（同一屏宽里能放几根），条宽 = 每根多粗，两者一起决定缝
-        waveGroup(cv, "密度 · 条间距", DEN, denCur, new Dlg.OnIndex() {
+        waveGroup(cv, "密度（一排排几根）", DEN, denCur, new Dlg.OnIndex() {
             @Override
             public void on(int k) {
                 cfg.waveDensity = k;
@@ -5167,7 +5179,7 @@ public class MainActivity extends Activity {
                 valW.setText(MusicWaveOverlay.desc(cfg));
             }
         });
-        waveGroup(cv, "条宽", BAR, barCur, new Dlg.OnIndex() {
+        waveGroup(cv, "条宽（每根多粗）", BAR, barCur, new Dlg.OnIndex() {
             @Override
             public void on(int k) {
                 cfg.waveBar = k;

@@ -199,7 +199,7 @@ public final class AudioPulse {
 
     private static void tick() {
         boolean playing = false;
-        String src = "系统标志";
+        String src = "系统标记";
         diagCfgs = 0;
         diagStarted = 0;
         try {
@@ -221,7 +221,7 @@ public final class AudioPulse {
         diagSessionAllowed = bySession != null;
         if (bySession != null) {
             playing = bySession.booleanValue();
-            src = "媒体会话";
+            src = "播放器上报";
             diagSessions = 1;
         } else {
             boolean fromConfig = false;
@@ -256,7 +256,7 @@ public final class AudioPulse {
                     if (hasMedia) {
                         playing = started;
                         fromConfig = true;
-                        src = "播放配置";
+                        src = "播放器状态";
                     }
                 }
             } catch (Throwable ignore) { }

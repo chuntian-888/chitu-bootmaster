@@ -6,7 +6,7 @@
   <a href="https://github.com/chuntian-888/chitu-bootmaster-releases/releases"><b>下载</b></a> ·
   <a href="#构建">构建</a> ·
   <a href="docs/测试记录/v1.9.106_双系统实测记录.md">实测记录</a> ·
-  <a href="docs/screenshots/v1.9.106/">截图</a> ·
+  <a href="docs/screenshots/v1.9.150/">截图</a> ·
   <a href="docs/配置与脚本/">车机脚本</a> ·
   <a href="docs/版本与安装包清单.md">版本清单</a> ·
   <a href="CHANGELOG.md">更新日志</a> ·
@@ -28,7 +28,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/%E5%AE%9E%E6%B5%8B-Android%2012%20%E2%9C%93%20%7C%20Android%2015%20%E2%9C%93-2ea043?style=for-the-badge" alt="实测">
   <img src="https://img.shields.io/badge/%E8%87%AA%E5%90%AF-BOOT__COMPLETED%20%E9%80%9A%E8%BF%87-8957e5?style=for-the-badge" alt="自启">
-  <img src="https://img.shields.io/badge/%E5%8C%85%E4%BD%93-10.29%20MB%20%E2%86%92%200.42%20MB-EC4899?style=for-the-badge" alt="包体">
+  <img src="https://img.shields.io/badge/%E5%8C%85%E4%BD%93-10.29%20MB%20%E2%86%92%200.31%20MB-EC4899?style=for-the-badge" alt="包体">
 </p>
 
 <h1 align="center">赤兔自启 · Chitu BootMaster</h1>
@@ -43,7 +43,7 @@
 
 这个应用就是干这件事的：它监听开机广播，拿一个 1px 的临时悬浮窗抢到「可见窗口」资格绕过后台启动限制，然后严格按你写的步骤表往下跑——每一步可以是**等几秒 / 拉起某个应用 / 回桌面 / 清内存**，全程有可拖动的进度悬浮窗，跑完写一份能回看的日志。
 
-**纯原生 Android，零第三方依赖，release 包 0.42 MB。** 为了让包体从 10.29 MB 降到 0.42 MB，v1.9.106 起把内置的 9.4 MB 等线字体删了，统一走系统 `Typeface.SANS_SERIF`。
+**纯原生 Android，零第三方依赖，release 包 0.31 MB。** 为了让包体从 10.29 MB 降到 0.42 MB，v1.9.106 起把内置的 9.4 MB 等线字体删了，统一走系统 `Typeface.SANS_SERIF`。
 
 | | |
 |---|---|
@@ -87,15 +87,15 @@
 
 ## 界面
 
-| 高级设置 | 内存清理 | 运行日志 |
+| 高级设置 · 外观与跟音乐 | 内存清理 | 运行日志 |
 |---|---|---|
-| ![高级设置](docs/screenshots/v1.9.106/01_高级设置_系统字体.png) | ![内存清理](docs/screenshots/v1.9.106/03_内存清理_系统字体.png) | ![运行日志](docs/screenshots/v1.9.106/04_运行日志_5MB上限.png) |
+| ![高级设置](docs/screenshots/v1.9.150/01_高级设置_外观与跟音乐.png) | ![内存清理](docs/screenshots/v1.9.150/02_内存清理.png) | ![运行日志](docs/screenshots/v1.9.150/03_运行日志.png) |
 
-| 安卓 12：首次授权弹窗 | 安卓 12：开机自启拉起图库 | 安卓 15：14 步执行中 |
+| 律动条外观 · 五段 | 播放状态识别 | 更新内容 1.9.150 |
 |---|---|---|
-| ![授权](docs/screenshots/v1.9.106/05_安卓12_首次授权弹窗.png) | ![自启](docs/screenshots/v1.9.106/07_安卓12_开机自启拉起图库.png) | ![执行中](docs/screenshots/v1.9.106/12_安卓15_14步执行中.png) |
+| ![律动条外观](docs/screenshots/v1.9.150/04_律动条外观_五段.png) | ![播放状态识别](docs/screenshots/v1.9.150/05_播放状态识别.png) | ![更新内容](docs/screenshots/v1.9.150/06_更新内容_1.9.150.png) |
 
-全部 14 张实测截图在 [`docs/screenshots/v1.9.106/`](docs/screenshots/v1.9.106)。
+上面 6 张是 v1.9.150 在 1600×900 车机镜像上的实拍，原图在 [`docs/screenshots/v1.9.150/`](docs/screenshots/v1.9.150)。更早的双系统实测（安卓 12 授权弹窗、拉起图库、14 步执行中）留在 [`docs/screenshots/v1.9.106/`](docs/screenshots/v1.9.106)，当历史存档。
 
 ## 实测结论
 
@@ -231,6 +231,7 @@ docs/                     实测记录、截图、配置与脚本、原厂清单
 |---|---|
 | `docs/测试记录/` | v1.9.106 双系统（安卓 12 / 安卓 15）实测记录，含日志原文与被拦截原因 |
 | `docs/screenshots/v1.9.106/` | 14 张实测截图（主界面、内存清理、日志、授权弹窗、开机自启、14 步执行） |
+| `docs/screenshots/v1.9.150/` | 6 张当前界面（高级设置、内存清理、运行日志、律动条外观、播放状态识别、更新弹窗） |
 | `docs/配置与脚本/` | 参数说明、默认配置、车机安装 / 触发 / 抓日志 / 卸载 / 看日志 五个 .bat、使用说明与调试报告 |
 | `docs/原厂清单/` | 原厂系统提取的 APK 清单与 360 相关清单（只放文本，APK 不入库） |
 | `docs/版本与安装包清单.md` | 历代 versionCode、文件大小、MD5、蓝奏云分享码（v1.9.98 → v1.9.150） |

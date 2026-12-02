@@ -120,7 +120,7 @@
 
 | 文件 | 版本 | 体积 | 说明 |
 |---|---|---|---|
-| [chitu_v1.9.145_universal.apk](https://github.com/chuntian-888/chitu-bootmaster-releases/releases/tag/chitu-v1.9.145) | 1.9.145 (156) | 321,571 字节 | **当前版 · 通用包**，图标保留车形、背景换成深蓝黑柔光底，转灰度反而更清楚 |
+| [chitu_v1.9.145_universal.apk](https://github.com/chuntian-888/chitu-bootmaster-releases/releases/tag/chitu-v1.9.145) | 1.9.145 (156) | 321,566 字节 | **当前版 · 通用包**，图标保留车形、背景换成深蓝黑柔光底，转灰度反而更清楚 |
 | [chitu_v1.9.144_universal.apk](https://github.com/chuntian-888/chitu-bootmaster-releases/releases/tag/chitu-v1.9.144) | 1.9.144 (155) | 300,262 字节 | 上一版 · 通用包，图标换过「白环 + 闪电」（方向已弃用） |
 | [chitu_v1.9.143_universal.apk](https://github.com/chuntian-888/chitu-bootmaster-releases/releases/tag/chitu-v1.9.143) | 1.9.143 (154) | 503,510 字节 | 上一版 · 通用包，新增「颜色自定义专区」：14 套三色预设 + 收藏 + 专辑封面取色 + 手动调色 |
 | [chitu_v1.9.140_universal.apk](https://github.com/chuntian-888/chitu-bootmaster-releases/releases/tag/chitu-v1.9.140) | 1.9.140 (151) | 493,452 字节 | 上一版 · 通用包，试看 8 秒挪进「外观」组、排在「方向与厚度」下：改完样式抬眼就能点亮，不用往下滚 |

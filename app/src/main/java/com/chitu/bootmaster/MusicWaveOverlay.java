@@ -26,6 +26,7 @@ public final class MusicWaveOverlay {
     public static void sync(Context c) {
         try {
             Config cfg = Config.load(c);
+            MusicWave.setPalette(paletteOf(cfg));   // v1.9.146：先把配色推给条子，再决定挂/改
             if (!cfg.musicWave) {
                 hide();
                 return;
@@ -40,6 +41,31 @@ public final class MusicWaveOverlay {
         }
     }
 
+    // ---------------- v1.9.146：这排条跟「我的配色」走 ----------------
+
+    /** 只有当前配色是第 8 套「我的配色」时条子才染色；其余 7 套保持冷白 */
+    private static int[] paletteOf(Config cfg) {
+        if (cfg != null && cfg.glowTheme == AmbientGlow.CUSTOM_INDEX) {
+            int[] p = AmbientGlow.customPalette;
+            if (p != null && p.length >= 3) return new int[]{p[0], p[1], p[2]};
+        }
+        return null;
+    }
+
+    /** 给界面用：套用/切换配色后立刻换色，不动窗口参数（不用重建浮层） */
+    public static void refreshPalette(Context c) {
+        try {
+            MusicWave.setPalette(paletteOf(Config.load(c)));
+        } catch (Throwable t) {
+            Logger.w("律动条配色推送失败: " + t);
+        }
+    }
+
+    /** 给界面用：直接推三色（null = 冷白） */
+    public static void setPalette(int[] p) {
+        MusicWave.setPalette(p);
+    }
+
     public static void show(Context c) {
         if (view != null) {
             apply(c, Config.load(c));
@@ -52,6 +78,7 @@ public final class MusicWaveOverlay {
         }
         try {
             wm = (WindowManager) app.getSystemService(Context.WINDOW_SERVICE);
+            MusicWave.setPalette(paletteOf(Config.load(app)));
             view = new MusicWave(app);
             ((MusicWave) view).setFlip(Config.load(app).wavePos == 1);
             lp = build(app, Config.load(app));

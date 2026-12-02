@@ -46,6 +46,15 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
     private static final int[] BAR_COLORS = {0xFFFFFFFF, 0xFFFFFFFF, 0xFFF7FCFF, 0xFFFFFFFF};
     private static final float[] BAR_STOPS = {0f, 0.30f, 0.64f, 1f};
 
+    // —— v1.9.146：这排条也吃「我的配色」 ——
+    // 专辑封面取到的三色（或专区里挑的三色）一变，这里就跟着换；
+    // 没选「我的配色」时 palette 为 null，退回 v1.9.141 的冷白，观感不变。
+    private static volatile int[] palette = null;
+    private static volatile int paletteSig = 0;
+    private int drawnSig = Integer.MIN_VALUE;
+    /** 每根条自己的颜色（按横向位置在三色间插值，预计算，绘制时直接 setColor） */
+    private final int[] barCol = new int[MAX_BARS];
+
     private final Paint pBar = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint pGlow = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint pTop = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -137,6 +146,26 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
     }
 
     private void buildShaders() {
+        int[] pal = palette;
+        if (pal != null && pal.length >= 3) {
+            // —— 彩色态：条身不再用垂直渐变，每根条按横向位置取三色之一 ——
+            shBar = null;
+            for (int i = 0; i < MAX_BARS; i++) {
+                float pos = (n <= 1) ? 0.5f : i / (float) (n - 1);
+                barCol[i] = lerp3(pal, pos);
+            }
+            // 基线跟着配色走，但掺一点白保住那条「亮芯」，不然整条会显得发闷
+            int e0 = blend(pal[0], 0xFFFFFFFF, 0.42f);
+            int e1 = blend(pal[1], 0xFFFFFFFF, 0.42f);
+            int e2 = blend(pal[2], 0xFFFFFFFF, 0.42f);
+            shBaseH = new LinearGradient(0, 0, blockW, 0,
+                    new int[]{withAlpha(e0, 0x00), withAlpha(e0, 0xCC), withAlpha(e1, 0xFF),
+                            withAlpha(e2, 0xCC), withAlpha(e2, 0x00)},
+                    new float[]{0f, 0.06f, 0.5f, 0.94f, 1f}, Shader.TileMode.CLAMP);
+            return;
+        }
+
+        for (int i = 0; i < MAX_BARS; i++) barCol[i] = 0xFFFFFFFF;
         shBar = new LinearGradient(0, -h, 0, 0, BAR_COLORS, BAR_STOPS, Shader.TileMode.CLAMP);
 
         // 光晕：向两侧各散出约两条宽，横向由中心白向两边透明
@@ -157,6 +186,38 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
         shBaseGlow = new LinearGradient(0, 0, blockW, 0,
                 new int[]{0x00BFD8FF, 0x55BFD8FF, 0x88CFE4FF, 0x55BFD8FF, 0x00BFD8FF},
                 new float[]{0f, 0.08f, 0.5f, 0.92f, 1f}, Shader.TileMode.CLAMP);
+    }
+
+    // ---------------- 配色 ----------------
+
+    /** v1.9.146：外部（我的配色的三条写入路径）把三色推给这排条；null = 退回冷白 */
+    public static void setPalette(int[] p) {
+        int[] np = null;
+        if (p != null && p.length >= 3) np = new int[]{p[0], p[1], p[2]};
+        palette = np;
+        paletteSig++;
+    }
+
+    /** 三色按横向位置插值：左端第 1 色、中点第 2 色、右端第 3 色 */
+    private static int lerp3(int[] p, float t) {
+        if (t < 0f) t = 0f;
+        if (t > 1f) t = 1f;
+        float u = t * 2f;
+        if (u <= 1f) return blend(p[0], p[1], u);
+        return blend(p[1], p[2], u - 1f);
+    }
+
+    private static int blend(int a, int b, float k) {
+        if (k < 0f) k = 0f;
+        if (k > 1f) k = 1f;
+        int r = (int) (((a >> 16) & 0xFF) + ((((b >> 16) & 0xFF) - ((a >> 16) & 0xFF)) * k));
+        int g = (int) (((a >> 8) & 0xFF) + ((((b >> 8) & 0xFF) - ((a >> 8) & 0xFF)) * k));
+        int bl = (int) ((a & 0xFF) + (((b & 0xFF) - (a & 0xFF)) * k));
+        return 0xFF000000 | (r << 16) | (g << 8) | bl;
+    }
+
+    private static int withAlpha(int c, int a) {
+        return (c & 0x00FFFFFF) | (a << 24);
     }
 
     public void setFlip(boolean f) {
@@ -321,7 +382,12 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
         if (w <= 0 || h <= 0) return;
         // 没歌、且已淡完 → 一笔都不画（连基线都不留），彻底隐身
         if (vis <= 0.01f) return;
-        if (shBar == null) buildShaders();
+        // v1.9.146：配色一变（专辑取色 / 专区套用 / 切回预设）就重建一次，别每帧重建
+        int sig = paletteSig;
+        if (sig != drawnSig) {
+            drawnSig = sig;
+            buildShaders();
+        }
 
         float lineY = flip ? 1f : h - 1f;
         float dir = flip ? -1f : 1f;
@@ -341,13 +407,18 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
             canvas.scale(1f, -1f);
         }
 
-        pBar.setShader(shBar);
+        if (shBar != null) pBar.setShader(shBar);
         for (int i = 0; i < n; i++) {
             float s = hgt[i];
             if (s <= 0.004f) continue;
             float cx = blockL + (i + 0.5f) * pitch;
             float ex = envelope(i);
             float lv = 1f;
+            // 彩色态：每根条按自己的位置取色（预计算在 barCol），不走垂直渐变
+            if (shBar == null) {
+                pBar.setShader(null);
+                pBar.setColor(barCol[i]);
+            }
             pBar.setAlpha((int) (255f * lv * ex * vis));
             float hh = h * s;
             if (hh < MIN_BAR_PX) hh = MIN_BAR_PX;

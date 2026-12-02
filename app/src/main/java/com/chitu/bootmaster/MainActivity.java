@@ -1112,6 +1112,13 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+{"1.9.146", "「我的配色」现在一路管到底：氛围灯、音乐律动、底部律动条用同一套三色。\n"
+                    + "· 以前从专辑封面取到的颜色只喂给氛围灯，底部那排频谱条是写死的冷白，两边各走各的\n"
+                    + "· 现在切到「我的配色」，这排条按横向位置在三个颜色里过渡：左端第 1 色、正中第 2 色、右端第 3 色\n"
+                    + "· 基线那条亮芯跟着配色走，但掺了四成白，保住原来那条细亮线，不至于糊成一片\n"
+                    + "· 探索 / 收藏 / 手动调色 / 从专辑封面取色，四条入口套用后都立刻换色，不用重启 App\n"
+                    + "· 选回其余 7 套预设时，这排条自动退回原来的冷白\n"
+                    + "· 条子本身的粗细、位置、长度、透明度、暂停隐身逻辑一概没动\n"},
 {"1.9.145", "图标重新做了一版：还是那台赤兔，只把背景换成深蓝黑的柔光底。\n"
                     + "· 车形原样保留，先把车抠成独立图层，再按 71% 的画板比例重新排布，四周留白均匀，小格子里不顶边、不切轮子\n"
                     + "· 背景是一层很淡的径向光：中间偏上一点亮，往四角沉下去；落在车机黑底桌面上像车被灯打亮，不像贴了张灰照片\n"
@@ -4158,6 +4165,8 @@ public class MainActivity extends Activity {
                                 valT.setText(AmbientGlow.THEME_NAMES[k]);
                                 if (glowValPreset != null) glowValPreset.setText("自定义");
                                 save();
+                                // v1.9.146：底部律动条只有「我的配色」才染色，选回预设即退回冷白
+                                MusicWaveOverlay.setPalette(k == AmbientGlow.CUSTOM_INDEX ? AmbientGlow.customPalette : null);
                                 refreshGlowPreview();
                                 toast("氛围灯配色：" + AmbientGlow.THEME_NAMES[k]);
                                 d.dismiss();
@@ -4453,7 +4462,7 @@ public class MainActivity extends Activity {
             boxW.addView(Ui.text(this, "律动条外观", 24, Ui.TEXT, false));
             LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-2, -2);
             slp.topMargin = Ui.px(4);
-            boxW.addView(Ui.text(this, "贴哪条边 / 占多宽 / 多厚，改完立刻生效", 17, Ui.TEXT_SUB, false), slp);
+            boxW.addView(Ui.text(this, "贴哪条边 / 占多宽 / 多厚，「我的配色」会同步到这一排条", 17, Ui.TEXT_SUB, false), slp);
             rowW.addView(boxW);
             final TextView valW = Ui.text(this, MusicWaveOverlay.desc(cfg), 19, 0xFFC9B6FF, true);
             valW.setBackground(Ui.pill(0x1F8B5CF6, 0x598B5CF6));

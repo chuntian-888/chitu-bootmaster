@@ -88,6 +88,11 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
     /** 整体能量（16 段平均），用来让基线、底光跟着音乐呼吸 */
     private float avgEn = 0f;
 
+    /** v1.9.137：整块的可见度。没在放歌就淡到 0（连基线都不画），也就是「隐身」 */
+    private float vis = 1f;
+    /** 连续没歌的时长（秒）：留 0.9s 缓冲，切歌/短暂中断不至于立刻闪没 */
+    private float quietT = 0f;
+
     private final java.util.Random rnd = new java.util.Random();
     private boolean running = false;
     private long lastNanos = 0L;
@@ -199,6 +204,18 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
         t += dt;
         boolean playing = AudioPulse.musicPlaying;
 
+        // v1.9.137：没歌就整块隐身。放歌 → 立刻视为可见；没歌连续 0.9s → 可见度降到 0
+        if (playing) {
+            quietT = 0f;
+        } else {
+            quietT += dt;
+        }
+        boolean gate = playing || quietT < 0.9f;      // 「仍在放」的宽限窗口
+        float visT = gate ? 1f : 0f;
+        float kV = 1f - (float) Math.exp(-dt / (visT > vis ? 0.16f : 0.26f));
+        vis += (visT - vis) * kV;
+        if (vis < 0.006f) vis = 0f;
+
         // v1.9.135：整体能量（16 段平均），做慢跟随，给基线和底光一点呼吸
         float sum = 0f;
         for (int b = 0; b < AudioPulse.BAND_COUNT; b++) {
@@ -227,6 +244,9 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
             if (nb[i] > idle) idle = nb[i];            // v1.9.135：邻条冲刺时把这边也带起来一点
             if (idle < 0.012f) idle = 0.012f;
             if (idle > 0.40f) idle = 0.40f;
+            // v1.9.137：没在放歌时连「呼吸」也停 —— 否则暂停后这一排还在慢慢起伏，
+            // 用户说的「停了还在上下跳」就是它。这里把目标压到 0，配合 vis 彻底隐形。
+            if (!gate) idle = 0f;
 
             if (sprint[i]) {
                 target[i] = peak[i];
@@ -304,6 +324,8 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
     protected void onDraw(Canvas canvas) {
         int n = BARS;
         if (w <= 0 || h <= 0) return;
+        // v1.9.137：没歌、且已淡完 → 一笔都不画（连基线都不留），彻底隐身
+        if (vis <= 0.01f) return;
         if (shBar == null) buildShaders();
 
         // 基线所在的那条 y：贴底留 1px 余量，免得沉到屏幕最末一行被切掉
@@ -312,7 +334,7 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
 
         // v1.9.135：底光 —— 贴着基线一条横向柔光，跟着整体能量变亮，音乐一响底座先亮
         pBasGlow.setShader(shBaseGlow);
-        int ga = (int) ((0.10f + 0.44f * avgEn) * 255f);
+        int ga = (int) ((0.10f + 0.44f * avgEn) * 255f * vis);
         if (ga > 128) ga = 128;
         pBasGlow.setAlpha(ga);
         float gTop = lineY - dir * 14f;
@@ -342,7 +364,7 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
             if (s <= 0.006f) continue;
             float cx = blockL + (i + 0.5f) * pitch;
             float ex = envelope(i);
-            float alpha = (0.22f + s * 0.66f) * ex;
+            float alpha = (0.22f + s * 0.66f) * ex * vis;
             if (alpha > 0.82f) alpha = 0.82f;
             pGlow.setAlpha((int) (alpha * 255f));
             canvas.save();
@@ -364,7 +386,7 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
             if (s <= 0.02f) continue;
             float cx = blockL + (i + 0.5f) * pitch;
             float ex = envelope(i);
-            pMist.setAlpha((int) ((0.16f + 0.42f * s) * ex * 255f));
+            pMist.setAlpha((int) ((0.16f + 0.42f * s) * ex * 255f * vis));
             canvas.save();
             canvas.translate(cx, baseY);
             canvas.scale(1f, s);
@@ -384,7 +406,7 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
             float cx = blockL + (i + 0.5f) * pitch;
             float ex = envelope(i);
             float lv = 0.52f + 0.48f * Math.min(1f, s * 2.0f);
-            int a = (int) (255f * lv * ex);
+            int a = (int) (255f * lv * ex * vis);
 
             // 外圈：宽 1.9 倍、alpha 只有三成，像条身上糊了一层柔光
             pBar.setAlpha((int) (a * 0.30f));
@@ -415,7 +437,7 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
             float ex = envelope(i);
             float a = gap * 0.95f;
             if (a > 0.55f) a = 0.55f;
-            pPeak.setAlpha((int) (a * ex * 255f));
+            pPeak.setAlpha((int) (a * ex * 255f * vis));
             float py = baseY - h * ph;
             canvas.drawRect(cx - barW / 2f, py - 0.9f, cx + barW / 2f, py + 0.9f, pPeak);
         }
@@ -429,11 +451,11 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
             float ex = envelope(i);
             float ty = baseY - h * s;
             float a = (0.46f + 0.54f * Math.min(1f, s * 2.2f)) * ex;
-            pTop.setAlpha((int) (a * 0.72f * 255f));
+            pTop.setAlpha((int) (a * 0.72f * 255f * vis));
             float rad = 4.0f + 3.8f * s;
             r.set(cx - rad, ty - rad, cx + rad, ty + rad);
             canvas.drawRect(r, pTop);
-            pSpark.setAlpha((int) (a * 0.95f * 255f));
+            pSpark.setAlpha((int) (a * 0.95f * 255f * vis));
             canvas.drawCircle(cx, ty, 1.7f + 1.3f * s, pSpark);
         }
         pTop.setShader(null);
@@ -455,10 +477,10 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
 
     private void drawBaseline(Canvas canvas, float y, float en) {
         pBasGlow.setShader(shBaseGlow);
-        pBasGlow.setAlpha((int) ((62 + 40 * en) * 1f));
+        pBasGlow.setAlpha((int) ((62 + 40 * en) * vis));
         r.set(0, y - 4f, blockW, y + 4f);
         canvas.drawRect(r, pBasGlow);
-        pBasGlow.setAlpha((int) ((32 + 24 * en) * 1f));
+        pBasGlow.setAlpha((int) ((32 + 24 * en) * vis));
         r.set(0, y - 7f, blockW, y + 7f);
         canvas.drawRect(r, pBasGlow);
         drawBaselineCore(canvas, y);
@@ -466,13 +488,13 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
 
     private void drawBaselineCore(Canvas canvas, float y) {
         pBase.setShader(shBaseH);
-        pBase.setAlpha(255);
+        pBase.setAlpha((int) (255 * vis));
         r.set(0, y - 0.7f, blockW, y + 0.7f);
         canvas.drawRect(r, pBase);
         // 线芯再压一层更白的窄线，保证 1px 亮线在深底上不糊
-        pBase.setAlpha(230);
+        pBase.setAlpha((int) (230 * vis));
         r.set(0, y - 0.5f, blockW, y + 0.5f);
         canvas.drawRect(r, pBase);
-        pBase.setAlpha(255);
+        pBase.setAlpha((int) (255 * vis));
     }
 }

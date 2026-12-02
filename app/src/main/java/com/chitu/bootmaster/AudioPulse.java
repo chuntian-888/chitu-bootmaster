@@ -40,6 +40,8 @@ public final class AudioPulse {
     private static final float[] bandTarget = new float[BAND_COUNT];
     private static final float[] bandEnv = new float[BAND_COUNT];
     private static float synthPhase = 0f;
+    /** v1.9.137：isMusicActive 说有歌、但频谱连着 2.5s 一点能量都没有，用来改判「其实没放」 */
+    private static float silentT = 0f;
     private static final Handler H = new Handler(Looper.getMainLooper());
 
     private static final Runnable LOOP = new Runnable() {
@@ -170,6 +172,19 @@ public final class AudioPulse {
         try {
             playing = am != null && am.isMusicActive();
         } catch (Throwable ignore) { }
+
+        // v1.9.137 兜底：有些系统（模拟器、部分车机）isMusicActive 恒为 true，
+        // 单靠它会让「暂停了还在跳」。有真频谱时，能量长时间为 0 就按「没放」算。
+        if (playing && visualizerOk) {
+            if (targetL > 0.004f || targetB > 0.004f) {
+                silentT = 0f;
+            } else {
+                silentT += 0.04f;
+                if (silentT > 2.5f) playing = false;
+            }
+        } else {
+            silentT = 0f;
+        }
         musicPlaying = playing;
 
         if (!playing) {

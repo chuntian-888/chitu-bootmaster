@@ -18,9 +18,8 @@ import android.view.View;
 
 public class MusicWave extends View {
 
-    /** 柱宽 / 柱间距（px，按 12.3 寸 1920 宽调的：约 24px 一根） */
-    private static final float BAR_W = 3f;
-    private static final float GAP = 21f;
+    /** 每根柱的目标节距（px，按 12.3 寸 1920 宽调的：约 24px 一根）；宽度变了就按这个密度重排 */
+    private static final float PITCH = 24f;
     /** 静音时留下的最小高度 */
     private static final float MIN_H = 2.5f;
     /** 30fps，车机 CPU 省一点 */
@@ -28,7 +27,9 @@ public class MusicWave extends View {
 
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF r = new RectF();
-    private int barCount = 80;
+    private int barCount = 78;
+    private float barW = 3f;
+    private float gap = 21f;
     private float phase = 0f;
 
     public MusicWave(Context c) {
@@ -38,7 +39,16 @@ public class MusicWave extends View {
 
     @Override
     protected void onSizeChanged(int w, int h, int ow, int oh) {
-        barCount = Math.max(20, (int) ((w + GAP) / (BAR_W + GAP)));
+        layoutBars(w);
+    }
+
+    /** v1.9.127：柱数跟宽度走 —— 长度调到 60% 也维持同样的疏密和粗细，不会挤成一团 */
+    private void layoutBars(int w) {
+        int n = Math.max(12, (int) Math.round(w / PITCH));
+        float pitch = w / (float) n;
+        barCount = n;
+        barW = Math.max(2f, pitch * 0.125f);
+        gap = pitch - barW;
     }
 
     @Override
@@ -46,7 +56,8 @@ public class MusicWave extends View {
         int n = barCount;
         if (n <= 0) return;
         float w = getWidth(), h = getHeight();
-        float total = n * BAR_W + (n - 1) * GAP;
+        if (barW <= 0 || gap < 0) layoutBars((int) w);
+        float total = n * barW + (n - 1) * gap;
         float left = (w - total) / 2f;
         phase = SystemClock.uptimeMillis() / 1000f;
 
@@ -68,9 +79,9 @@ public class MusicWave extends View {
             float hh = MIN_H + e * usable * wob;
             if (hh < MIN_H) hh = MIN_H;
             if (hh > h) hh = h;
-            float x0 = left + i * (BAR_W + GAP);
-            r.set(x0, h - hh, x0 + BAR_W, h);
-            canvas.drawRoundRect(r, BAR_W / 2f, BAR_W / 2f, p);
+            float x0 = left + i * (barW + gap);
+            r.set(x0, h - hh, x0 + barW, h);
+            canvas.drawRoundRect(r, barW / 2f, barW / 2f, p);
         }
         postInvalidateDelayed(FRAME_MS);
     }

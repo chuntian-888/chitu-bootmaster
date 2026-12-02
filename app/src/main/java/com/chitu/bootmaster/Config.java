@@ -80,6 +80,12 @@ public class Config {
     public boolean musicPulse = false;
     /** v1.9.126：底部频谱柱 —— app 在跑就一直挂着，播歌时那排细条随音乐摆，暂停落回一条线 */
     public boolean musicWave = true;
+    /** v1.9.127：律动条位置 —— 0 贴屏幕底 / 1 贴屏幕顶 */
+    public int wavePos = 0;
+    /** v1.9.127：律动条长度 —— 占屏幕宽度的百分比（60 / 80 / 100） */
+    public int waveLen = 100;
+    /** v1.9.127：律动条厚度 —— 占屏幕高度的百分比（8 / 14 / 20） */
+    public int waveThick = 14;
     /** 推荐风格（0~3），-1 表示没套用过、配色和样式是手动单独调的 */
     public int glowPreset = -1;
     /** 开机后自动做一次内存清理 */
@@ -444,6 +450,9 @@ public class Config {
             o.put("glowPreset", glowPreset);
         o.put("musicPulse", musicPulse);
         o.put("musicWave", musicWave);
+        o.put("wavePos", wavePos);
+        o.put("waveLen", waveLen);
+        o.put("waveThick", waveThick);
             o.put("memCleanOnBoot", memCleanOnBoot);
             o.put("memCleanDelaySec", memCleanDelaySec);
             o.put("memCleanDeep", memCleanDeep);
@@ -503,6 +512,9 @@ public class Config {
         c.glowPreset = o.optInt("glowPreset", c.glowPreset);
         c.musicPulse = o.optBoolean("musicPulse", c.musicPulse);
         c.musicWave = o.optBoolean("musicWave", c.musicWave);
+        c.wavePos = o.optInt("wavePos", c.wavePos);
+        c.waveLen = o.optInt("waveLen", c.waveLen);
+        c.waveThick = o.optInt("waveThick", c.waveThick);
         c.memCleanOnBoot = o.optBoolean("memCleanOnBoot", c.memCleanOnBoot);
         c.memCleanDelaySec = o.optInt("memCleanDelaySec", c.memCleanDelaySec);
         c.memCleanDeep = o.optBoolean("memCleanDeep", c.memCleanDeep);

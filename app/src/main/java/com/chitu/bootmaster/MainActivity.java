@@ -1097,6 +1097,12 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+            {"1.9.127", "律动条能调外观了：\n"
+                    + "· 位置：贴底边 / 贴顶边\n"
+                    + "· 长度：60% / 80% / 全宽 —— 不满宽时居中，柱子粗细和疏密不变\n"
+                    + "· 厚度：薄 / 中 / 厚（屏高 8% / 14% / 20%，夹在 40~240px）\n"
+                    + "· 改完立刻生效，不用重启、不用重开浮层\n"
+                    + "· 默认还是贴底、全宽、中，跟上一版看着一模一样"},
             {"1.9.126", "加了屏幕底部那排频谱柱：\n"
                     + "· 就是桌面最下沿那一排细竖条，播歌时随音乐高低摆，暂停就落回一条几乎看不见的线\n"
                     + "· 它跟四边那圈氛围灯不是一回事：这是常驻的，只要本应用在运行就一直挂在那儿，不占焦点、不挡点击\n"
@@ -4111,6 +4117,31 @@ public class MainActivity extends Activity {
                 }
             }
         }));
+        // v1.9.127：律动条外观 —— 位置 / 长度 / 厚度，点开一页三段胶囊
+        {
+            LinearLayout rowW = Ui.row(this);
+            rowW.setPadding(0, Ui.px(2), 0, Ui.px(12));
+            LinearLayout boxW = new LinearLayout(this);
+            boxW.setOrientation(LinearLayout.VERTICAL);
+            boxW.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+            boxW.addView(Ui.text(this, "律动条外观", 24, Ui.TEXT, false));
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-2, -2);
+            slp.topMargin = Ui.px(4);
+            boxW.addView(Ui.text(this, "位置贴哪条边、长度占多宽、厚度多高，都能单独调；改完立刻生效", 17, Ui.TEXT_SUB, false), slp);
+            rowW.addView(boxW);
+            final TextView valW = Ui.text(this, MusicWaveOverlay.desc(cfg), 19, 0xFFC9B6FF, true);
+            valW.setBackground(Ui.pill(0x1F8B5CF6, 0x598B5CF6));
+            valW.setPadding(Ui.px(16), Ui.px(7), Ui.px(16), Ui.px(8));
+            rowW.addView(valW);
+            rowW.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    showWaveLook(valW);
+                }
+            });
+            Ui.press(rowW);
+            c2.addView(rowW);
+        }
         // v1.9.116：试看 8 秒（不用跑整条开机流程就能挑样式）
         {
             LinearLayout rowP = Ui.row(this);
@@ -4556,6 +4587,101 @@ public class MainActivity extends Activity {
     private void save() {
         cfg.save(this);
     }
+
+    // ---------------- v1.9.127：律动条外观（位置 / 长度 / 厚度） ----------------
+
+    private GradientDrawable waveChipBg(boolean on) {
+        return Ui.pill(on ? 0x338B5CF6 : 0x10FFFFFF, on ? 0xCC8B5CF6 : 0x1FFFFFFF);
+    }
+
+    /** 一组胶囊：小标题 + 一行选项，选中那项描紫；点谁就回调谁的下标 */
+    private void waveGroup(LinearLayout parent, String title, String[] labels, int cur, final Dlg.OnIndex cb) {
+        TextView t = Ui.text(this, title, 21, Ui.TEXT_SUB, false);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(-2, -2);
+        tlp.topMargin = Ui.px(16);
+        parent.addView(t, tlp);
+        LinearLayout rowC = new LinearLayout(this);
+        rowC.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
+        rlp.topMargin = Ui.px(10);
+        parent.addView(rowC, rlp);
+        final TextView[] chips = new TextView[labels.length];
+        for (int i = 0; i < labels.length; i++) {
+            final int idx = i;
+            final TextView chip = Ui.text(this, labels[i], 22, i == cur ? 0xFFEDE4FF : Ui.TEXT_SUB, true);
+            chip.setGravity(Gravity.CENTER);
+            chip.setSingleLine(true);
+            chip.setBackground(waveChipBg(i == cur));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, Ui.px(78), 1f);
+            if (i > 0) lp.leftMargin = Ui.px(12);
+            chip.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    for (int k = 0; k < chips.length; k++) {
+                        chips[k].setBackground(waveChipBg(k == idx));
+                        chips[k].setTextColor(k == idx ? 0xFFEDE4FF : Ui.TEXT_SUB);
+                    }
+                    if (cb != null) cb.on(idx);
+                }
+            });
+            Ui.press(chip);
+            rowC.addView(chip, lp);
+            chips[i] = chip;
+        }
+    }
+
+    private void showWaveLook(final TextView valW) {
+        final Dlg d = Dlg.make(this, "律动条外观", "改完立刻生效；跟「音乐律动条」那个开关是分开的，先开开关再调这里");
+        LinearLayout cv = d.content();
+        final String[] POS = {"贴底边", "贴顶边"};
+        final String[] LEN = {"短 60%", "中 80%", "全宽 100%"};
+        final int[] LENV = {60, 80, 100};
+        final String[] THK = {"薄", "中", "厚"};
+        final int[] THKV = {8, 14, 20};
+
+        int posCur = cfg.wavePos == 1 ? 1 : 0;
+        int lenCur = cfg.waveLen >= 100 ? 2 : (cfg.waveLen >= 80 ? 1 : 0);
+        int thkCur = cfg.waveThick >= 18 ? 2 : (cfg.waveThick <= 10 ? 0 : 1);
+
+        waveGroup(cv, "位置", POS, posCur, new Dlg.OnIndex() {
+            @Override
+            public void on(int k) {
+                cfg.wavePos = k;
+                waveApply();
+                valW.setText(MusicWaveOverlay.desc(cfg));
+            }
+        });
+        waveGroup(cv, "长度", LEN, lenCur, new Dlg.OnIndex() {
+            @Override
+            public void on(int k) {
+                cfg.waveLen = LENV[k];
+                waveApply();
+                valW.setText(MusicWaveOverlay.desc(cfg));
+            }
+        });
+        waveGroup(cv, "厚度", THK, thkCur, new Dlg.OnIndex() {
+            @Override
+            public void on(int k) {
+                cfg.waveThick = THKV[k];
+                waveApply();
+                valW.setText(MusicWaveOverlay.desc(cfg));
+            }
+        });
+        d.primary("完成", new Dlg.OnAct() {
+            @Override
+            public void on() {
+                d.dismiss();
+            }
+        });
+        d.show();
+    }
+
+    private void waveApply() {
+        save();
+        MusicWaveOverlay.sync(this);
+        toast("律动条：" + MusicWaveOverlay.desc(cfg));
+    }
+
 
     private void toast(String s) {
         // 弹窗开着的时候挂到弹窗那层，不然气泡被弹窗盖住，用户以为没提示

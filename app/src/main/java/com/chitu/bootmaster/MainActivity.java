@@ -4110,6 +4110,8 @@ public class MainActivity extends Activity {
                                 cfg.glowTheme = AmbientGlow.PRESETS[k][0];
                                 cfg.glowStyle = AmbientGlow.PRESETS[k][1];
                                 save();
+                                // v1.9.146：四套风格搭配都是预设配色，律动条同步退回冷白
+                                MusicWaveOverlay.setPalette(null);
                                 valG.setText(AmbientGlow.PRESET_NAMES[k]);
                                 toast("风格：" + AmbientGlow.PRESET_NAMES[k] + "（配色 "
                                         + AmbientGlow.THEME_NAMES[cfg.glowTheme] + "，样式 "

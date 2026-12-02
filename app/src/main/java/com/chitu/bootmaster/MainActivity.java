@@ -1097,6 +1097,12 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+            {"1.9.131", "氛围灯「绕屏一圈」这条线按参考 App 补了细节，现在能真正调了：\n"
+                    + "· 绕行方向：顺时针 / 逆时针两档，所有绕着边跑的样式都跟着掉头\n"
+                    + "· 线条厚度：40%~220% 连续滑条，线宽和外圈光晕一起变，亮度不变\n"
+                    + "· 线 / 点 / 刻度类样式底下加了一层贴边柔光，线像灯管而不是贴纸\n"
+                    + "· 「彗星」的拖尾拉长了一档：亮头之后急降，远段留一条淡长尾，更像参考里那个「追逐」\n"
+                    + "· 设置里位置就在「氛围灯样式」下面两行，改完上面的预览立刻变"},
             {"1.9.130", "底部那排律动条重做了，现在是一排 30 根冷白细光条，贴着一根不动的基线呼吸。\n"
                     + "· 观感：常态只有 2.5%~11% 高，两根不同频率的正弦让它慢慢游走，像电平表待机\n"
                     + "· 冲刺：每根自己随机抽，冲上去 0.55~0.97 高，顶上咬住 70~220ms 再慢慢淌下来，落完冷却 0.5~2.2s\n"
@@ -4106,6 +4112,60 @@ public class MainActivity extends Activity {
             Ui.press(rowS);
             c2.addView(rowS);
         }
+        // v1.9.131：绕行方向 —— 照参考 App「方向」那一页，只有顺时针 / 逆时针两档
+        {
+            LinearLayout rowD = Ui.row(this);
+            rowD.setPadding(0, Ui.px(12), 0, Ui.px(12));
+            LinearLayout boxD = new LinearLayout(this);
+            boxD.setOrientation(LinearLayout.VERTICAL);
+            boxD.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+            boxD.addView(Ui.text(this, "绕行方向", 24, Ui.TEXT, false));
+            TextView subD = Ui.text(this, "光带往哪边走：顺时针＝从上边中段向右绕；逆时针就是反着来", 17, Ui.TEXT_SUB, false);
+            Ui.marginTop(subD, 4);
+            boxD.addView(subD);
+            rowD.addView(boxD);
+            final TextView valD = Ui.text(this, cfg.glowDir == 1 ? "逆时针" : "顺时针", 19, 0xFFC9B6FF, true);
+            valD.setBackground(Ui.pill(0x1F8B5CF6, 0x598B5CF6));
+            valD.setPadding(Ui.px(16), Ui.px(7), Ui.px(16), Ui.px(8));
+            rowD.addView(valD);
+            rowD.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    final Dlg d = Dlg.make(MainActivity.this, "绕行方向", "整圈光带的反向，所有「绕着边跑」的样式都跟着换，改完上面那块预览立刻掉头");
+                    LinearLayout cvD = d.content();
+                    waveGroup(cvD, "方向", new String[]{"顺时针", "逆时针"}, cfg.glowDir == 1 ? 1 : 0, new Dlg.OnIndex() {
+                        @Override
+                        public void on(int k) {
+                            cfg.glowDir = k;
+                            valD.setText(k == 1 ? "逆时针" : "顺时针");
+                            AmbientGlow.applyLook(cfg);
+                            save();
+                            refreshGlowPreview();
+                            toast("氛围灯方向：" + (k == 1 ? "逆时针" : "顺时针"));
+                        }
+                    });
+                    d.primary("完成", new Dlg.OnAct() {
+                        @Override
+                        public void on() {
+                            d.dismiss();
+                        }
+                    });
+                    d.show();
+                }
+            });
+            Ui.press(rowD);
+            c2.addView(rowD);
+        }
+        c2.addView(Ui.divider(this));
+        // v1.9.131：线条厚度 —— 参考 App「厚度」那页的连续滑条（40%~220%），拖的时候预览跟着变粗变细
+        c2.addView(sliderRow("线条厚度", "40% ~ 220%，100% 是原来的粗细；线宽与外圈光晕一起变，亮度不变", 40, 220, 5, cfg.glowThick, "%", new OnNum() {
+            @Override
+            public void onNum(int v) {
+                cfg.glowThick = v;
+                AmbientGlow.applyLook(cfg);
+                save();
+            }
+        }));
         // v1.9.125：音乐律动（独立开关，不影响另外 18 种样式；关了律动样式就按固定节奏走）
         c2.addView(toggle("音乐律动", "播放音乐时灯跟着节奏跳，暂停就停；真频谱需要录音权限，拒绝也能用合成律动", cfg.musicPulse, new OnToggle() {
             @Override

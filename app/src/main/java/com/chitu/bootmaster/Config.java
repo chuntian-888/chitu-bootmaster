@@ -88,6 +88,10 @@ public class Config {
     public int waveThick = 14;
     /** 推荐风格（0~3），-1 表示没套用过、配色和样式是手动单独调的 */
     public int glowPreset = -1;
+    /** v1.9.131：氛围灯绕行方向 —— 0 顺时针 / 1 逆时针 */
+    public int glowDir = 0;
+    /** v1.9.131：氛围灯线宽 —— 百分比（40~220，100 为默认粗细） */
+    public int glowThick = 100;
     /** 开机后自动做一次内存清理 */
     public boolean memCleanOnBoot = true;
     /** 内存清理在启动项全部拉起之后再等多少秒执行 */
@@ -447,7 +451,9 @@ public class Config {
             o.put("ambientGlow", ambientGlow);
             o.put("glowTheme", glowTheme);
         o.put("glowStyle", glowStyle);
-            o.put("glowPreset", glowPreset);
+        o.put("glowPreset", glowPreset);
+        o.put("glowDir", glowDir);
+        o.put("glowThick", glowThick);
         o.put("musicPulse", musicPulse);
         o.put("musicWave", musicWave);
         o.put("wavePos", wavePos);
@@ -510,6 +516,8 @@ public class Config {
         c.glowTheme = o.optInt("glowTheme", c.glowTheme);
         c.glowStyle = o.optInt("glowStyle", c.glowStyle);
         c.glowPreset = o.optInt("glowPreset", c.glowPreset);
+        c.glowDir = o.optInt("glowDir", c.glowDir);
+        c.glowThick = o.optInt("glowThick", c.glowThick);
         c.musicPulse = o.optBoolean("musicPulse", c.musicPulse);
         c.musicWave = o.optBoolean("musicWave", c.musicWave);
         c.wavePos = o.optInt("wavePos", c.wavePos);

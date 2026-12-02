@@ -51,6 +51,21 @@ import android.view.WindowManager;
  */
 public class AmbientGlow {
 
+    /** v1.9.131：绕行方向，1 顺时针 / -1 逆时针（整圈光带的反向只改这一处符号） */
+    static volatile int dirSign = 1;
+    /** v1.9.131：线宽倍率 0.4~2.2，粗细滑条直接乘到灯芯与外辉上 */
+    static volatile float thickMul = 1f;
+
+    /** 把设置里的「方向 / 厚度」同步给正在跑和待建的视图（预览框也读这两个静态值） */
+    public static void applyLook(Config cfg) {
+        if (cfg == null) return;
+        dirSign = cfg.glowDir == 1 ? -1 : 1;
+        float m = cfg.glowThick / 100f;
+        if (m < 0.4f) m = 0.4f;
+        if (m > 2.2f) m = 2.2f;
+        thickMul = m;
+    }
+
     /**
      * 配色：7 套，全部是「低饱和同色系」。
      *
@@ -216,6 +231,7 @@ public class AmbientGlow {
             // v1.9.125：开机过程点亮氛围灯时，如果开了音乐律动就把采样一起拉起来（还没起过的话）
             pulseEnabled = cfg.musicPulse;
             if (cfg.musicPulse) AudioPulse.start(ctx);
+            applyLook(cfg);
         } catch (Exception ignored) {
         }
         view = new GlowView(ctx, theme, style);
@@ -276,6 +292,11 @@ public class AmbientGlow {
      * @param mini     true = 小尺寸下深度按比例算，不套 14px 下限，免得太粗
      */
     public static View makePreviewView(Context c, int theme, int style, boolean animated, boolean mini) {
+        // v1.9.131：预览也吃「方向 / 厚度」，否则重启后预览框会一直按默认值画，跟设置对不上
+        try {
+            applyLook(Config.load(c));
+        } catch (Exception ignored) {
+        }
         AmbientGlow host = new AmbientGlow(c);
         GlowView v = host.new GlowView(c, theme, style);
         v.animated = animated;
@@ -423,8 +444,9 @@ public class AmbientGlow {
             } else {
                 float sp = speed;
                 if (style >= 18) sp = speed * (0.18f + 1.45f * en);
-                flow += sp;
+                flow += sp * dirSign;                 // v1.9.131：逆时针就是把相位反着推，取样全部跟着走
                 if (flow >= 1f) flow -= 1f;
+                else if (flow < 0f) flow += 1f;
                 t += music ? 0.056f : 0.026f;
                 if (t >= 1f) t -= 1f;
             }
@@ -436,7 +458,7 @@ public class AmbientGlow {
             if (flash > 0f) a += 0.3f * flash;
             // 缩略图只有 60px 高，同样的 alpha 在这么小的面积上根本读不出来，单独抬一档
             if (mini) a *= 1.55f;
-            else if (preview) a *= 1.10f;
+            else if (preview) a *= 1.30f;
             if (a > 0.95f) a = 0.95f;
             // v1.9.125：律动波整圈亮度直接跟能量走，静音时只剩一条很淡的底线
             if (style == 19) a *= (0.22f + 1.05f * en);
@@ -444,9 +466,13 @@ public class AmbientGlow {
             // 缩略图按「小图比例」加深光带，不然 4px 的光在 60px 高的格子里看不见
             float depth = mini ? Math.min(w, h) * 0.22f * STYLE_DEPTH[style]
                     : (preview ? Math.min(w, h) * 0.088f : Math.min(w, h) * 0.076f) * STYLE_DEPTH[style];
+            depth *= thickMul;
+            float depthCap = Math.min(w, h) * (mini ? 0.34f : 0.24f);
+            if (depth > depthCap) depth = depthCap;
             if (!mini && depth < 14f) depth = 14f;
             if (depth < 3f) depth = 3f;
-            float coreW = mini ? Math.max(1.5f, h * 0.02f) : Math.max(2f, h * 0.0026f);   // 900 高约 2px 的灯芯，细一点才不刺眼
+            float coreW = mini ? Math.max(3f, h * 0.02f) * thickMul
+                    : Math.max(2f, h * 0.0026f * thickMul);   // 900 高约 2px 的灯芯，细一点才不刺眼
 
             // v1.9.122：线 / 点 / 刻度类样式走「沿周长路径」分支，不再叠 bloom 光带
             // v1.9.125：律动波（19）是整圈柔光，仍走 bloom，别被这个分支带走
@@ -683,7 +709,7 @@ public class AmbientGlow {
          */
         private void drawWaveStyle(Canvas c, int w, int h, float a, int lines, boolean onlyTB) {
             float v = Math.min(w, h);
-            float thick = mini ? Math.max(1.4f, v * 0.028f) : Math.max(2.0f, v * 0.0030f);
+            float thick = (mini ? Math.max(1.4f, v * 0.028f) : Math.max(2.0f, v * 0.0030f)) * thickMul;
             float amp = Math.max(1.5f, v * (mini ? 0.042f : 0.012f));
             for (int k = 0; k < lines; k++) {
                 fillWave(w, h, amp, k * (float) Math.PI, onlyTB);
@@ -802,7 +828,11 @@ public class AmbientGlow {
         private void drawPathStyles(Canvas c, int w, int h, float a) {
             ensureSegPaths();
             float v = Math.min(w, h);
-            float thick = mini ? Math.max(1.4f, v * 0.026f) : Math.max(2.2f, v * 0.0032f);
+            float thick = (mini ? Math.max(2.8f, v * 0.055f)
+                    : (preview ? Math.max(3.0f, v * 0.0042f) : Math.max(2.2f, v * 0.0032f))) * thickMul;
+            // v1.9.131：线类样式也垫一层贴边柔光，线才像会发光的灯管，而不是贴纸
+            if (!mini) bloom(c, w, h, (preview ? Math.max(10f, v * 0.08f) : Math.max(12f, v * 0.05f)) * thickMul,
+                    a * (preview ? 0.14f : 0.16f), 0f);
             boolean fill = false;
             switch (style) {
                 case 11:   // 虚线框：均匀断口绕圈缓走
@@ -823,16 +853,16 @@ public class AmbientGlow {
                     fillDots(w, h, (int) Math.max(24f, Math.min(96f, v / 7f)), v * 0.0075f, v * 0.0075f, flow * 0.6f);
                     break;
                 case 16:   // 跑圈：一整条彩色光带贴着边绕圈跑
-                    thick = Math.max(6f, v * 0.021f);
+                    thick = Math.max(6f, v * 0.021f) * thickMul;
                     fillRibbon(w, h);
                     break;
                 case 17:   // 跑马线：等距短色块整列绕边跑（Muviz Edge 那套）
-                    drawMarquee(c, w, h, a, mini ? Math.max(2.0f, v * 0.030f)
-                            : Math.max(4f, v * 0.0115f), 1f);
+                    drawMarquee(c, w, h, a, (mini ? Math.max(2.0f, v * 0.030f)
+                            : Math.max(4f, v * 0.0115f)) * thickMul, 1f);
                     return;
                 case 18:   // 律动：跑马线跟着音频能量跑
-                    drawMarquee(c, w, h, a, mini ? Math.max(2.0f, v * 0.030f)
-                            : Math.max(4f, v * 0.0115f) * (0.55f + 1.05f * pulse), pulse);
+                    drawMarquee(c, w, h, a, (mini ? Math.max(2.0f, v * 0.030f)
+                            : Math.max(4f, v * 0.0115f)) * (0.55f + 1.05f * pulse) * thickMul, pulse);
                     return;
                 case 20:   // 波浪：单条正弦线贴边走
                     drawWaveStyle(c, w, h, a, 1, false);
@@ -919,10 +949,12 @@ public class AmbientGlow {
             float p = u - (float) Math.floor(u);
             if (p < 0f) p += 1f;
             switch (style) {
-                case 1: {           // 彗星：一个亮头 + 指数拖尾
+                case 1: {           // 彗星 / 追逐：亮头 + 近段急降 + 远段淡长尾，一圈跑完再来
                     float d = p - flow;
                     if (d < 0f) d += 1f;
-                    return 0.13f + 0.87f * (float) Math.exp(-d * 26f);
+                    float hot = (float) Math.exp(-d * 22f);
+                    float tail = (float) Math.exp(-d * 5.2f);
+                    return 0.10f + 0.90f * (0.66f * hot + 0.34f * tail);
                 }
                 case 2: {           // 双追：两个头，相隔半圈
                     float d1 = p - flow;

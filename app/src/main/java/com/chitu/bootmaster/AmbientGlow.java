@@ -99,12 +99,13 @@ public class AmbientGlow {
     };
 
     /** 样式数量与名字 */
-    public static final int STYLE_COUNT = 20;
+    public static final int STYLE_COUNT = 23;
     public static final String[] STYLE_NAMES = {
             "环流", "彗星", "双追", "镜面", "彩虹", "呼吸", "电子流",
             "柔焦", "流光", "四角", "上下",
             "虚线框", "四段断口", "刻度阵列", "圆点绕圈", "粒子点", "跑圈", "跑马线",
-            "律动", "律动波"};
+            "律动", "律动波",
+            "波浪", "波浪 · 双", "波浪 · 上下"};
 
     /** v1.9.125：音乐律动总开关（打开才走 AudioPulse 的实时能量） */
     public static boolean pulseEnabled = false;
@@ -131,6 +132,9 @@ public class AmbientGlow {
             "整圈等距短色块绕边跑，每块颜色固定、块间留口，最接近跑马灯",
             "跑马线跟着音乐能量跑：响的时候块更长更亮、跑得更快，暂停就停在暗处",
             "整圈柔光跟着音乐起伏，低频重的时候最亮，暂停后慢慢熄成一条微光线",
+            "沿四边画一条正弦波线，像心电图贴着边爬；摆幅跟着音乐能量走，静音时拉成一条直线",
+            "两条反相的波线贴在一起走，中间留一道缝，像水面上的双波纹",
+            "只在上下两条边起波，左右留空，最克制的一种",
     };
 
     /**
@@ -138,13 +142,13 @@ public class AmbientGlow {
      * ADD 混合下 alpha 叠到 1 就饱和，倍率不必给太大，只用来把窄峰样式的头压出来。
      * 整圈均匀的样式倍率留 1。
      */
-    private static final float[] STYLE_GAIN = {1f, 1.16f, 1.12f, 1.08f, 1f, 1f, 1.10f, 1f, 1.30f, 1.16f, 1f, 1f, 1f, 1f, 1f, 1f, 1.10f, 1.14f, 1.10f, 1.06f};
+    private static final float[] STYLE_GAIN = {1f, 1.16f, 1.12f, 1.08f, 1f, 1f, 1.10f, 1f, 1.30f, 1.16f, 1f, 1f, 1f, 1f, 1f, 1f, 1.10f, 1.14f, 1.10f, 1.06f, 1.18f, 1.22f, 1.12f};
 
     /**
      * 每种样式的光带宽度倍率。
      * 只有「流光」是刻意做成窄带（贴边一条细线），其余都按满深度铺开。
      */
-    private static final float[] STYLE_DEPTH = {1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 0.46f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f};
+    private static final float[] STYLE_DEPTH = {1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 0.46f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 0.30f, 0.34f, 0.26f};
 
     private static final int FRAME_MS = 30;
     /** 每条边的采样点数：14 个足够平滑，再多也没区别 */
@@ -405,7 +409,7 @@ public class AmbientGlow {
             float speed = music ? 0.032f : 0.021f;
             // v1.9.125：律动样式按实时音频能量走，响的时候跑得快、静下来就慢到几乎不动
             float en = 0.30f;
-            if (style == 18 || style == 19) {
+            if (style >= 18) {
                 en = mini ? 0.62f : AudioPulse.drawLevel(pulseEnabled);
                 // 预览框里通常没在放歌，给个中等能量让它看得出「会跳」，不然像坏了一样死黑
                 if (preview && en < 0.15f) en = 0.45f;
@@ -418,7 +422,7 @@ public class AmbientGlow {
                 t = 0.42f;
             } else {
                 float sp = speed;
-                if (style == 18 || style == 19) sp = speed * (0.18f + 1.45f * en);
+                if (style >= 18) sp = speed * (0.18f + 1.45f * en);
                 flow += sp;
                 if (flow >= 1f) flow -= 1f;
                 t += music ? 0.056f : 0.026f;
@@ -673,6 +677,58 @@ public class AmbientGlow {
         }
 
         /**
+         * v1.9.128「波浪」——一条正弦线贴着边走，像心电图贴着边爬。
+         * lines=2 时再叠一条反相的（中间留缝）；onlyTB 时只画上下两边。
+         * 摆幅直接吃音乐能量：响的时候起伏变大、跑得快，静音时贴着边几乎拉直。
+         */
+        private void drawWaveStyle(Canvas c, int w, int h, float a, int lines, boolean onlyTB) {
+            float v = Math.min(w, h);
+            float thick = mini ? Math.max(1.4f, v * 0.028f) : Math.max(2.0f, v * 0.0030f);
+            float amp = Math.max(1.5f, v * (mini ? 0.042f : 0.012f));
+            for (int k = 0; k < lines; k++) {
+                fillWave(w, h, amp, k * (float) Math.PI, onlyTB);
+                flushSegs(c, a, thick, true);
+            }
+        }
+
+        /** 沿周长采样写正弦波，按 16 个颜色桶分段，跨角不切直线 */
+        private void fillWave(int w, int h, float amp, float phaseOff, boolean onlyTB) {
+            ensureSegPaths();
+            float W = w - 12f, H = h - 12f, L = 2f * (W + H);
+            if (W <= 0f || H <= 0f) return;
+            float du = 2.0f / L;
+            // 波长：屏越小越短，保证每个边上都能看到 2~4 个波
+            float waveLen = Math.max(26f, Math.min(w, h) * 0.17f);
+            float e = pulse;
+            if (e < 0.12f) e = 0.12f;
+            float A = amp * (0.22f + 1.05f * e);
+            float topEnd = W / L;
+            float bot0 = (W + H) / L, bot1 = (2f * W + H) / L;
+            float base = flow * 6.2831853f + phaseOff;
+            for (int seg = 0; seg < SEGS; seg++) {
+                float u0 = (float) seg / SEGS, u1 = (float) (seg + 1) / SEGS;
+                if (onlyTB) {
+                    boolean keep = (u1 <= topEnd) || (u0 >= bot0 && u1 <= bot1);
+                    if (!keep) continue;
+                }
+                Path sp = segPath[seg];
+                float u = u0;
+                pointAt(w, h, u, ptA);
+                normalAt(w, h, u, ptB);
+                float off = A * (float) Math.sin(u * L / waveLen * 6.2831853f + base);
+                sp.moveTo(ptA[0] + ptB[0] * off, ptA[1] + ptB[1] * off);
+                while (u < u1) {
+                    u += du;
+                    if (u > u1) u = u1;
+                    pointAt(w, h, u, ptA);
+                    normalAt(w, h, u, ptB);
+                    off = A * (float) Math.sin(u * L / waveLen * 6.2831853f + base);
+                    sp.lineTo(ptA[0] + ptB[0] * off, ptA[1] + ptB[1] * off);
+                }
+            }
+        }
+
+        /**
          * v1.9.123「跑马线」——照着 Muviz Edge 的默认灯效做的：
          * 一圈等距短色块，**每块颜色固定**（按块序号取调色板），
          * 整列块沿周长整体推进，块与块之间留 22% 的空口。
@@ -777,6 +833,15 @@ public class AmbientGlow {
                 case 18:   // 律动：跑马线跟着音频能量跑
                     drawMarquee(c, w, h, a, mini ? Math.max(2.0f, v * 0.030f)
                             : Math.max(4f, v * 0.0115f) * (0.55f + 1.05f * pulse), pulse);
+                    return;
+                case 20:   // 波浪：单条正弦线贴边走
+                    drawWaveStyle(c, w, h, a, 1, false);
+                    return;
+                case 21:   // 波浪·双：两条反相
+                    drawWaveStyle(c, w, h, a, 2, false);
+                    return;
+                case 22:   // 波浪·上下：只在上下边起波
+                    drawWaveStyle(c, w, h, a, 1, true);
                     return;
                 default:
                     // 还没做的样式先退回柔焦，别画出空白屏

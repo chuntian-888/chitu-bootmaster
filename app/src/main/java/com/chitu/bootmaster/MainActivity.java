@@ -1097,6 +1097,12 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+            {"1.9.128", "氛围灯加了「波浪」这一类，就是参考 App 里「波浪」那一栏的样子：\n"
+                    + "· 波浪：一条正弦线贴着四边走，像心电图贴着边爬\n"
+                    + "· 波浪 · 双：两条反相的波线叠在一起，中间留一道缝\n"
+                    + "· 波浪 · 上下：只在上下两条边起波，左右留空，最克制\n"
+                    + "· 摆幅直接吃音乐能量：响的时候起得高、跑得快，静音时贴着边几乎拉直（配合「音乐律动」开关）\n"
+                    + "· 样式列表改成四组：流光·柔光 / 线点刻度 / 音乐律动 / 波浪，好找一点"},
             {"1.9.127", "律动条能调外观了：\n"
                     + "· 位置：贴底边 / 贴顶边\n"
                     + "· 长度：60% / 80% / 全宽 —— 不满宽时居中，柱子粗细和疏密不变\n"
@@ -4053,8 +4059,19 @@ public class MainActivity extends Activity {
             rowS.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    final Dlg d = Dlg.make(MainActivity.this, "氛围灯样式", "前 7 种是流光类，后 4 种是柔光类；选完可以点「试看 8 秒」");
+                    final Dlg d = Dlg.make(MainActivity.this, "氛围灯样式", "分四组：流光 / 线点刻度 / 音乐律动 / 波浪；选完可以点「试看 8 秒」");
+                    final LinearLayout cvS = d.content();
+                    final String[] GNAME = {"流光 · 柔光", "线 / 点 / 刻度", "音乐律动", "波浪"};
+                    final int[] GAT = {0, 11, 18, 20};
                     for (int i = 0; i < AmbientGlow.STYLE_COUNT; i++) {
+                        for (int g = 0; g < GAT.length; g++) {
+                            if (i != GAT[g]) continue;
+                            TextView gt = Ui.text(MainActivity.this, GNAME[g], 19, Ui.TEXT_DIM, true);
+                            LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(-2, -2);
+                            glp.topMargin = Ui.px(g == 0 ? 4 : 20);
+                            gt.setLetterSpacing(0.06f);
+                            cvS.addView(gt, glp);
+                        }
                         d.item(AmbientGlow.STYLE_NAMES[i] + "  ·  " + AmbientGlow.STYLE_DESC[i], i,
                                 glowStyleThumb(i), new Dlg.OnIndex() {
                             @Override

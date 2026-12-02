@@ -1109,7 +1109,10 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
-            {"1.9.139", "底部律动条按你给的那份参考重画：条距压紧、条数加上去，整排才连成一条带，而不是一根根孤立的针。\n"
+            {"1.9.140", "「试看 8 秒」挪了位置：从页面底部的「跟音乐」组里提上来，放进「外观」组末尾，紧跟在「方向与厚度」下面。\n"
+                    + "· 改完风格 / 配色 / 样式 / 厚度，手指不用再往下拉一屏，抬眼就是「点亮」按钮\n"
+                    + "· 上下留白按外观组统一成 12，和其他四行对齐，不再像夹在中间的一行\n"
+                    + "· 功能一点没动：点亮当前屏幕一整圈、8 秒后淡出；连续点也不会互相把灯掐掉"},            {"1.9.139", "底部律动条按你给的那份参考重画：条距压紧、条数加上去，整排才连成一条带，而不是一根根孤立的针。\n"
                     + "· 48 根加到 80 根，节距 16px 收到 9.75px，条宽 3px、缝 6.7px，密度接近你发的 HTML\n"
                     + "· 常态压到 2.5%~11%，只有零星单根冲刺（最多同时 3 根），整体低伏、零星跳\n"
                     + "· 柔光加强：每条散到条宽 4 倍多、透明度提高，矮条也有棉絮似的边，不再是一排小点\n"
@@ -4254,6 +4257,62 @@ public class MainActivity extends Activity {
             Ui.press(rowDT);
             c2.addView(rowDT);
         }
+        // v1.9.140：试看 8 秒挪进「外观」组 —— 改完样式不用滚到页面底部就能点
+        {
+            LinearLayout rowP = Ui.row(this);
+            rowP.setPadding(0, Ui.px(12), 0, Ui.px(12));
+            LinearLayout boxP = new LinearLayout(this);
+            boxP.setOrientation(LinearLayout.VERTICAL);
+            boxP.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+            boxP.addView(Ui.text(this, "试看 8 秒", 24, Ui.TEXT, false));
+            TextView subP = Ui.text(this, "当前屏幕点亮一圈，8 秒后淡出", 17, Ui.TEXT_SUB, false);
+            Ui.marginTop(subP, 4);
+            boxP.addView(subP);
+            rowP.addView(boxP);
+            final TextView btnP = Ui.text(this, "点亮", 19, 0xFFC9B6FF, true);
+            btnP.setBackground(Ui.pill(0x1F22D3EE, 0x5522D3EE));
+            btnP.setPadding(Ui.px(20), Ui.px(7), Ui.px(20), Ui.px(8));
+            rowP.addView(btnP);
+            final AmbientGlow[] pv = new AmbientGlow[1];
+            final Handler pvH = new Handler();
+            rowP.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (!Settings.canDrawOverlays(MainActivity.this)) {
+                        toast("先开启「悬浮窗权限」，氛围灯才能显示");
+                        requestOverlay();
+                        return;
+                    }
+                    if (pv[0] != null) {
+                        pv[0].finish(0);
+                        pv[0] = null;
+                    }
+                    AmbientGlow g = new AmbientGlow(MainActivity.this);
+                    pv[0] = g;
+                    g.show();
+                    pvH.postDelayed(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (pv[0] == g) g.setProgress(5, 10);
+                        }
+                    }, 260);
+                    // 只关自己这一盏：连续试看不同样式时，旧定时器不能把新灯掐掉
+                    pvH.postDelayed(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (pv[0] == g) {
+                                g.finish(0);
+                                pv[0] = null;
+                            }
+                        }
+                    }, 8000);
+                    toast("氛围灯：" + AmbientGlow.STYLE_NAMES[Math.max(0, Math.min(AmbientGlow.STYLE_COUNT - 1, cfg.glowStyle))]
+                            + " · " + AmbientGlow.THEME_NAMES[Math.max(0, Math.min(2, cfg.glowTheme))]);
+                }
+            });
+            Ui.press(rowP);
+            c2.addView(rowP);
+        }
         // v1.9.134：「跟音乐」这一组加个分组标题，说明压短到一行
         {
             TextView gM = Ui.text(this, "跟音乐", 19, Ui.TEXT_DIM, true);
@@ -4327,62 +4386,6 @@ public class MainActivity extends Activity {
             });
             Ui.press(rowW);
             c2.addView(rowW);
-        }
-        // v1.9.116：试看 8 秒（不用跑整条开机流程就能挑样式）
-        {
-            LinearLayout rowP = Ui.row(this);
-            rowP.setPadding(0, Ui.px(6), 0, Ui.px(14));
-            LinearLayout boxP = new LinearLayout(this);
-            boxP.setOrientation(LinearLayout.VERTICAL);
-            boxP.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
-            boxP.addView(Ui.text(this, "试看 8 秒", 24, Ui.TEXT, false));
-            TextView subP = Ui.text(this, "当前屏幕点亮一圈，8 秒后淡出", 17, Ui.TEXT_SUB, false);
-            Ui.marginTop(subP, 4);
-            boxP.addView(subP);
-            rowP.addView(boxP);
-            final TextView btnP = Ui.text(this, "点亮", 19, 0xFFC9B6FF, true);
-            btnP.setBackground(Ui.pill(0x1F22D3EE, 0x5522D3EE));
-            btnP.setPadding(Ui.px(20), Ui.px(7), Ui.px(20), Ui.px(8));
-            rowP.addView(btnP);
-            final AmbientGlow[] pv = new AmbientGlow[1];
-            final Handler pvH = new Handler();
-            rowP.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    if (!Settings.canDrawOverlays(MainActivity.this)) {
-                        toast("先开启「悬浮窗权限」，氛围灯才能显示");
-                        requestOverlay();
-                        return;
-                    }
-                    if (pv[0] != null) {
-                        pv[0].finish(0);
-                        pv[0] = null;
-                    }
-                    AmbientGlow g = new AmbientGlow(MainActivity.this);
-                    pv[0] = g;
-                    g.show();
-                    pvH.postDelayed(new Runnable() {
-                        @Override
-                        public void run() {
-                            if (pv[0] == g) g.setProgress(5, 10);
-                        }
-                    }, 260);
-                    // 只关自己这一盏：连续试看不同样式时，旧定时器不能把新灯掐掉
-                    pvH.postDelayed(new Runnable() {
-                        @Override
-                        public void run() {
-                            if (pv[0] == g) {
-                                g.finish(0);
-                                pv[0] = null;
-                            }
-                        }
-                    }, 8000);
-                    toast("氛围灯：" + AmbientGlow.STYLE_NAMES[Math.max(0, Math.min(AmbientGlow.STYLE_COUNT - 1, cfg.glowStyle))]
-                            + " · " + AmbientGlow.THEME_NAMES[Math.max(0, Math.min(2, cfg.glowTheme))]);
-                }
-            });
-            Ui.press(rowP);
-            c2.addView(rowP);
         }
         // v1.9.37：唤醒屏幕、自动解锁两项已按用户要求下线
         c2.addView(toggle("启动完成后回到桌面", "所有启动项拉起后回到车机桌面", cfg.goHomeAfter, new OnToggle() {

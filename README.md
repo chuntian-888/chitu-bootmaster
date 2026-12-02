@@ -16,8 +16,8 @@
 <p align="center">
   <img src="https://img.shields.io/badge/platform-Android%20x86%20%7C%208.0-0aa2c0?style=flat-square&logo=android&logoColor=white" alt="platform">
   <img src="https://img.shields.io/badge/client-%E8%BD%A6%E6%9C%BA%2012.3%22-7C3AED?style=flat-square" alt="client">
-  <a href="https://github.com/chuntian-888/chitu-bootmaster-releases/releases/latest"><img src="https://img.shields.io/badge/release-v1.9.139-EC4899?style=flat-square" alt="release"></a>
-  <a href="https://github.com/chuntian-888/chitu-bootmaster-releases/releases"><img src="https://img.shields.io/badge/versions-120-brightgreen?style=flat-square" alt="versions"></a>
+  <a href="https://github.com/chuntian-888/chitu-bootmaster-releases/releases/latest"><img src="https://img.shields.io/badge/release-v1.9.140-EC4899?style=flat-square" alt="release"></a>
+  <a href="https://github.com/chuntian-888/chitu-bootmaster-releases/releases"><img src="https://img.shields.io/badge/versions-121-brightgreen?style=flat-square" alt="versions"></a>
   <img src="https://img.shields.io/badge/size-0.45%20MB-FFB000?style=flat-square" alt="size">
   <img src="https://img.shields.io/badge/minSdk-21-4B5563?style=flat-square" alt="minSdk">
   <img src="https://img.shields.io/badge/build-Gradle%208.4-02303A?style=flat-square&logo=gradle&logoColor=white" alt="build">
@@ -50,7 +50,7 @@
 | 包名 | `com.chitu.bootmaster` |
 | 架构 | x86（32 位车机 / 模拟器） |
 | SDK | minSdk 21 · targetSdk 26 · compileSdk 33 |
-| 当前版本 | **v1.9.139（versionCode 150）** |
+| 当前版本 | **v1.9.140（versionCode 151）** |
 | 签名 | debug 证书（仅车机调试，不上架） |
 | 体积 | 439,904 字节 |
 
@@ -116,11 +116,12 @@
 
 ## 下载与安装
 
-**全部安装包都发在下载专区 [chitu-bootmaster-releases](https://github.com/chuntian-888/chitu-bootmaster-releases)** —— v1.2.0 到 v1.9.139 共 132 个 APK、131 个版本，点进去按版本号下附件即可，无需登录 GitHub。
+**全部安装包都发在下载专区 [chitu-bootmaster-releases](https://github.com/chuntian-888/chitu-bootmaster-releases)** —— v1.2.0 到 v1.9.140 共 133 个 APK、132 个版本，点进去按版本号下附件即可，无需登录 GitHub。
 
 | 文件 | 版本 | 体积 | 说明 |
 |---|---|---|---|
-| [chitu_v1.9.139_universal.apk](https://github.com/chuntian-888/chitu-bootmaster-releases/releases/tag/chitu-v1.9.139) | 1.9.139 (150) | 493,317 字节 | **当前版 · 通用包**，律动条重画：80 根、条宽 3px、缝 6.7px，条距压紧连成带；常态低伏、零星冲刺；暂停仍隐身 |
+| [chitu_v1.9.140_universal.apk](https://github.com/chuntian-888/chitu-bootmaster-releases/releases/tag/chitu-v1.9.140) | 1.9.140 (151) | 493,452 字节 | **当前版 · 通用包**，试看 8 秒挪进「外观」组、排在「方向与厚度」下：改完样式抬眼就能点亮，不用往下滚 |
+| [chitu_v1.9.139_universal.apk](https://github.com/chuntian-888/chitu-bootmaster-releases/releases/tag/chitu-v1.9.139) | 1.9.139 (150) | 493,317 字节 | 上一版 · 通用包，律动条重画：80 根、条宽 3px、缝 6.7px，条距压紧连成带；常态低伏、零星冲刺；暂停仍隐身 |
 | [chitu_v1.9.138_universal.apk](https://github.com/chuntian-888/chitu-bootmaster-releases/releases/tag/chitu-v1.9.138) | 1.9.138 (149) | 493,261 字节 | 上一版 · 通用包，暂停判据改看播放器真实状态：状态不是「正在播放」就算没歌，0.45s 后整块淡出，连基线都不画 |
 | [chitu_v1.9.137_universal.apk](https://github.com/chuntian-888/chitu-bootmaster-releases/releases/tag/chitu-v1.9.137) | 1.9.137 (148) | 492,407 字节 | 上一版 · 通用包，暂停即隐身：没放歌 0.9s 后整块淡出到完全不可见（连基线都不画），恢复播放立刻淡回；含频谱能量兜底 |
 | [chitu_v1.9.136_universal.apk](https://github.com/chuntian-888/chitu-bootmaster-releases/releases/tag/chitu-v1.9.136) | 1.9.136 (147) | 491,682 字节 | 四套 ABI 全带（x86 / x86_64 / armeabi-v7a / arm64-v8a）：车机、手机、模拟器一个包通吃 |

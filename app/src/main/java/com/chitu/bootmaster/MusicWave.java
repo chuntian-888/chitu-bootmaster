@@ -28,8 +28,8 @@ import android.view.View;
 
 public class MusicWave extends View implements Choreographer.FrameCallback {
 
-    /** 条数：写死 30 根，跟参考规格一致 */
-    public static final int BARS = 30;
+    /** 条数：v1.9.135 从 30 加到 48，节距从 26px 收到 16px，才有一排密实的细光条 */
+    public static final int BARS = 48;
 
     /** attack：30ms，一冲就到顶 */
     private static final float TAU_ATTACK = 0.030f;
@@ -41,18 +41,22 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
     /** 同时冲刺上限 */
     private static final int MAX_SPRINT = 3;
 
-    /** 条身渐变：白 → 冷白 → 淡蓝 → 蓝灰，从上到下 */
-    private static final int[] BAR_COLORS = {0xFFFFFFFF, 0xFFF6FAFF, 0xFFD3E3F7, 0xFF8FA6C4};
-    private static final float[] BAR_STOPS = {0f, 0.34f, 0.68f, 1f};
+    /** 条身渐变：顶端略带透明的白 → 冷白 → 淡蓝 → 半透明蓝灰（边缘不是死白，才不生硬） */
+    private static final int[] BAR_COLORS = {0xE8FFFFFF, 0xFFF6FBFF, 0xFFE4F1FF, 0xB8C8DDF4};
+    private static final float[] BAR_STOPS = {0f, 0.30f, 0.64f, 1f};
 
     private final Paint pBar = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint pGlow = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint pTop = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint pPeak = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint pSpark = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint pBody = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint pMist = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint pBase = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint pBasGlow = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF r = new RectF();
 
-    private Shader shBar, shGlow, shTop, shBaseH, shBaseGlow;
+    private Shader shBar, shGlow, shTop, shBaseH, shBaseGlow, shMist;
     private final PorterDuffXfermode screen = new PorterDuffXfermode(PorterDuff.Mode.SCREEN);
 
     private int w, h;
@@ -74,10 +78,15 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
     private final float[] glow = new float[BARS];    // 光晕当前 scale，落后于 hgt
     private final float[] target = new float[BARS];
     private final float[] peak = new float[BARS];    // 本次冲刺的目标高度
+    private final float[] peakHold = new float[BARS]; // v1.9.135：峰值残影（缓缓下落的一条白线）
+    private final float[] nb = new float[BARS];      // v1.9.135：被邻条带起来的次峰
     private final float[] hold = new float[BARS];    // 顶停留秒数（倒计时）
     private final float[] cool = new float[BARS];    // 冷却秒数
     private final boolean[] sprint = new boolean[BARS];
     private final boolean[] locked = new boolean[BARS];
+
+    /** 整体能量（16 段平均），用来让基线、底光跟着音乐呼吸 */
+    private float avgEn = 0f;
 
     private final java.util.Random rnd = new java.util.Random();
     private boolean running = false;
@@ -87,16 +96,19 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
     public MusicWave(Context c) {
         super(c);
         for (int i = 0; i < BARS; i++) {
-            // 常态：2.5% ~ 11%，看着就是底部一条不齐的短线
-            baseH[i] = 0.025f + rnd.nextFloat() * 0.085f;
-            amp[i] = 0.05f + rnd.nextFloat() * 0.10f;
-            f1[i] = 0.45f + rnd.nextFloat() * 0.65f;
-            f2[i] = 1.60f + rnd.nextFloat() * 1.70f;
-            ph1[i] = rnd.nextFloat() * 6.283f;
-            ph2[i] = rnd.nextFloat() * 6.283f;
+            // 常态：5% ~ 27%，彼此错开，一排看过去就有起伏（太矮的话整排像针脚）
+            baseH[i] = 0.050f + rnd.nextFloat() * 0.220f;
+            amp[i] = 0.060f + rnd.nextFloat() * 0.130f;
+            // v1.9.135：相位改成「随 i 线性偏移」，整排走的是同一道行波，像水面推过去；
+            // 原来每根相位全随机，看着是各顾各地抖，这也是「呆呆的」的一部分原因
+            f1[i] = 0.58f + rnd.nextFloat() * 0.22f;
+            f2[i] = 1.85f + rnd.nextFloat() * 0.35f;
+            ph1[i] = i * 0.42f + rnd.nextFloat() * 0.12f;
+            ph2[i] = i * 0.95f + rnd.nextFloat() * 0.20f;
             hgt[i] = baseH[i];
             glow[i] = baseH[i];
             target[i] = baseH[i];
+            peakHold[i] = baseH[i];
         }
     }
 
@@ -111,7 +123,8 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
         blockW = Math.min(w, MAX_BLOCK);
         blockL = (w - blockW) / 2f;
         pitch = blockW / (float) BARS;
-        barW = Math.max(2.5f, Math.min(9f, pitch * 0.48f));
+        // v1.9.135：48 根细线 —— 节距 24%、2.6~5.6px，条有厚度，边缘靠雾层和半透明顶端柔化
+        barW = Math.max(2.6f, Math.min(5.6f, pitch * 0.24f));
         buildShaders();
     }
 
@@ -128,6 +141,11 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
         shTop = new RadialGradient(0, 0, Math.max(10f, barW * 3.4f),
                 new int[]{0xCCFFFFFF, 0x44CFE4FF, 0x00000000}, new float[]{0f, 0.32f, 1f},
                 Shader.TileMode.CLAMP);
+
+        // 雾层（v1.9.135）：比条宽一倍多的横向柔光，中心亮、两侧透明，用来把细条连成光带
+        shMist = new LinearGradient(-pitch * 0.80f, 0, pitch * 0.80f, 0,
+                new int[]{0x00CFE4FF, 0x3DFFFFFF, 0x62EAF4FF, 0x3DFFFFFF, 0x00CFE4FF},
+                new float[]{0f, 0.22f, 0.5f, 0.78f, 1f}, Shader.TileMode.CLAMP);
 
         // 基线：1px 亮芯，两端淡出；上下几条极淡的辉线当外发光
         shBaseH = new LinearGradient(0, 0, blockW, 0,
@@ -181,6 +199,18 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
         t += dt;
         boolean playing = AudioPulse.musicPlaying;
 
+        // v1.9.135：整体能量（16 段平均），做慢跟随，给基线和底光一点呼吸
+        float sum = 0f;
+        for (int b = 0; b < AudioPulse.BAND_COUNT; b++) {
+            float e = AudioPulse.bands[b];
+            sum += (e > 1f ? 1f : (e < 0f ? 0f : e));
+        }
+        float avg = sum / AudioPulse.BAND_COUNT;
+        avgEn += (avg - avgEn) * (1f - (float) Math.exp(-dt / 0.18f));
+        // 邻条次峰按 0.28s 的时间常数退下去
+        float nbK = (float) Math.exp(-dt / 0.28f);
+        for (int i = 0; i < BARS; i++) nb[i] *= nbK;
+
         // 占位统计：冲刺中、顶停中，以及还没落干净的（>30% 高）都算，这样屏幕上永远最多 3 根显眼的
         int active = 0;
         for (int i = 0; i < BARS; i++) {
@@ -194,8 +224,9 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
             float br = amp[i] * (0.62f * (float) Math.sin(t * f1[i] * 6.283f + ph1[i])
                     + 0.38f * (float) Math.sin(t * f2[i] * 6.283f + ph2[i]));
             float idle = baseH[i] + br;
+            if (nb[i] > idle) idle = nb[i];            // v1.9.135：邻条冲刺时把这边也带起来一点
             if (idle < 0.012f) idle = 0.012f;
-            if (idle > 0.16f) idle = 0.16f;
+            if (idle > 0.40f) idle = 0.40f;
 
             if (sprint[i]) {
                 target[i] = peak[i];
@@ -218,12 +249,15 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
                 if (cool[i] > 0f) cool[i] -= dt;
                 // 冷却完了才抽奖；有歌在放才跳，暂停就只剩呼吸
                 if (playing && cool[i] <= 0f && active < MAX_SPRINT && hgt[i] < 0.30f) {
-                    float p = (0.0013f + en * 0.0060f) * dt * 60f;
+                    float p = (0.0026f + en * 0.0090f) * dt * 60f;
                     if (rnd.nextFloat() < p) {
                         sprint[i] = true;
                         locked[i] = false;
                         peak[i] = 0.55f + rnd.nextFloat() * 0.42f;  // 0.55~0.97
                         active++;
+                        // v1.9.135：把左右相邻各带起一小截，跳起来是「一簇」不是孤零零一根
+                        if (i > 0) nb[i - 1] = Math.max(nb[i - 1], peak[i] * 0.42f);
+                        if (i < BARS - 1) nb[i + 1] = Math.max(nb[i + 1], peak[i] * 0.42f);
                     }
                 }
             }
@@ -239,6 +273,14 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
             float tauG = tau * GLOW_LAG;
             glow[i] += (hgt[i] - glow[i]) * (1f - (float) Math.exp(-dt / tauG));
             if (glow[i] < 0.004f) glow[i] = 0.004f;
+
+            // —— v1.9.135：峰值残影，一碰到新高就顶到那儿，然后每秒落 0.42 ——
+            if (hgt[i] >= peakHold[i]) {
+                peakHold[i] = hgt[i];
+            } else {
+                peakHold[i] -= dt * 0.42f;
+                if (peakHold[i] < hgt[i]) peakHold[i] = hgt[i];
+            }
         }
     }
 
@@ -266,11 +308,21 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
 
         // 基线所在的那条 y：贴底留 1px 余量，免得沉到屏幕最末一行被切掉
         float lineY = flip ? 1f : h - 1f;
+        float dir = flip ? -1f : 1f;      // 从基线往屏幕内侧的方向
 
-        // —— 基线：始终不动 ——
+        // v1.9.135：底光 —— 贴着基线一条横向柔光，跟着整体能量变亮，音乐一响底座先亮
+        pBasGlow.setShader(shBaseGlow);
+        int ga = (int) ((0.10f + 0.44f * avgEn) * 255f);
+        if (ga > 128) ga = 128;
+        pBasGlow.setAlpha(ga);
+        float gTop = lineY - dir * 14f;
+        r.set(blockL, Math.min(lineY, gTop), blockL + blockW, Math.max(lineY, gTop));
+        canvas.drawRect(r, pBasGlow);
+
+        // —— 基线 ——
         canvas.save();
         canvas.translate(blockL, 0);
-        drawBaseline(canvas, lineY);
+        drawBaseline(canvas, lineY, avgEn);
         canvas.restore();
 
         // 整块放进一个离屏层，光晕才能用 SCREEN 跟条身叠在一起
@@ -286,54 +338,105 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
         pGlow.setXfermode(screen);
         pGlow.setShader(shGlow);
         for (int i = 0; i < n; i++) {
-            float cx = blockL + (i + 0.5f) * pitch;
             float s = glow[i];
             if (s <= 0.006f) continue;
-            float alpha = 0.24f + s * 0.50f;      // 0.24 + 当前高度 × 0.5
-            if (alpha > 0.85f) alpha = 0.85f;
+            float cx = blockL + (i + 0.5f) * pitch;
+            float ex = envelope(i);
+            float alpha = (0.22f + s * 0.66f) * ex;
+            if (alpha > 0.82f) alpha = 0.82f;
             pGlow.setAlpha((int) (alpha * 255f));
             canvas.save();
             canvas.translate(cx, baseY);
             canvas.scale(1f, s);
-            float gw = barW * 3.0f;
+            float gw = barW * 3.4f;      // 比条宽 3 倍多，条周围有一圈柔光，细条才不生硬
             r.set(-gw / 2f, -h, gw / 2f, 0);
             canvas.drawRect(r, pGlow);
             canvas.restore();
         }
         pGlow.setXfermode(null);
 
-        // —— 实条：圆角 2px、四色渐变、只靠 scaleY 伸缩 ——
-        pBar.setShader(shBar);
-        pBar.setAlpha(255);
+        // —— 雾层：每根条背后铺一块「比条宽一倍多」的极淡光雾，把条与条之间的缝补上 ——
+        // v1.9.135：雾要用横向渐变（中心亮、两侧淡），实心矩形会在相邻雾柱之间留一道硬边，
+        // 看着像一片片玻璃片；渐变的雾叠起来才是连续的柔光带。
+        pMist.setShader(shMist);
         for (int i = 0; i < n; i++) {
-            float cx = blockL + (i + 0.5f) * pitch;
             float s = hgt[i];
+            if (s <= 0.02f) continue;
+            float cx = blockL + (i + 0.5f) * pitch;
+            float ex = envelope(i);
+            pMist.setAlpha((int) ((0.16f + 0.42f * s) * ex * 255f));
+            canvas.save();
+            canvas.translate(cx, baseY);
+            canvas.scale(1f, s);
+            r.set(-pitch * 0.80f, -h, pitch * 0.80f, 0);
+            canvas.drawRect(r, pMist);
+            canvas.restore();
+        }
+        pMist.setShader(null);
+
+        // —— 实条：细光条 + 压缩渐变 + 两侧淡描边（做出柔光边）——
+        // v1.9.135：去掉原来的「1px 白针尖」（放大后就是一颗方头，显呆），
+        // 改成每根条画两遍：宽而淡的一层当辉光边、窄而实的一层当条身，细条才有「发光」而不是「针」。
+        pBar.setShader(shBar);
+        for (int i = 0; i < n; i++) {
+            float s = hgt[i];
+            if (s <= 0.004f) continue;
+            float cx = blockL + (i + 0.5f) * pitch;
+            float ex = envelope(i);
+            float lv = 0.52f + 0.48f * Math.min(1f, s * 2.0f);
+            int a = (int) (255f * lv * ex);
+
+            // 外圈：宽 1.9 倍、alpha 只有三成，像条身上糊了一层柔光
+            pBar.setAlpha((int) (a * 0.30f));
+            canvas.save();
+            canvas.translate(cx, baseY);
+            canvas.scale(1f, s);
+            r.set(-barW * 0.95f, -h, barW * 0.95f, 0);
+            canvas.drawRect(r, pBar);
+            canvas.restore();
+
+            // 条身：窄、实
+            pBar.setAlpha(a);
             canvas.save();
             canvas.translate(cx, baseY);
             canvas.scale(1f, s);
             r.set(-barW / 2f, -h, barW / 2f, 0);
-            canvas.drawRoundRect(r, 2f, 2f, pBar);
+            canvas.drawRect(r, pBar);
             canvas.restore();
         }
 
-        // —— 顶端溢光：长条顶上一团柔光，短条几乎没有 ——
+        // —— 峰值残影：条顶上方一条更亮的细白线，缓缓往下淌（电平表的标志性细节）——
+        pPeak.setColor(0xFFFFFFFF);
+        for (int i = 0; i < n; i++) {
+            float ph = peakHold[i];
+            float gap = ph - hgt[i];
+            if (gap < 0.035f || ph < 0.16f) continue;
+            float cx = blockL + (i + 0.5f) * pitch;
+            float ex = envelope(i);
+            float a = gap * 0.95f;
+            if (a > 0.55f) a = 0.55f;
+            pPeak.setAlpha((int) (a * ex * 255f));
+            float py = baseY - h * ph;
+            canvas.drawRect(cx - barW / 2f, py - 0.9f, cx + barW / 2f, py + 0.9f, pPeak);
+        }
+
+        // —— 顶端高光：一颗小亮核 + 一圈柔光，条越高越亮越大；短条也有头，不至于糊成一道线 ——
         pTop.setShader(shTop);
-        float tr = Math.max(10f, barW * 3.4f);
+        pSpark.setColor(0xFFFFFFFF);
         for (int i = 0; i < n; i++) {
             float s = hgt[i];
-            if (s < 0.42f) continue;
-            float a = (s - 0.42f) / 0.55f;
-            if (a > 1f) a = 1f;
-            a = a * a;                            // 短条基本不留光
-            pTop.setAlpha((int) (a * 0.9f * 255f));
             float cx = blockL + (i + 0.5f) * pitch;
+            float ex = envelope(i);
             float ty = baseY - h * s;
-            canvas.save();
-            canvas.translate(cx, ty);
-            r.set(-tr, -tr, tr, tr);
+            float a = (0.46f + 0.54f * Math.min(1f, s * 2.2f)) * ex;
+            pTop.setAlpha((int) (a * 0.72f * 255f));
+            float rad = 4.0f + 3.8f * s;
+            r.set(cx - rad, ty - rad, cx + rad, ty + rad);
             canvas.drawRect(r, pTop);
-            canvas.restore();
+            pSpark.setAlpha((int) (a * 0.95f * 255f));
+            canvas.drawCircle(cx, ty, 1.7f + 1.3f * s, pSpark);
         }
+        pTop.setShader(null);
 
         canvas.restoreToCount(layer);
 
@@ -344,12 +447,18 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
         canvas.restore();
     }
 
-    private void drawBaseline(Canvas canvas, float y) {
+    /** v1.9.135：横向柔光包络 —— 中间最亮、两端 68%，整排才不像一条均匀的条形码 */
+    private float envelope(int i) {
+        float pos = i / (float) (BARS - 1);
+        return 0.68f + 0.32f * (float) Math.cos((pos - 0.5f) * 3.14159f);
+    }
+
+    private void drawBaseline(Canvas canvas, float y, float en) {
         pBasGlow.setShader(shBaseGlow);
-        pBasGlow.setAlpha(90);
+        pBasGlow.setAlpha((int) ((62 + 40 * en) * 1f));
         r.set(0, y - 4f, blockW, y + 4f);
         canvas.drawRect(r, pBasGlow);
-        pBasGlow.setAlpha(44);
+        pBasGlow.setAlpha((int) ((32 + 24 * en) * 1f));
         r.set(0, y - 7f, blockW, y + 7f);
         canvas.drawRect(r, pBasGlow);
         drawBaselineCore(canvas, y);

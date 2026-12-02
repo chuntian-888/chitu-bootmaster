@@ -33,6 +33,18 @@ public final class AudioPulse {
 
     private static volatile boolean running = false;
     private static AudioManager am;
+
+    /** v1.9.138：AudioPlaybackConfiguration.PLAYER_STATE_STARTED 的取值，反射取一次 */
+    private static final int STATE_STARTED = resolveStartedState();
+
+    private static int resolveStartedState() {
+        try {
+            return android.media.AudioPlaybackConfiguration.class
+                    .getField("PLAYER_STATE_STARTED").getInt(null);
+        } catch (Throwable t) {
+            return 3;
+        }
+    }
     private static Visualizer vis;
     private static float targetL = 0f, targetB = 0f;
     private static float envL = 0f, envB = 0f;
@@ -169,12 +181,45 @@ public final class AudioPulse {
 
     private static void tick() {
         boolean playing = false;
+        // v1.9.138：主判据换成「有没有一个媒体用途的播放器真的在 STARTED」。
+        // isMusicActive() 只看音频轨是否活跃——很多播放器暂停时不释放 AudioTrack，
+        // 它照样返回 true，于是暂停后律动条还在跳。播放配置能区分 STARTED / PAUSED。
+        boolean fromConfig = false;
         try {
-            playing = am != null && am.isMusicActive();
+            java.util.List<android.media.AudioPlaybackConfiguration> cfgs = am.getActivePlaybackConfigurations();
+            if (cfgs != null && !cfgs.isEmpty()) {
+                boolean hasMedia = false, started = false;
+                for (android.media.AudioPlaybackConfiguration c : cfgs) {
+                    try {
+                        android.media.AudioAttributes aa = c.getAudioAttributes();
+                        int usage = aa != null ? aa.getUsage() : -1;
+                        if (usage == android.media.AudioAttributes.USAGE_MEDIA
+                                || usage == android.media.AudioAttributes.USAGE_UNKNOWN) {
+                            hasMedia = true;
+                            int ps = -1;
+                            try {
+                                java.lang.reflect.Method m = c.getClass().getMethod("getPlayerState");
+                                Object v = m.invoke(c);
+                                if (v instanceof Integer) ps = (Integer) v;
+                            } catch (Throwable ignore) { }
+                            if (ps == STATE_STARTED) started = true;
+                        }
+                    } catch (Throwable ignore) { }
+                }
+                if (hasMedia) {
+                    playing = started;
+                    fromConfig = true;
+                }
+            }
         } catch (Throwable ignore) { }
+        if (!fromConfig) {
+            try {
+                playing = am != null && am.isMusicActive();
+            } catch (Throwable ignore) { }
+        }
 
-        // v1.9.137 兜底：有些系统（模拟器、部分车机）isMusicActive 恒为 true，
-        // 单靠它会让「暂停了还在跳」。有真频谱时，能量长时间为 0 就按「没放」算。
+        // v1.9.137 兜底：有些系统（模拟器、部分车机）上面的判据都不准，
+        // 有真频谱时，能量长期为 0 就按「没放」算。
         if (playing && visualizerOk) {
             if (targetL > 0.004f || targetB > 0.004f) {
                 silentT = 0f;

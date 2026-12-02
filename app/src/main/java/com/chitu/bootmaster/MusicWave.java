@@ -90,7 +90,7 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
 
     /** v1.9.137：整块的可见度。没在放歌就淡到 0（连基线都不画），也就是「隐身」 */
     private float vis = 1f;
-    /** 连续没歌的时长（秒）：留 0.9s 缓冲，切歌/短暂中断不至于立刻闪没 */
+    /** 连续没歌的时长（秒）：留 0.45s 缓冲，切歌/短暂中断不至于立刻闪没 */
     private float quietT = 0f;
 
     private final java.util.Random rnd = new java.util.Random();
@@ -210,9 +210,9 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
         } else {
             quietT += dt;
         }
-        boolean gate = playing || quietT < 0.9f;      // 「仍在放」的宽限窗口
+        boolean gate = playing || quietT < 0.45f;      // 「仍在放」的宽限窗口
         float visT = gate ? 1f : 0f;
-        float kV = 1f - (float) Math.exp(-dt / (visT > vis ? 0.16f : 0.26f));
+        float kV = 1f - (float) Math.exp(-dt / (visT > vis ? 0.16f : 0.20f));
         vis += (visT - vis) * kV;
         if (vis < 0.006f) vis = 0f;
 

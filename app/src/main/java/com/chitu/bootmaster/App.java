@@ -24,6 +24,8 @@ public class App extends Application {
         Logger.i("应用启动 v" + BuildConfig.VERSION_NAME + "（code " + BuildConfig.VERSION_CODE + "）");
         // v1.9.126：底部频谱柱常驻 —— 只要本应用在跑就挂着，播放时随音乐摆、暂停落回一条线
         MusicWaveOverlay.sync(this);
+        // v1.9.148：跟着歌换色 —— 进程在跑就一直问「现在放的是哪首」，切歌就重读封面
+        CoverFollower.start(this);
     }
 
     public static Context ctx() {

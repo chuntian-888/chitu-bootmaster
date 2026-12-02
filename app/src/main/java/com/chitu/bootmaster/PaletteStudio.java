@@ -504,6 +504,7 @@ public final class PaletteStudio {
                 c2.glowPreset = -1;
                 c2.save(act);
                 AmbientGlow.setCustomFromHex(c2.glowCustom);
+                AmbientGlow.applyCustomPalette(colors);   // v1.9.148：桌面那盏也当场换
                 MusicWaveOverlay.refreshPalette(act);   // v1.9.146：底部律动条同步换色
                 if (applied != null) applied.on(colors);
                 ToastChip.show(act, "已套用这 3 个颜色");
@@ -566,6 +567,7 @@ public final class PaletteStudio {
                             c2.glowPreset = -1;
                             c2.save(act);
                             AmbientGlow.setCustomFromHex(c2.glowCustom);
+                            AmbientGlow.applyCustomPalette(cs);   // v1.9.148：桌面那盏也当场换
                             MusicWaveOverlay.refreshPalette(act);   // v1.9.146：底部律动条同步换色
                             if (applied != null) applied.on(cs);
                             ToastChip.show(act, "已套用你调的三色");
@@ -632,6 +634,7 @@ public final class PaletteStudio {
                 c2.glowPreset = -1;
                 c2.save(act);
                 AmbientGlow.setCustomFromHex(c2.glowCustom);
+                AmbientGlow.applyCustomPalette(cs);   // v1.9.148：桌面那盏也当场换
                 MusicWaveOverlay.refreshPalette(act);   // v1.9.146：底部律动条同步换色
                 if (applied != null) applied.on(cs);
                 ToastChip.show(act, "已套用封面取到的三色");

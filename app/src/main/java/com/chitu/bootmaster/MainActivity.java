@@ -1112,6 +1112,14 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+{"1.9.148", "跟着歌换色：切下一首，灯自己就变了，不用再点「从专辑封面取色」。\n"
+                    + "· 设置页「颜色自定义专区」下面多了一个开关「跟着当前歌曲换色」，打开就行，不用手动点取色\n"
+                    + "· 每 1.5 秒问一次系统「现在放的是哪首」，歌名或歌手一变就去读新封面；切歌那一下会等 600ms，等播放器把封面补上再取\n"
+                    + "· 取色规则还是 12 个色相桶取前三、饱和与亮度托一档，一首歌一套三色，跟手动点出来的完全一样\n"
+                    + "· 只改「我的配色」这三色，不动你现在选的配色和样式；没挑过「我的配色」的人不会被强行塞颜色\n"
+                    + "· 换色当场生效：桌面上已经挂着的那盏氛围灯、底部律动条一起换，不用重启 App、不用重开浮窗\n"
+                    + "· 手动在探索 / 收藏 / 手动调色 / 封面取色里挑的色会先留住，等下一首再接管\n"
+                    + "· 后台每 1.5 秒一次 Binder 查询，没开这个开关就整段跳过\n"},
 {"1.9.147", "图标换成「白车 + 蓝天」：车还是那台赤兔，只把底换了。\n"
                     + "· 底子从原来的深蓝黑柔光改成从上到下的蓝天渐变：顶上深蓝 #093468，中间 #2575B7，底下浅蓝 #70B6E6\n"
                     + "· 车按画板 78% 摆正居中，前脸朝左、原车的黑白轮毂和格栅一块没动\n"
@@ -4175,6 +4183,10 @@ public class MainActivity extends Activity {
                                 save();
                                 // v1.9.146：底部律动条只有「我的配色」才染色，选回预设即退回冷白
                                 MusicWaveOverlay.setPalette(k == AmbientGlow.CUSTOM_INDEX ? AmbientGlow.customPalette : null);
+                                // v1.9.148：切到「我的配色」时，桌面上已经挂着的那盏也立刻换过去
+                                if (k == AmbientGlow.CUSTOM_INDEX && AmbientGlow.customPalette != null) {
+                                    AmbientGlow.applyCustomPalette(AmbientGlow.customPalette);
+                                }
                                 refreshGlowPreview();
                                 toast("氛围灯配色：" + AmbientGlow.THEME_NAMES[k]);
                                 d.dismiss();
@@ -4221,6 +4233,10 @@ public class MainActivity extends Activity {
                             }
                             if (glowValPreset != null) glowValPreset.setText("自定义");
                             save();
+                            // v1.9.148：手动挑的这套当场生效；把跟随的起点对齐到当前这首，
+                            // 免得刚挑完就被同一首歌重新覆盖回去
+                            AmbientGlow.applyCustomPalette(colors);
+                            CoverFollower.markHandled(MainActivity.this);
                             refreshGlowPreview();
                             toast("我的配色已更新");
                         }
@@ -4229,6 +4245,50 @@ public class MainActivity extends Activity {
             });
             Ui.press(rowP);
             c2.addView(rowP);
+        }
+        // v1.9.148：跟着当前歌曲换色 —— 切歌就重读封面，不用再手动点「从专辑封面取色」
+        {
+            LinearLayout rowF = Ui.row(this);
+            rowF.setPadding(0, Ui.px(10), 0, Ui.px(10));
+            LinearLayout boxF = new LinearLayout(this);
+            boxF.setOrientation(LinearLayout.VERTICAL);
+            boxF.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+            boxF.addView(Ui.text(this, "跟着当前歌曲换色", 24, Ui.TEXT, false));
+            TextView subF = Ui.text(this, "开着就不用管了：播放器切下一首，我重读新封面的三色，氛围灯、底部律动条当场跟着换；要先选「我的配色」才看得到。", 17, Ui.TEXT_SUB, false);
+            Ui.marginTop(subF, 4);
+            boxF.addView(subF);
+            rowF.addView(boxF);
+            final ToggleView swF = makeToggle(cfg.followCover);
+            swF.setOnChecked(new ToggleView.OnChecked() {
+                @Override
+                public void onChecked(boolean isChecked) {
+                    cfg.followCover = isChecked;
+                    save();
+                    CoverFollower.start(MainActivity.this);
+                    CoverFollower.refresh();
+                    if (!isChecked) {
+                        toast("已关闭：切歌不再自动换色");
+                        return;
+                    }
+                    if (cfg.glowTheme != AmbientGlow.CUSTOM_INDEX) {
+                        toast("已开启，但氛围灯配色还不是「我的配色」，先切过去才看得到效果");
+                        return;
+                    }
+                    toast("已开启，先按当前这首取一次色");
+                    CoverFollower.pullNow(MainActivity.this, new Runnable() {
+                        @Override
+                        public void run() {
+                            refreshGlowPreview();
+                            if (glowValCustom != null && AmbientGlow.customPalette != null) {
+                                glowValCustom.setText("我的配色");
+                            }
+                        }
+                    });
+                }
+            });
+            rowF.addView(swF);
+            Ui.press(rowF);
+            c2.addView(rowF);
         }
         // v1.9.118：氛围灯样式（11 种，点开列表选，副标题跟着换说明）
         {

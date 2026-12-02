@@ -26,6 +26,8 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
 
+import java.util.ArrayList;
+
 /**
  * 启动过程「屏幕氛围灯」—— 沿屏幕边框跑一圈的那条光带。
  *
@@ -115,6 +117,32 @@ public class AmbientGlow {
         System.arraycopy(tmp, 0, out, 0, n);
         customPalette = out;
     }
+
+    // ---------------- v1.9.148：让「跟着歌换色」能改到已经挂在桌面上的那盏灯 ----------------
+
+    /** 当前活着的 GlowView（桌面全屏那盏 + 试看预览）；换色时统一替换色板 */
+    private static final ArrayList<GlowView> LIVE = new ArrayList<GlowView>();
+
+    static void register(GlowView v) {
+        if (v == null) return;
+        synchronized (LIVE) {
+            if (!LIVE.contains(v)) LIVE.add(v);
+        }
+    }
+
+    static void unregister(GlowView v) {
+        synchronized (LIVE) {
+            LIVE.remove(v);
+        }
+    }
+
+    /** 换了「我的配色」的三色：所有在显示的灯当场换色，不用重启 App / 重开浮窗 */
+    public static void applyCustomPalette(int[] src) {
+        synchronized (LIVE) {
+            for (GlowView v : LIVE) v.setPaletteSrc(src);
+        }
+    }
+
     public static final String[] THEME_NAMES = {"极光", "霓虹", "单色紫", "雾蓝", "冷白", "紫蓝", "蓝紫青绿", "我的配色"};
     /** 每套配色一句说明，选择列表里跟在名字后面 */
     public static final String[] THEME_DESC = {
@@ -283,6 +311,7 @@ public class AmbientGlow {
         lp.gravity = Gravity.TOP | Gravity.START;
         wm.addView(view, lp);
         added = true;
+        register(view);   // v1.9.148：登记进来，切歌换色时能直接改到这一盏
         Logger.i("启动氛围灯已显示（样式 " + STYLE_NAMES[Math.max(0, Math.min(STYLE_COUNT - 1, style))]
                 + "，配色 " + THEME_NAMES[Math.max(0, Math.min(2, theme))]
                 + "，计算层 " + GlowCore.version() + "）");
@@ -312,6 +341,7 @@ public class AmbientGlow {
                     wm.removeView(view);
                 } catch (Exception ignored) {
                 }
+                unregister(view);
                 view = null;
                 added = false;
             }
@@ -355,7 +385,8 @@ public class AmbientGlow {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
         /** ADD 混合：光叠加进画面，越叠越亮；普通覆盖会把颜色压成灰 */
         private final PorterDuffXfermode add = new PorterDuffXfermode(PorterDuff.Mode.ADD);
-        private final int[] palette;
+        /** v1.9.148：跟着歌换色要能替换，所以不再是 final；引用整体换掉，绘制时读一次即可 */
+        private volatile int[] palette;
         private final int style;
         /** 本样式的峰值倍率（见 STYLE_GAIN） */
         private final float gain;
@@ -417,6 +448,15 @@ public class AmbientGlow {
             if (hsv[1] < 0.22f) hsv[1] = 0.22f;             // 别压成灰
             if (hsv[2] < 0.90f) hsv[2] = 0.90f;            // 明度抬上来，光才通透
             return Color.HSVToColor(hsv) & 0x00FFFFFF;
+        }
+
+        /** v1.9.148：换歌换色时整块换掉色板；不复用旧数组，避免绘制中途读到半新半旧 */
+        void setPaletteSrc(int[] src) {
+            if (src == null || src.length < 3) return;
+            int[] np = new int[src.length];
+            for (int i = 0; i < src.length; i++) np[i] = 0xFF000000 | lift(src[i]);
+            palette = np;
+            postInvalidate();
         }
 
         void setProgress(int cur, int total) {

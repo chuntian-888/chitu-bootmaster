@@ -110,6 +110,8 @@ public class MainActivity extends Activity {
     private Config cfg;
     /** v1.9.118：高级设置里三行氛围灯的取值文本，套用「风格」后要同步刷新，所以提到字段 */
     private TextView glowValTheme, glowValStyle, glowSubStyle, glowValPreset;
+    /** v1.9.143：颜色自定义专区的取值文本（当前选中的三色 hex） */
+    private TextView glowValCustom;
     // v1.9.134：选「律动 / 律动波」自动开音乐律动时，把这个开关的视觉也同步过来，
     // 否则配置文件里已经 true、界面上还是灰的，看着像没开
     private ToggleView swMusicPulse;
@@ -158,6 +160,7 @@ public class MainActivity extends Activity {
         Fonts.init(this);
         Logger.init(this);
         cfg = Config.load(this);
+        AmbientGlow.setCustomFromHex(cfg.glowCustom);
         // v1.9.125：音乐律动开关跟着配置走，打开就把采样器拉起来（幂等）
         AmbientGlow.pulseEnabled = cfg.musicPulse;
         if (cfg.musicPulse) {
@@ -1109,6 +1112,14 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+            {"1.9.143", "这一版加了「颜色自定义专区」：氛围灯第 8 套配色，你自己挑。\n"
+                    + "· 入口在「高级设置 · 外观」组，紧跟在「氛围灯配色」下面，一行点开就是色板页\n"
+                    + "· 14 套三色现成配色：黑卡 + 三颗扣在一起的圆点，右边 ＋ 收进收藏；每页 8 套，下方「上一组 / 下一组」翻页，一屏看全不用滚\n"
+                    + "· 收藏页：点卡片直接套用，✕ 移除；最多 24 套，写进配置，重启还在\n"
+                    + "· 「从专辑封面取色」：读正在播放那首歌的封面，量化成 12 个色相桶取前三，再把饱和、亮度托一下，取完先给你看一眼三颗再决定用不用\n"
+                    + "· 「手动调色」：12 色相 × 4 档明度，点 3 下依次定第 1/2/3 个颜色，饱和度压在 0.30~0.56，不出霓虹\n"
+                    + "· 选中即生效：写进「氛围灯配色 · 我的配色」，预览立刻换，原来那 7 套一点没动\n"
+                    + "· 顺带修了个老毛病：弹窗「内容超过一屏就内部滚动」其实一直没真生效（量宽度时窗口还没排版就返回了），长列表不会再顶到按钮上\n"},
             {"1.9.142", "核心是两件：让「暂停」真的停，让条长得像样。\n"
                     + "· 修根：上一版加的「媒体会话」判据其实一直没生效（上下文没赋值，永远查不到会话），所以汽水一暂停还是跳；现在补上了，实测暂停 0.7 秒判据就转 false、0.3 秒隐没\n"
                     + "· 判据改成 200ms 一问并缓存，不再每 40ms 打一次 Binder，车机上更省更稳\n"
@@ -3876,8 +3887,10 @@ public class MainActivity extends Activity {
     private android.view.View glowThemeChip(int theme) {
         FrameLayout chip = new FrameLayout(this);
         android.view.View inner = new android.view.View(this);
-        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                AmbientGlow.THEMES[Math.max(0, Math.min(AmbientGlow.THEMES.length - 1, theme))]);
+        int idx = Math.max(0, Math.min(AmbientGlow.THEMES.length - 1, theme));
+        int[] src = AmbientGlow.THEMES[idx];
+        if (theme == AmbientGlow.CUSTOM_INDEX && AmbientGlow.customPalette != null) src = AmbientGlow.customPalette;
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, src);
         g.setCornerRadius(Ui.px(9));
         inner.setBackground(g);
         chip.addView(inner, new FrameLayout.LayoutParams(Ui.px(52), Ui.px(32)));
@@ -4107,12 +4120,12 @@ public class MainActivity extends Activity {
             boxT.setOrientation(LinearLayout.VERTICAL);
             boxT.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
             boxT.addView(Ui.text(this, "氛围灯配色", 24, Ui.TEXT, false));
-            TextView subT = Ui.text(this, "7 套低饱和取色，和样式各调各的", 17, Ui.TEXT_SUB, false);
+            TextView subT = Ui.text(this, "7 套预设 + 我的配色，和样式各调各的", 17, Ui.TEXT_SUB, false);
             Ui.marginTop(subT, 4);
             boxT.addView(subT);
             rowT.addView(boxT);
             final int t0 = Math.max(0, Math.min(AmbientGlow.THEME_NAMES.length - 1, cfg.glowTheme));
-            final TextView valT = Ui.text(this, AmbientGlow.THEME_NAMES[t0], 19, 0xFFC9B6FF, true);
+            final TextView valT = Ui.text(this, (t0 == AmbientGlow.CUSTOM_INDEX && AmbientGlow.customPalette == null) ? "我的配色 · 未设置" : AmbientGlow.THEME_NAMES[t0], 19, 0xFFC9B6FF, true);
             glowValTheme = valT;
             valT.setBackground(Ui.pill(0x1F8B5CF6, 0x598B5CF6));
             valT.setPadding(Ui.px(16), Ui.px(7), Ui.px(16), Ui.px(8));
@@ -4126,6 +4139,10 @@ public class MainActivity extends Activity {
                                 glowThemeChip(i), new Dlg.OnIndex() {
                             @Override
                             public void on(int k) {
+                                if (k == AmbientGlow.CUSTOM_INDEX && AmbientGlow.customPalette == null) {
+                                    toast("先去下面的「颜色自定义专区」挑一套三色");
+                                    return;
+                                }
                                 cfg.glowTheme = k;
                                 cfg.glowPreset = -1;
                                 valT.setText(AmbientGlow.THEME_NAMES[k]);
@@ -4142,6 +4159,49 @@ public class MainActivity extends Activity {
             });
             Ui.press(rowT);
             c2.addView(rowT);
+        }
+        // v1.9.143：颜色自定义专区 —— 三色卡探索 / 收藏 / 从专辑封面取色
+        {
+            LinearLayout rowP = Ui.row(this);
+            rowP.setPadding(0, Ui.px(12), 0, Ui.px(12));
+            LinearLayout boxP = new LinearLayout(this);
+            boxP.setOrientation(LinearLayout.VERTICAL);
+            boxP.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+            boxP.addView(Ui.text(this, "颜色自定义专区", 24, Ui.TEXT, false));
+            TextView subP = Ui.text(this, "挑一套三色，或让专辑封面自己长出来，存成「我的配色」", 17, Ui.TEXT_SUB, false);
+            Ui.marginTop(subP, 4);
+            boxP.addView(subP);
+            rowP.addView(boxP);
+            final int[] cst = PaletteStudio.parse(cfg.glowCustom);
+            final TextView valP = Ui.text(this, cst == null ? "未挑选" : "我的配色", 19, 0xFFC9B6FF, true);
+            glowValCustom = valP;
+            valP.setBackground(Ui.pill(0x1F8B5CF6, 0x598B5CF6));
+            valP.setPadding(Ui.px(16), Ui.px(7), Ui.px(16), Ui.px(8));
+            rowP.addView(valP);
+            rowP.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    PaletteStudio.open(MainActivity.this, cfg.glowCustom, new PaletteStudio.Applied() {
+                        @Override
+                        public void on(int[] colors) {
+                            // 专区里已经写过盘，这里把主界面这份 cfg 同步好再存一次
+                            cfg.glowTheme = AmbientGlow.CUSTOM_INDEX;
+                            cfg.glowCustom = PaletteStudio.toHex(colors);
+                            cfg.glowPreset = -1;
+                            valP.setText("我的配色");
+                            if (glowValTheme != null) {
+                                glowValTheme.setText(AmbientGlow.THEME_NAMES[AmbientGlow.CUSTOM_INDEX]);
+                            }
+                            if (glowValPreset != null) glowValPreset.setText("自定义");
+                            save();
+                            refreshGlowPreview();
+                            toast("我的配色已更新");
+                        }
+                    });
+                }
+            });
+            Ui.press(rowP);
+            c2.addView(rowP);
         }
         // v1.9.118：氛围灯样式（11 种，点开列表选，副标题跟着换说明）
         {

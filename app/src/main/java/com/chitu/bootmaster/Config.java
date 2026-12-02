@@ -92,6 +92,10 @@ public class Config {
     public int glowDir = 0;
     /** v1.9.131：氛围灯线宽 —— 百分比（40~220，100 为默认粗细） */
     public int glowThick = 100;
+    /** v1.9.143：颜色自定义专区选中的三色（"RRGGBB,RRGGBB,RRGGBB"，空=没选） */
+    public String glowCustom = "";
+    /** v1.9.143：收藏的三色卡，多套用英文分号分隔 */
+    public String glowFavs = "";
     /** 开机后自动做一次内存清理 */
     public boolean memCleanOnBoot = true;
     /** 内存清理在启动项全部拉起之后再等多少秒执行 */
@@ -454,6 +458,8 @@ public class Config {
         o.put("glowPreset", glowPreset);
         o.put("glowDir", glowDir);
         o.put("glowThick", glowThick);
+        o.put("glowCustom", glowCustom == null ? "" : glowCustom);
+        o.put("glowFavs", glowFavs == null ? "" : glowFavs);
         o.put("musicPulse", musicPulse);
         o.put("musicWave", musicWave);
         o.put("wavePos", wavePos);
@@ -518,6 +524,9 @@ public class Config {
         c.glowPreset = o.optInt("glowPreset", c.glowPreset);
         c.glowDir = o.optInt("glowDir", c.glowDir);
         c.glowThick = o.optInt("glowThick", c.glowThick);
+        c.glowCustom = o.optString("glowCustom", "");
+        AmbientGlow.setCustomFromHex(c.glowCustom);   // v1.9.143：读到配置就同步「我的配色」
+        c.glowFavs = o.optString("glowFavs", "");
         c.musicPulse = o.optBoolean("musicPulse", c.musicPulse);
         c.musicWave = o.optBoolean("musicWave", c.musicWave);
         c.wavePos = o.optInt("wavePos", c.wavePos);

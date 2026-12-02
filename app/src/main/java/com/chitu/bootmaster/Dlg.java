@@ -393,21 +393,34 @@ public class Dlg {
         dialog.show();
         // 量一下内容，超过一屏就让它内部滚动，标题和按钮始终留在原地
         final int maxH = Math.max(Ui.px(220), Ui.screenH - Ui.px(330));
-        scroll.post(new Runnable() {
+        // v1.9.143：原来用 scroll.post 量宽度，那时窗口还没 layout、宽度是 0，直接 return，
+        // 「超过一屏就内部滚动」从来没生效过 —— 长列表（颜色专区）会顶到按钮上。
+        // 改成延迟几帧再量：宽度还是 0 就再等一帧，最多 8 次；全程 try/catch，
+        // 绝不能在测量里把主线程崩掉（ViewTreeObserver 在 Dialog 未 attach 时会失效）。
+        final int[] tries = new int[]{0};
+        final Runnable[] fit = new Runnable[1];
+        fit[0] = new Runnable() {
             @Override
             public void run() {
-                int inner = scroll.getWidth() - scroll.getPaddingLeft() - scroll.getPaddingRight();
-                if (inner <= 0) return;
-                body.measure(View.MeasureSpec.makeMeasureSpec(inner, View.MeasureSpec.AT_MOST),
-                        View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-                int bh = body.getMeasuredHeight();
-                if (bh > maxH) {
-                    ViewGroup.LayoutParams p = scroll.getLayoutParams();
-                    p.height = maxH;
-                    scroll.setLayoutParams(p);
+                try {
+                    int inner = scroll.getWidth() - scroll.getPaddingLeft() - scroll.getPaddingRight();
+                    if (inner <= 0) {
+                        if (tries[0]++ < 8) scroll.postDelayed(fit[0], 50);
+                        return;
+                    }
+                    body.measure(View.MeasureSpec.makeMeasureSpec(inner, View.MeasureSpec.AT_MOST),
+                            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+                    int bh = body.getMeasuredHeight();
+                    if (bh > maxH) {
+                        ViewGroup.LayoutParams p = scroll.getLayoutParams();
+                        p.height = maxH;
+                        scroll.setLayoutParams(p);
+                    }
+                } catch (Throwable ignore) {
                 }
             }
-        });
+        };
+        scroll.postDelayed(fit[0], 50);
     }
 
     public void dismiss() {

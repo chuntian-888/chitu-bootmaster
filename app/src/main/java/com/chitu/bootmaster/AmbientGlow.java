@@ -85,7 +85,37 @@ public class AmbientGlow {
             {0xFF9AA8E8, 0xFFA7B4F0, 0xFF8E9BE0, 0xFFB0BCF5},   // 紫蓝（暗态微光）
             {0xFF8FB0E6, 0xFF9BC2E0, 0xFF8FD4C8, 0xFF9FBDE8},   // 蓝紫青绿
     };
-    public static final String[] THEME_NAMES = {"极光", "霓虹", "单色紫", "雾蓝", "冷白", "紫蓝", "蓝紫青绿"};
+    /** v1.9.143：第 8 套「我的配色」，颜色来自颜色自定义专区 */
+    public static final int CUSTOM_INDEX = 7;
+    /** v1.9.143：专区选中的三色；为 null 时第 8 套退回「极光」 */
+    public static volatile int[] customPalette = null;
+
+    /** v1.9.143：把专区存的 "RRGGBB,RRGGBB,RRGGBB" 解析成三色，空串=清掉 */
+    public static void setCustomFromHex(String hex) {
+        if (hex == null || hex.trim().isEmpty()) {
+            customPalette = null;
+            return;
+        }
+        String[] p = hex.split(",");
+        int n = 0;
+        int[] tmp = new int[p.length];
+        for (String one : p) {
+            try {
+                String q = one.trim();
+                if (q.isEmpty()) continue;
+                tmp[n++] = 0xFF000000 | Integer.parseInt(q, 16);
+            } catch (Throwable ignore) {
+            }
+        }
+        if (n < 3) {
+            customPalette = null;
+            return;
+        }
+        int[] out = new int[n];
+        System.arraycopy(tmp, 0, out, 0, n);
+        customPalette = out;
+    }
+    public static final String[] THEME_NAMES = {"极光", "霓虹", "单色紫", "雾蓝", "冷白", "紫蓝", "蓝紫青绿", "我的配色"};
     /** 每套配色一句说明，选择列表里跟在名字后面 */
     public static final String[] THEME_DESC = {
             "柔和紫粉，整圈像一层雾光",
@@ -95,6 +125,7 @@ public class AmbientGlow {
             "冷白微蓝，最利落",
             "紫蓝，暗态下的微光",
             "蓝紫到青绿，最放松",
+            "颜色自定义专区里挑的那一套",
     };
 
     /**
@@ -362,7 +393,14 @@ public class AmbientGlow {
 
         GlowView(Context c, int theme, int style) {
             super(c);
-            palette = THEMES[Math.max(0, Math.min(THEMES.length - 1, theme))];
+            int tIdx = Math.max(0, Math.min(THEMES.length - 1, theme));
+            int[] src = THEMES[tIdx];
+            if (theme == CUSTOM_INDEX && customPalette != null && customPalette.length >= 3) {
+                src = customPalette;
+            }
+            // v1.9.143：先复制再提亮，绝不原地改 THEMES（否则自定义会污染内置色板）
+            palette = new int[src.length];
+            System.arraycopy(src, 0, palette, 0, src.length);
             // 色板在构造时一次性提亮到 V=1：ADD 叠加下只有高亮度色才「发光」，
             // 旧色板的中等明度紫叠上去偏暗，看起来像雾而不是灯。
             for (int i = 0; i < palette.length; i++) palette[i] = 0xFF000000 | lift(palette[i]);

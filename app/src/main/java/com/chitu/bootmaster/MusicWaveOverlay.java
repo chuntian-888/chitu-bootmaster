@@ -53,6 +53,7 @@ public final class MusicWaveOverlay {
         try {
             wm = (WindowManager) app.getSystemService(Context.WINDOW_SERVICE);
             view = new MusicWave(app);
+            ((MusicWave) view).setFlip(Config.load(app).wavePos == 1);
             lp = build(app, Config.load(app));
             wm.addView(view, lp);
             AudioPulse.start(app);
@@ -72,6 +73,7 @@ public final class MusicWaveOverlay {
                 return;
             }
             lp = build(c.getApplicationContext(), cfg);
+            if (view instanceof MusicWave) ((MusicWave) view).setFlip(cfg.wavePos == 1);
             wm.updateViewLayout(view, lp);
             Logger.i("音乐律动条外观已更新（" + desc(cfg) + "）");
         } catch (Throwable t) {

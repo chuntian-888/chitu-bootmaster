@@ -388,7 +388,7 @@ public class MainActivity extends Activity {
         brandVer.setPadding(Ui.px(14), Ui.px(5), Ui.px(14), Ui.px(6));
         brandCard.addView(brandVer);
 
-        TextView brandPlat = Ui.text(this, "x86 · 车机版", p ? 12 : 14, 0xFF75758A, false);
+        TextView brandPlat = Ui.text(this, "x86 / ARM 通用", p ? 12 : 14, 0xFF75758A, false);
         brandPlat.setGravity(Gravity.CENTER);
         brandPlat.setSingleLine(true);
         Ui.marginTop(brandPlat, p ? 6 : 8);
@@ -1109,6 +1109,11 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+            {"1.9.136", "手机装不上，提示「应用与您的手机不兼容」：之前只打了 x86 一种架构，ARM 手机一看指令集对不上就直接拒装。\n"
+                    + "· 安装包现在同时带 x86 / x86_64 / armeabi-v7a / arm64-v8a 四套原生库，车机、手机、模拟器一个包通吃\n"
+                    + "· 原生库只有 4~5 KB，四套加起来才多 7 KB，体积没受影响\n"
+                    + "· 车机侧行为和上一版完全一致，不用重装\n"
+                    + "· 装到手机上首次要授「显示在其他应用上层」，权限弹窗点允许即可"},
             {"1.9.135", "底部那排律动条整个重画了一遍，之前 30 根粗细一样的柱子看着发木：\n"
                     + "· 条数 30 → 48，节距从 26px 收到 16px，靠密度出「一排细光条」的面，不再是一根根柱子\n"
                     + "· 每根条从「整根均匀渐变」改成「顶部亮白、往下渐隐的半透明」，顶端不再顶着一颗方头\n"
@@ -1278,7 +1283,7 @@ public class MainActivity extends Activity {
                     + "启动到第几步就亮一点点，全部完成时转青绿闪一下再淡出，手动中止时转红淡出。"
                     + "开关在「高级设置 · 开机附加动作」第二项，默认开着；用的是悬浮窗那一套权限，不抢点击"},
             {"1.9.110", "侧栏底部重做。原来中间一枚半透明大闪电 + 一条短渐变线 + 一句「开机一把过」各飘各的，底边又单独摆版本号，看着散、空、乱；"
-                    + "现在中间只留空，底部收成一张「身份卡」：赤兔自启 → 开机一把过 → 紫色渐变细线 → 版本胶囊 → x86 · 车机版，"
+                    + "现在中间只留空，底部收成一张「身份卡」：赤兔自启 → 开机一把过 → 紫色渐变细线 → 版本胶囊 → x86 / ARM 通用，"
                     + "20dp 圆角 + 白描边 + 阴影，一整块浮在导轨上"},
             {"1.9.109", "「开机附加动作」顺序按你说的调了：「启动进度浮窗」从第 5 项提到这一组第一项，进去就能看到它开没开；"
                     + "后面依次是 启动完成后回到桌面、屏幕常亮、静音媒体音量、打开 WiFi、打开蓝牙、启动后显示本应用界面，"
@@ -4698,7 +4703,7 @@ public class MainActivity extends Activity {
         c1.addView(kv("CPU 架构", abi + " ｜ 共 " + Build.SUPPORTED_ABIS.length + " 种 ABI"));
         c1.addView(kv("屏幕", getResources().getDisplayMetrics().widthPixels + " × "
                 + getResources().getDisplayMetrics().heightPixels + " px"));
-        c1.addView(kv("应用版本", BuildConfig.VERSION_NAME + "（x86 32 位车机版 · 横竖屏自适应）"));
+        c1.addView(kv("应用版本", BuildConfig.VERSION_NAME + "（x86 / ARM 通用 · 横竖屏自适应）"));
 
         LinearLayout c2 = Ui.card(this, LinearLayout.VERTICAL);
         LinearLayout.LayoutParams c2lp = new LinearLayout.LayoutParams(-1, -2);
@@ -4790,7 +4795,7 @@ public class MainActivity extends Activity {
         });
         c3.addView(reset);
 
-        TextView ver = Ui.text(this, "赤兔自启 v" + BuildConfig.VERSION_NAME + " · 纯 Java 实现 · 无第三方依赖 · 适配 Android 5.0 ~ 8.1 的 x86 车机", 22, 0xFFB9B9C8, false);
+        TextView ver = Ui.text(this, "赤兔自启 v" + BuildConfig.VERSION_NAME + " · 纯 Java 实现 · 无第三方依赖 · 适配 Android 5.0+ 的 x86 车机与 ARM 手机", 22, 0xFFB9B9C8, false);
         Ui.marginTop(ver, 18);
         page.addView(ver);
         return page;

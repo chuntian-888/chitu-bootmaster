@@ -28,8 +28,8 @@ import android.view.View;
 
 public class MusicWave extends View implements Choreographer.FrameCallback {
 
-    /** 条数：v1.9.135 从 30 加到 48，节距从 26px 收到 16px，才有一排密实的细光条 */
-    public static final int BARS = 48;
+    /** 条数：v1.9.139 从 48 加到 80，节距收到 9.75px、条宽 3px、缝 6.7px —— 条距压紧才连成一条带 */
+    public static final int BARS = 80;
 
     /** attack：30ms，一冲就到顶 */
     private static final float TAU_ATTACK = 0.030f;
@@ -51,12 +51,11 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
     private final Paint pPeak = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint pSpark = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint pBody = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint pMist = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint pBase = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint pBasGlow = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF r = new RectF();
 
-    private Shader shBar, shGlow, shTop, shBaseH, shBaseGlow, shMist;
+    private Shader shBar, shGlow, shTop, shBaseH, shBaseGlow;
     private final PorterDuffXfermode screen = new PorterDuffXfermode(PorterDuff.Mode.SCREEN);
 
     private int w, h;
@@ -102,8 +101,8 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
         super(c);
         for (int i = 0; i < BARS; i++) {
             // 常态：5% ~ 27%，彼此错开，一排看过去就有起伏（太矮的话整排像针脚）
-            baseH[i] = 0.050f + rnd.nextFloat() * 0.220f;
-            amp[i] = 0.060f + rnd.nextFloat() * 0.130f;
+            baseH[i] = 0.025f + rnd.nextFloat() * 0.090f;
+            amp[i] = 0.050f + rnd.nextFloat() * 0.100f;
             // v1.9.135：相位改成「随 i 线性偏移」，整排走的是同一道行波，像水面推过去；
             // 原来每根相位全随机，看着是各顾各地抖，这也是「呆呆的」的一部分原因
             f1[i] = 0.58f + rnd.nextFloat() * 0.22f;
@@ -128,8 +127,8 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
         blockW = Math.min(w, MAX_BLOCK);
         blockL = (w - blockW) / 2f;
         pitch = blockW / (float) BARS;
-        // v1.9.135：48 根细线 —— 节距 24%、2.6~5.6px，条有厚度，边缘靠雾层和半透明顶端柔化
-        barW = Math.max(2.6f, Math.min(5.6f, pitch * 0.24f));
+        // v1.9.139：80 根细线 —— 节距 9.75px、条宽约 3px，条距压紧，一簇看着才成带
+        barW = Math.max(2.4f, Math.min(3.6f, pitch * 0.31f));
         buildShaders();
     }
 
@@ -137,20 +136,16 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
         shBar = new LinearGradient(0, -h, 0, 0, BAR_COLORS, BAR_STOPS, Shader.TileMode.CLAMP);
 
         // 光晕：向两侧各散出约一条宽，横向由中心白向两边透明
-        float gw = barW * 3.0f;
+        float gw = barW * 4.4f;
         shGlow = new LinearGradient(-gw / 2f, 0, gw / 2f, 0,
-                new int[]{0x00CFE4FF, 0x66FFFFFF, 0xAAEEF6FF, 0x66FFFFFF, 0x00CFE4FF},
-                new float[]{0f, 0.20f, 0.5f, 0.80f, 1f}, Shader.TileMode.CLAMP);
+                new int[]{0x00CFE4FF, 0x73FFFFFF, 0xB8F2F9FF, 0x73FFFFFF, 0x00CFE4FF},
+                new float[]{0f, 0.22f, 0.5f, 0.78f, 1f}, Shader.TileMode.CLAMP);
 
         // 顶端那团溢光
         shTop = new RadialGradient(0, 0, Math.max(10f, barW * 3.4f),
                 new int[]{0xCCFFFFFF, 0x44CFE4FF, 0x00000000}, new float[]{0f, 0.32f, 1f},
                 Shader.TileMode.CLAMP);
 
-        // 雾层（v1.9.135）：比条宽一倍多的横向柔光，中心亮、两侧透明，用来把细条连成光带
-        shMist = new LinearGradient(-pitch * 0.80f, 0, pitch * 0.80f, 0,
-                new int[]{0x00CFE4FF, 0x3DFFFFFF, 0x62EAF4FF, 0x3DFFFFFF, 0x00CFE4FF},
-                new float[]{0f, 0.22f, 0.5f, 0.78f, 1f}, Shader.TileMode.CLAMP);
 
         // 基线：1px 亮芯，两端淡出；上下几条极淡的辉线当外发光
         shBaseH = new LinearGradient(0, 0, blockW, 0,
@@ -243,7 +238,7 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
             float idle = baseH[i] + br;
             if (nb[i] > idle) idle = nb[i];            // v1.9.135：邻条冲刺时把这边也带起来一点
             if (idle < 0.012f) idle = 0.012f;
-            if (idle > 0.40f) idle = 0.40f;
+            if (idle > 0.30f) idle = 0.30f;
             // v1.9.137：没在放歌时连「呼吸」也停 —— 否则暂停后这一排还在慢慢起伏，
             // 用户说的「停了还在上下跳」就是它。这里把目标压到 0，配合 vis 彻底隐形。
             if (!gate) idle = 0f;
@@ -269,7 +264,7 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
                 if (cool[i] > 0f) cool[i] -= dt;
                 // 冷却完了才抽奖；有歌在放才跳，暂停就只剩呼吸
                 if (playing && cool[i] <= 0f && active < MAX_SPRINT && hgt[i] < 0.30f) {
-                    float p = (0.0026f + en * 0.0090f) * dt * 60f;
+                    float p = (0.0015f + en * 0.0055f) * dt * 60f;
                     if (rnd.nextFloat() < p) {
                         sprint[i] = true;
                         locked[i] = false;
@@ -364,37 +359,19 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
             if (s <= 0.006f) continue;
             float cx = blockL + (i + 0.5f) * pitch;
             float ex = envelope(i);
-            float alpha = (0.22f + s * 0.66f) * ex * vis;
-            if (alpha > 0.82f) alpha = 0.82f;
+            float alpha = (0.36f + s * 0.60f) * ex * vis;
+            if (alpha > 0.90f) alpha = 0.90f;
             pGlow.setAlpha((int) (alpha * 255f));
             canvas.save();
             canvas.translate(cx, baseY);
             canvas.scale(1f, s);
-            float gw = barW * 3.4f;      // 比条宽 3 倍多，条周围有一圈柔光，细条才不生硬
+            float gw = barW * 4.4f;      // v1.9.139：散到条宽 4 倍多，柔光糊得更开，细条不孤
             r.set(-gw / 2f, -h, gw / 2f, 0);
             canvas.drawRect(r, pGlow);
             canvas.restore();
         }
         pGlow.setXfermode(null);
 
-        // —— 雾层：每根条背后铺一块「比条宽一倍多」的极淡光雾，把条与条之间的缝补上 ——
-        // v1.9.135：雾要用横向渐变（中心亮、两侧淡），实心矩形会在相邻雾柱之间留一道硬边，
-        // 看着像一片片玻璃片；渐变的雾叠起来才是连续的柔光带。
-        pMist.setShader(shMist);
-        for (int i = 0; i < n; i++) {
-            float s = hgt[i];
-            if (s <= 0.02f) continue;
-            float cx = blockL + (i + 0.5f) * pitch;
-            float ex = envelope(i);
-            pMist.setAlpha((int) ((0.16f + 0.42f * s) * ex * 255f * vis));
-            canvas.save();
-            canvas.translate(cx, baseY);
-            canvas.scale(1f, s);
-            r.set(-pitch * 0.80f, -h, pitch * 0.80f, 0);
-            canvas.drawRect(r, pMist);
-            canvas.restore();
-        }
-        pMist.setShader(null);
 
         // —— 实条：细光条 + 压缩渐变 + 两侧淡描边（做出柔光边）——
         // v1.9.135：去掉原来的「1px 白针尖」（放大后就是一颗方头，显呆），
@@ -408,14 +385,6 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
             float lv = 0.52f + 0.48f * Math.min(1f, s * 2.0f);
             int a = (int) (255f * lv * ex * vis);
 
-            // 外圈：宽 1.9 倍、alpha 只有三成，像条身上糊了一层柔光
-            pBar.setAlpha((int) (a * 0.30f));
-            canvas.save();
-            canvas.translate(cx, baseY);
-            canvas.scale(1f, s);
-            r.set(-barW * 0.95f, -h, barW * 0.95f, 0);
-            canvas.drawRect(r, pBar);
-            canvas.restore();
 
             // 条身：窄、实
             pBar.setAlpha(a);

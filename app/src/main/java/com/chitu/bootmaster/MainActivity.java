@@ -133,6 +133,7 @@ public class MainActivity extends Activity {
     private int navPillIdx = -1;
     private int navRowPx;
     private int navGapPx;
+    private int navItemHPx;
     /** 导航分组：0 开机启动/内存清理/快捷应用，1 高级设置/运行日志。跨组不做长距离滑动 */
     private static final int[] NAV_GROUP = {0, 0, 0, 1, 1, 1};
     private final Handler ui = new Handler();
@@ -309,16 +310,19 @@ public class MainActivity extends Activity {
         Ui.shadow(rail, 12);
         outer.addView(rail, new LinearLayout.LayoutParams(-1, -1));
 
-        // —— 品牌：紫青渐变方块 + 白色闪电（不再复用「启」字，避免和第二个导航项重字） ——
+        // —— 品牌：紫青渐变方块 + 白色细线闪电（线稿更克制，不再是一块实心白） ——
         FrameLayout logoBox = new FrameLayout(this);
-        logoBox.setBackground(Ui.gradDiag(Ui.GRAD_COOL, 18));
+        logoBox.setBackground(Ui.gradDiag(new int[]{0xFF5B4AC8, 0xFF2A7E96}, 18));
         Ui.shadow(logoBox, 10);
-        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(Ui.px(52), Ui.px(52));
-        llp.bottomMargin = Ui.px(22);
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(Ui.px(54), Ui.px(54));
+        llp.bottomMargin = Ui.px(p ? 14 : 16);
         logoBox.setLayoutParams(llp);
-        NavIcon bolt = new NavIcon(this, NavIcon.LOGO);
-        bolt.setIconColor(0xFFFFFFFF);
-        logoBox.addView(bolt, new FrameLayout.LayoutParams(Ui.px(30), Ui.px(30), Gravity.CENTER));
+        // v1.9.153：方块里放一个白色「赤」字，比那颗挤在一起的线稿闪电干净，也认得出是谁
+        TextView mark = Ui.text(this, "赤", p ? 24 : 28, 0xFFFFFFFF, true);
+        mark.setGravity(Gravity.CENTER);
+        mark.setSingleLine(true);
+        mark.setIncludeFontPadding(false);
+        logoBox.addView(mark, new FrameLayout.LayoutParams(-1, -1));
         rail.addView(logoBox);
 
         // —— 导航组：外层 FrameLayout，选中高亮块在图标背后滑动 ——
@@ -327,7 +331,9 @@ public class MainActivity extends Activity {
         navPillIdx = -1;
 
         FrameLayout navBox = new FrameLayout(this);
-        navBox.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
+        // v1.9.153：导航组改为吃掉中段全部剩余高度 —— 六项均匀分摊，
+        // 把以前压在菜单下面的那片空白变成行间距，行高变大、盲点热区也变大
+        navBox.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1f));
 
         navPill = new View(this);
         navPill.setBackground(Ui.gradPill(Ui.GRAD_PRIMARY));
@@ -338,7 +344,7 @@ public class MainActivity extends Activity {
 
         LinearLayout navCol = new LinearLayout(this);
         navCol.setOrientation(LinearLayout.VERTICAL);
-        navCol.setLayoutParams(new FrameLayout.LayoutParams(-1, -2));
+        navCol.setLayoutParams(new FrameLayout.LayoutParams(-1, -1));
         // 层级要比背后那块高亮胶囊高，否则选中项的图标会被胶囊盖住（elevation 会改变绘制顺序）
         navCol.setElevation(Ui.px(16));
         for (int i = 0; i < TABS.length; i++) {
@@ -347,56 +353,65 @@ public class MainActivity extends Activity {
         navBox.addView(navCol);
         rail.addView(navBox);
 
-        // —— 中段留白（v1.9.110 重做）：去掉半透明大闪电与孤立渐变线的堆叠，
-        //    只留弹性空白，让视觉重心落在底部那张「身份卡」上 ——
-        View spacer = new View(this);
-        spacer.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1f));
-        rail.addView(spacer);
+        // —— 中段不再留空（v1.9.153）：导航组已经按权重铺满，这里不放弹性空白 ——
 
-        // —— 底部身份卡：应用名 + 标语 + 分隔线 + 版本胶囊 + 平台，一块收住，不再散着飘 ——
+        // —— 底部身份卡（v1.9.153 重做）：比侧栏底色亮一档、细边框、星标居中，
+        //    版本与平台压到最底一行小灰字，不再用抢眼的紫色胶囊 ——
         LinearLayout brandCard = new LinearLayout(this);
         brandCard.setOrientation(LinearLayout.VERTICAL);
         brandCard.setGravity(Gravity.CENTER_HORIZONTAL);
-        brandCard.setBackground(Ui.bgStroke(Ui.CARD, 20, Ui.LINE, 1));
-        brandCard.setPadding(Ui.px(p ? 12 : 16), Ui.px(p ? 16 : 20),
-                Ui.px(p ? 12 : 16), Ui.px(p ? 14 : 18));
-        Ui.shadow(brandCard, 8);
-        LinearLayout.LayoutParams bclp = new LinearLayout.LayoutParams(-1, -2);
-        bclp.topMargin = Ui.px(p ? 12 : 16);
+        brandCard.setBackground(Ui.bgStroke(0xFF1D1D27, 20, 0xFF2B2B38, 1));
+        brandCard.setPadding(Ui.px(p ? 14 : 18), Ui.px(p ? 18 : 22),
+                Ui.px(p ? 14 : 18), Ui.px(p ? 16 : 22));
+        Ui.shadow(brandCard, 10);
+        LinearLayout.LayoutParams bclp = new LinearLayout.LayoutParams(-1, p ? -2 : Ui.px(236));
+        bclp.topMargin = Ui.px(p ? 12 : 14);
         brandCard.setLayoutParams(bclp);
 
-        TextView brandName = Ui.text(this, "赤兔自启", p ? 19 : 22, Ui.TEXT, true);
+        TextView brandName = Ui.text(this, "赤兔自启", p ? 22 : 28, Ui.TEXT, true);
         brandName.setGravity(Gravity.CENTER);
         brandName.setSingleLine(true);
         brandCard.addView(brandName);
 
-        TextView brandTag = Ui.text(this, "开机一把过", p ? 14 : 16, 0xFF8E8E9C, false);
-        brandTag.setGravity(Gravity.CENTER);
-        brandTag.setSingleLine(true);
-        Ui.marginTop(brandTag, p ? 4 : 5);
-        brandCard.addView(brandTag);
+        View topSpace = new View(this);
+        topSpace.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1f));
+        brandCard.addView(topSpace);
 
-        View brandRule = new View(this);
-        brandRule.setBackground(Ui.grad(new int[]{0x668B5CF6, 0x00EC4899}, 999));
-        LinearLayout.LayoutParams brlp = new LinearLayout.LayoutParams(-1, Math.max(1, Ui.px(1)));
-        brlp.topMargin = Ui.px(p ? 13 : 16);
-        brlp.bottomMargin = Ui.px(p ? 11 : 14);
-        brandRule.setLayoutParams(brlp);
-        brandCard.addView(brandRule);
+        TextView brandBig = Ui.text(this, "开机一把过", p ? 19 : 24, 0xFFEAEAF2, true);
+        brandBig.setGravity(Gravity.CENTER);
+        brandBig.setSingleLine(true);
+        brandCard.addView(brandBig);
 
-        TextView brandVer = Ui.text(this, "v" + BuildConfig.VERSION_NAME, p ? 15 : 17, 0xFFC9B6FF, true);
+        View botSpace = new View(this);
+        botSpace.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1f));
+        brandCard.addView(botSpace);
+
+        TextView brandVer = Ui.text(this, "v" + BuildConfig.VERSION_NAME, p ? 12 : 13, 0xFF80808F, false);
         brandVer.setGravity(Gravity.CENTER);
         brandVer.setSingleLine(true);
-        brandVer.setBackground(Ui.pill(0x1F8B5CF6, 0x598B5CF6));
-        brandVer.setPadding(Ui.px(14), Ui.px(5), Ui.px(14), Ui.px(6));
         brandCard.addView(brandVer);
 
-        TextView brandPlat = Ui.text(this, "x86 / ARM 通用", p ? 12 : 14, 0xFF75758A, false);
+        TextView brandPlat = Ui.text(this, "x86 / ARM 通用", p ? 11 : 12, 0xFF5E5E70, false);
         brandPlat.setGravity(Gravity.CENTER);
         brandPlat.setSingleLine(true);
-        Ui.marginTop(brandPlat, p ? 6 : 8);
+        Ui.marginTop(brandPlat, 7);
         brandCard.addView(brandPlat);
         rail.addView(brandCard);
+
+        // 导航行高是权重分出来的，布局完才量得到：量到之后把高亮胶囊调到同样的高度
+        rail.post(new Runnable() {
+            @Override
+            public void run() {
+                if (navItems.isEmpty()) return;
+                navItemHPx = navItems.get(0).getHeight();
+                if (navItemHPx <= 0) return;
+                FrameLayout.LayoutParams plp2 = (FrameLayout.LayoutParams) navPill.getLayoutParams();
+                plp2.height = Math.max(Ui.px(44), navItemHPx - Ui.px(10));
+                navPill.setLayoutParams(plp2);
+                navPillIdx = -1;
+                moveNavPill(navPosOf(currentTab));
+            }
+        });
         return outer;
 
     }
@@ -452,8 +467,7 @@ public class MainActivity extends Activity {
         item.setOrientation(LinearLayout.HORIZONTAL);
         item.setGravity(Gravity.CENTER_VERTICAL);
         item.setTag(pos);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Ui.px(ROW_H));
-        lp.topMargin = Ui.px(pos == 0 ? 0 : GAP_IN);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, 0, 1f);
         item.setLayoutParams(lp);
         item.setPadding(Ui.px(10), 0, Ui.px(8), 0);
 
@@ -512,6 +526,8 @@ public class MainActivity extends Activity {
     }
 
     private int navPillY(int idx) {
+        // v1.9.153：行高由权重均分，量到实测高度后按它定位；量不到之前先用老的行高兜底
+        if (navItemHPx > 0) return idx * navItemHPx + Ui.px(5);
         return idx * (navRowPx + navGapPx) + Ui.px((56 - 52) / 2f);
     }
 
@@ -1112,6 +1128,14 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+{"1.9.153", "左侧栏重排：菜单吃掉空白、底卡加厚、品牌标换线稿。\n"
+                    + "· 六个菜单项不再挤在顶部，行高按剩余空间均分铺满，下面那片大空白变成行间距；行高变大，车上盲点的热区也变大\n"
+                    + "· 底部「赤兔自启」卡片加高到贴住侧栏底部（留安全边距），标题放大，中间一句大字「开机一把过」，版本号与「x86 / ARM 通用」压到卡片最底一行、字号缩小颜色调暗\n"
+                    + "· 版本号那枚紫色胶囊去掉，改成普通灰字，不再抢视线\n"
+                    + "· 卡片底色比侧栏底色亮一档，配一圈细深灰边框，不再和背景糊成一片\n"
+                    + "· 左上角品牌方块里的实心闪电换成细线轮廓闪电，渐变也收了饱和度，不再一块亮蓝压在顶上\n"
+                    + "· 功能一个没动。"},
+
 {"1.9.152", "律动条多了一种形态：波形带。\n"
                     + "· 以前只有柱状 —— 一根根分开的条；现在「律动条外观」里多了第六段「形态」，可切「柱状 / 波形带」\n"
                     + "· 波形带是把每根条的顶用平滑曲线连起来，下面整片填充，顶部随音量起伏成一条波浪，不再有缝\n"

@@ -62,15 +62,17 @@ public class NavIcon extends View {
 
         switch (type) {
             case LOGO: {
+                // v1.9.153：实心大闪电改成细线轮廓 —— 顶栏那颗实心三角太抢眼，线稿轻一些
                 Path p = new Path();
-                p.moveTo(cx + 0.10f * u, cy - 0.44f * u);
-                p.lineTo(cx - 0.30f * u, cy + 0.06f * u);
-                p.lineTo(cx - 0.02f * u, cy + 0.06f * u);
-                p.lineTo(cx - 0.10f * u, cy + 0.44f * u);
-                p.lineTo(cx + 0.30f * u, cy - 0.06f * u);
-                p.lineTo(cx + 0.02f * u, cy - 0.06f * u);
+                p.moveTo(cx + 0.08f * u, cy - 0.46f * u);
+                p.lineTo(cx - 0.27f * u, cy + 0.05f * u);
+                p.lineTo(cx - 0.03f * u, cy + 0.05f * u);
+                p.lineTo(cx - 0.08f * u, cy + 0.46f * u);
+                p.lineTo(cx + 0.27f * u, cy - 0.05f * u);
+                p.lineTo(cx + 0.03f * u, cy - 0.05f * u);
                 p.close();
-                cv.drawPath(p, fill);
+                stroke.setStrokeWidth(s * 0.14f);
+                cv.drawPath(p, stroke);
                 break;
             }
             case DASH: {

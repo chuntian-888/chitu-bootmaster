@@ -33,6 +33,13 @@ public final class MusicWaveOverlay {
     public static void sync(Context c) {
         try {
             Config cfg = Config.load(c);
+            // v1.9.170：还没同意免责声明时一律不挂 —— 没同意的软件不该在桌面上挂一排灯；
+            // 只在这一处 hide 不够，onPause 里的 sync 会把它重新挂回来
+            if (!cfg.agreed) {
+                MusicWave.setPalette(null);
+                hide();
+                return;
+            }
             MusicWave.setPalette(paletteOf(cfg));   // v1.9.146：先把配色推给条子，再决定挂/改
             if (!cfg.musicWave) {
                 hide();

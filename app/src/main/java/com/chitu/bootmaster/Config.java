@@ -38,6 +38,8 @@ public class Config {
     public int openRunTaskId = 0;
     /** 最近一次已经给用户弹过「更新内容」的版本号，用来判断要不要再弹一次 */
     public String lastSeenVersion = "";
+    /** v1.9.170：首次打开是否已经点过「阅读并同意」的免责声明；false 就一直挡住主界面 */
+    public boolean agreed = false;
     /** 开机后等待系统就绪的总延时（秒），车机冷启动较慢，建议 10~20 */
     public int globalDelaySec = 15;
     /** 两个启动项之间的间隔（秒） */
@@ -471,6 +473,7 @@ public class Config {
         o.put("glowDir", glowDir);
         o.put("glowThick", glowThick);
         o.put("glowCustom", glowCustom == null ? "" : glowCustom);
+        o.put("agreed", agreed);
         o.put("glowFavs", glowFavs == null ? "" : glowFavs);
         o.put("followCover", followCover);
         o.put("updateCheckedAt", updateCheckedAt);
@@ -546,6 +549,7 @@ public class Config {
         AmbientGlow.setCustomFromHex(c.glowCustom);   // v1.9.143：读到配置就同步「我的配色」
         c.glowFavs = o.optString("glowFavs", "");
         c.followCover = o.optBoolean("followCover", c.followCover);
+        c.agreed = o.optBoolean("agreed", c.agreed);
         c.updateCheckedAt = o.optLong("updateCheckedAt", c.updateCheckedAt);
         c.updateNewest = o.optString("updateNewest", "");
         c.musicPulse = o.optBoolean("musicPulse", c.musicPulse);

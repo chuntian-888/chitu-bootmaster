@@ -184,6 +184,9 @@ public class MainActivity extends Activity {
 
         // v1.9.33：打开软件自动执行（开关开了才跑，60 秒内不重复）
         maybeRunOnAppOpen();
+
+        // v1.9.170：没同意过免责声明的新用户，先把声明挡在上面，同意后才放开主界面
+        if (!cfg.agreed) showEula();
     }
 
     /** 权限引导弹窗是否正显示：避免 onResume 反复叠加 */
@@ -212,8 +215,8 @@ public class MainActivity extends Activity {
             public void run() {
                 // 从系统设置页回来，自检的真假值可能变了，按需重画高级设置页
                 if (!permDialogShowing && currentTab == 3 && permSigChanged()) showTab(3);
-                if (!permDialogShowing) maybeShowPermGuide();
-                if (!permDialogShowing && !updNoteShowing) maybeShowUpdateNote();
+                if (!permDialogShowing && !eulaShowing) maybeShowPermGuide();
+                if (!permDialogShowing && !updNoteShowing && !eulaShowing) maybeShowUpdateNote();
             }
         }, 900);
     }
@@ -283,6 +286,111 @@ public class MainActivity extends Activity {
         shell.addView(overlayHost, new FrameLayout.LayoutParams(-1, -1));
         setContentView(shell);
         Fonts.apply(root);
+    }
+
+    // ═════════ M01b · 首次使用的免责声明（v1.9.170） ═════════
+
+    /** 声明是否正挡在主界面：挡着时权限引导 / 更新说明都先不弹，免得盖在它上面 */
+    private boolean eulaShowing = false;
+
+    /** 声明正文：这一页和高级设置里的「用户协议」读同一份，保证两处一字不差 */
+    private static final String EULA_BODY =
+            "1、本软件是给车机用的个性化自启 / 桌面工具，所有功能都由你自行设置。"
+                    + "因设置不当（例如把本机不兼容的应用设成开机启动）、与其它软件冲突造成的后果，由使用者自行承担。\n\n"
+                    + "2、本软件不收集账号，也不上传你的个人数据；所有配置只存在本机。"
+                    + "开机自启、悬浮窗、通知使用权、读取播放器通知里的封面这些系统权限由你决定是否开启；"
+                    + "不开时对应功能会不可用或效果缺失，这不算软件故障。\n\n"
+                    + "3、本软件内含的图标、字体等素材部分来自互联网，如有版权问题请联系删除。\n\n"
+                    + "4、软件按现状提供，不承诺绝对不出错；升级或降级前请先记下自己的配置。\n\n"
+                    + "5、点「阅读并同意」即表示你已阅读并接受以上条款；不同意请点「立即退出」。";
+
+    /**
+     * 铺一层全屏遮罩 + 居中卡片：标题「免责声明」、五条正文、底部「立即退出 / 阅读并同意」。
+     * 主界面在底下已经建好但被这层挡住，同意前点不到任何东西 —— 和参考图那种「先读再进」的流程一致。
+     */
+    private void showEula() {
+        if (eulaShowing || overlayHost == null) return;
+        eulaShowing = true;
+
+        final FrameLayout veil = new FrameLayout(this);
+        veil.setBackgroundColor(0xF2000000);
+        veil.setClickable(true);
+        veil.setFocusable(true);
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(Ui.bgStroke(Ui.DIALOG, 30, Ui.LINE_PURPLE, 1));
+        card.setPadding(Ui.px(44), Ui.px(32), Ui.px(44), Ui.px(28));
+
+        TextView title = Ui.text(this, "免责声明", 40, Ui.TEXT, true);
+        title.setGravity(Gravity.CENTER_HORIZONTAL);
+        card.addView(title);
+
+        TextView sub = Ui.text(this, "首次使用前请先读完；同意之后不再重复提示", 20, Ui.TEXT_SUB, false);
+        sub.setGravity(Gravity.CENTER_HORIZONTAL);
+        Ui.marginTop(sub, 8);
+        card.addView(sub);
+
+        card.addView(Ui.divider(this));
+
+        ScrollView sv = new ScrollView(this);
+        sv.setVerticalScrollBarEnabled(false);
+        sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        TextView body = Ui.text(this, EULA_BODY, 22, 0xFFD7D7E2, false);
+        body.setLineSpacing(Ui.px(8), 1.0f);
+        sv.addView(body);
+        card.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        card.addView(Ui.divider(this));
+
+        LinearLayout btnRow = Ui.row(this);
+        btnRow.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+
+        Button quit = Ui.button(this, "立即退出", false);
+        Button agree = Ui.button(this, "阅读并同意", true);
+        btnRow.addView(quit);
+        LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(-2, -2);
+        gap.leftMargin = Ui.px(16);
+        btnRow.addView(agree, gap);
+        card.addView(btnRow, new LinearLayout.LayoutParams(-1, -2));
+
+        quit.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                // 不同意就退出，什么都不写：下次打开还会先弹这一页
+                // 先把桌面那排律动条收掉，别让一个没同意的软件还浮在桌面上
+                MusicWaveOverlay.hide();
+                finishAffinity();
+            }
+        });
+
+        agree.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Dlg.confirm(MainActivity.this, "提示", "确认同意此协议开始使用本软件？", "确定", "取消",
+                        new Dlg.OnAct() {
+                            @Override
+                            public void on() {
+                                cfg.agreed = true;
+                                cfg.save(MainActivity.this);
+                                eulaShowing = false;
+                                try {
+                                    overlayHost.removeView(veil);
+                                } catch (Throwable ignore) {
+                                }
+                                toast("已同意，之后不再提示");
+                                maybeShowUpdateNote();
+                            }
+                        });
+            }
+        });
+
+        int cw = Math.min(Ui.px(1000), (int) (Ui.screenW * 0.68f));
+        int ch = Math.min(Ui.px(670), (int) (Ui.screenH * 0.86f));
+        FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(cw, ch);
+        cp.gravity = Gravity.CENTER;
+        veil.addView(card, cp);
+        overlayHost.addView(veil, new FrameLayout.LayoutParams(-1, -1));
     }
 
     /* ============ 侧边栏尺寸规范（设计单位，随屏幕等比缩放） ============
@@ -1849,6 +1957,13 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+{"1.9.170", "第一次打开先读免责声明，同意后才进主界面。\n"
+                    + "· 新装或清过数据的，首屏是一张全屏声明卡：标题「免责声明」、五条正文（个性化工具 / 不收集账号不上传数据 / 素材来源 / 按现状提供 / 同意即生效），底下「立即退出」「阅读并同意」两颗按钮\n"
+                    + "· 点「阅读并同意」会再弹一次「确认同意此协议开始使用本软件？」，选「确定」才写进配置，之后不再重复提示；选「取消」停在这一页\n"
+                    + "· 点「立即退出」不写任何配置，顺手把桌面上那排律动条收掉，下次打开照样先弹\n"
+                    + "· 声明挡着的时候，权限引导和更新说明都先不弹，免得盖在它上面\n"
+                    + "· 「高级设置」页底多一张「用户协议与免责声明」，显示「已同意 / 未同意」，点开随时能再翻一遍\n"
+                    + "· 老用户升级上来同样会看到一次（本次新增），看过一次就记住；其余功能一个没动。"},
 {"1.9.169", "律动条现在真的跟专辑封面换色了 —— 以前取到色也像一排白条。\n"
                     + "· 修掉「取到色看不出」：柱状的三段以前被灰蓝/亮蓝冲淡（78%/86%）、顶段还是纯白，深色桌面上几乎看不出专辑色；现在底段压暗、中段本色、顶段略提亮，三段全用封面颜色\n"
                     + "· 「跟着当前歌曲换色」开着时，律动条不再要求配色必须停在「我的配色」：从预设切回别的配色后它照样跟着专辑变，不再和四周氛围灯对不上\n"
@@ -4997,6 +5112,7 @@ public class MainActivity extends Activity {
             Ui.press(rowV);
             c2.addView(rowV);
         }
+
         return page;
     }
 
@@ -5356,6 +5472,30 @@ public class MainActivity extends Activity {
 
         // v1.9.163：删掉页底那句「赤兔自启 vX · 纯 Java 实现 · 无第三方依赖 · 适配 Android 5.0+…」，
         //           版本号上面「设备信息」里已经有了，这里不再重复一行小字
+
+        // v1.9.170：用户协议随时能再翻一遍，不用清数据重装
+        LinearLayout cEula = Ui.card(this, LinearLayout.VERTICAL);
+        page.addView(cEula, new LinearLayout.LayoutParams(-1, -2));
+        {
+            LinearLayout rowE = Ui.row(this);
+            LinearLayout colE = new LinearLayout(this);
+            colE.setOrientation(LinearLayout.VERTICAL);
+            colE.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+            colE.addView(Ui.text(this, "用户协议与免责声明", 24, Ui.TEXT, false));
+            TextView sE = Ui.text(this, "首次打开时读过一次；这里随时能再翻一遍", 17, Ui.TEXT_SUB, false);
+            Ui.marginTop(sE, 4);
+            colE.addView(sE);
+            rowE.addView(colE);
+            rowE.addView(Ui.text(this, cfg.agreed ? "已同意" : "未同意", 20, cfg.agreed ? Ui.OK : Ui.WARN, false));
+            rowE.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    Dlg.info(MainActivity.this, "免责声明", EULA_BODY, "知道了");
+                }
+            });
+            Ui.press(rowE);
+            cEula.addView(rowE);
+        }
         return page;
     }
 
@@ -9441,4 +9581,5 @@ public class MainActivity extends Activity {
         return sb.toString();
     }
 }
+
 

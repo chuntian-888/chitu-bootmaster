@@ -842,7 +842,7 @@ public class MainActivity extends Activity {
                 cfg.updateNewest = has ? info.version : "";
                 if (has) {
                     save();
-                    toast("发现新版本 v" + info.version + "，高级设置「版本与更新」里点开可直接升级");
+                    toast("发现新版本 v" + info.version + "，高级设置里点「检查更新」就能直接升级");
                 } else if (!old.isEmpty()) {
                     save();
                 }
@@ -853,39 +853,40 @@ public class MainActivity extends Activity {
         });
     }
 
-    /** v1.9.162：版本与更新收成一行入口 —— 原来一大张卡压在高级设置页底部，太占地方 */
+    /** v1.9.162：版本与更新收成一行入口 —— 原来一大张卡压在高级设置页底部，太占地方
+     *  v1.9.164：右边那个「打开」改成「检查更新」，点一下就查，不再先开个窗口再点一次 */
     private LinearLayout buildUpdateEntry() {
         LinearLayout c0 = Ui.card(this, LinearLayout.HORIZONTAL);
+        updateEntryRow = c0;
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
-        col.addView(Ui.text(this, "检查新版本", 26, Ui.TEXT, true));
+        col.addView(Ui.text(this, "版本与更新", 26, Ui.TEXT, true));
         boolean hasHint = cfg.updateNewest != null && !cfg.updateNewest.isEmpty()
                 && Updater.newer(cfg.updateNewest, BuildConfig.VERSION_NAME);
         TextView d = Ui.text(this, hasHint
-                        ? "当前 v" + BuildConfig.VERSION_NAME + " · 上次自动检查发现 v" + cfg.updateNewest
-                        + "，点开直接升级"
-                        : "当前 v" + BuildConfig.VERSION_NAME + " · 点开查看更新、下载安装",
+                        ? "当前 v" + BuildConfig.VERSION_NAME + " · 已发现 v" + cfg.updateNewest + "，点右边直接升级"
+                        : "当前 v" + BuildConfig.VERSION_NAME + " · 点右边直接查一次",
                 19, hasHint ? 0xFFE9C46A : 0xFF9A9AAB, false);
         Ui.marginTop(d, 5);
         col.addView(d);
         c0.addView(col);
 
-        TextView go = Ui.text(this, hasHint ? "升级到 v" + cfg.updateNewest : "打开",
+        TextView go = Ui.text(this, hasHint ? "升级到 v" + cfg.updateNewest : "检查更新",
                 19, hasHint ? 0xFFE7DCFF : 0xFFC9B6FF, true);
         go.setBackground(Ui.pill(0x1F8B5CF6, 0x598B5CF6));
         go.setPadding(Ui.px(20), Ui.px(9), Ui.px(18), Ui.px(9));
         go.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                showUpdateWindow();
+                showUpdateWindow(true);
             }
         });
         c0.addView(go);
         c0.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                showUpdateWindow();
+                showUpdateWindow(true);
             }
         });
         return c0;
@@ -893,9 +894,15 @@ public class MainActivity extends Activity {
 
     private android.app.Dialog updateWin;
     private LinearLayout updateWinBody;
+    private LinearLayout updateEntryRow;   // v1.9.164：入口行实例，查完更新就地替换
 
-    /** v1.9.162：版本与更新窗口 —— 当前版本、说明、检查按钮都在里面，查完就地出结果 */
+    /** v1.9.162：版本与更新窗口 —— 当前版本、说明、检查按钮都在里面，查完就地出结果
+     *  v1.9.164：autoCheck=true 时窗口一出来就自己查，省掉「打开 → 再点检查更新」那一步 */
     private void showUpdateWindow() {
+        showUpdateWindow(false);
+    }
+
+    private void showUpdateWindow(final boolean autoCheck) {
         final android.app.Dialog d = new android.app.Dialog(this);
         d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
         LinearLayout wrap = new LinearLayout(this);
@@ -908,7 +915,12 @@ public class MainActivity extends Activity {
         updateWinBody.setOrientation(LinearLayout.VERTICAL);
         wrap.addView(updateWinBody);
         updateWin = d;
-        renderUpdateWin(null);
+
+        if (autoCheck) {
+            renderChecking();
+        } else {
+            renderUpdateWin(null);
+        }
 
         d.setContentView(wrap);
         android.view.Window w = d.getWindow();
@@ -918,6 +930,37 @@ public class MainActivity extends Activity {
             w.setGravity(Gravity.CENTER);
         }
         d.show();
+        if (autoCheck) checkUpdateInWin(null);
+    }
+
+    /** v1.9.164：进窗口即查时的过场 —— 标题直接写「正在检查更新」，下面一个按不动的按钮 */
+    private void renderChecking() {
+        if (updateWinBody == null) return;
+        updateWinBody.removeAllViews();
+        updateWinBody.addView(Ui.text(this, "正在检查更新", 30, Ui.TEXT, true));
+        TextView sub = Ui.text(this, "读 GitHub API 上的最新版本；超时或被限速就改读 jsDelivr 的 version.json",
+                19, 0xFF9A9AAB, false);
+        Ui.marginTop(sub, 6);
+        updateWinBody.addView(sub);
+
+        LinearLayout bar = Ui.row(this);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
+        blp.topMargin = Ui.px(20);
+        TextView wait = decoBtn("检查中…", 0x1FFFFFFF, 0x33FFFFFF, 0xFF9A9AAB,
+                new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                    }
+                });
+        wait.setEnabled(false);
+        bar.addView(wait);
+        bar.addView(decoBtn("关闭", 0x1FFFFFFF, 0x33FFFFFF, 0xFFC9C9D6, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (updateWin != null) updateWin.dismiss();
+            }
+        }));
+        updateWinBody.addView(bar, blp);
     }
 
     /** info 为空 = 还没查（初始态）；有值 = 当场查回来的结果 */
@@ -1058,10 +1101,15 @@ public class MainActivity extends Activity {
         updateWinBody.addView(bar, blp2);
     }
 
-    /** 窗口里的检查：查完就地重绘这一页，结果同时写进配置，下次进设置页仍能看到 */
+    /** 窗口里的检查：查完就地重绘这一页，结果同时写进配置，下次进设置页仍能看到
+     *  v1.9.164：btn 为 null 表示从入口一进来就自动查，用「正在检查更新」过场代替按钮置灰 */
     private void checkUpdateInWin(final TextView btn) {
-        btn.setEnabled(false);
-        btn.setText("检查中…");
+        if (btn != null) {
+            btn.setEnabled(false);
+            btn.setText("检查中…");
+        } else {
+            renderChecking();
+        }
         Updater.check(this, new Updater.Cb() {
             @Override
             public void done(Updater.Info info) {
@@ -1071,8 +1119,25 @@ public class MainActivity extends Activity {
                 cfg.updateNewest = has ? info.version : "";
                 save();
                 renderUpdateWin(info);
+                // v1.9.164：查完把入口行也刷一遍，免得窗口里已是新版、行上还写着旧的提示
+                refreshUpdateEntry();
             }
         });
+    }
+
+    /** v1.9.164：入口行现建现换 —— 查完更新后，标签与副文案跟着变 */
+    private void refreshUpdateEntry() {
+        try {
+            final LinearLayout old = updateEntryRow;
+            if (old == null || !(old.getParent() instanceof LinearLayout)) return;
+            final LinearLayout parent = (LinearLayout) old.getParent();
+            final int idx = parent.indexOfChild(old);
+            final android.view.ViewGroup.LayoutParams lp = old.getLayoutParams();
+            parent.removeView(old);
+            LinearLayout row = buildUpdateEntry();
+            parent.addView(row, idx, lp);
+        } catch (Throwable ignored) {
+        }
     }
 
     // ===================== v1.9.163：应用内下载（不再扔给通知栏） =====================
@@ -1797,6 +1862,11 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+{"1.9.164", "入口行那个「打开」改成「检查更新」，点一下就查。\n"
+                    + "· 高级设置页底部那行从「检查新版本 + 打开」改成「版本与更新 + 检查更新」，胶囊上的字就是它能干的事\n"
+                    + "· 点「检查更新」直接弹窗口并立刻开始查（标题先写「正在检查更新」），不用再在窗口里点第二次\n"
+                    + "· 查到有新版，胶囊就地变「升级到 vX」；查完还会把入口行的标签与副文案一起刷新，不用退出重进\n"
+                    + "· 其余功能一个没动。"},
 {"1.9.163", "下载不再扔通知栏：进度条和安装都在 APP 里。\n"
                     + "· 「下载并安装」不再交给系统 DownloadManager，窗口就地切成下载态：标题「正在下载 vX」+「走 GitHub 直链，下完就在这个窗口里点安装，不经过通知栏」\n"
                     + "· 窗口里一条 14dp 圆头进度条（紫→青渐变），旁边实时写「42% · 120 KB / 341 KB」；拿不到总长时自动改用来回跑的渐变光带\n"

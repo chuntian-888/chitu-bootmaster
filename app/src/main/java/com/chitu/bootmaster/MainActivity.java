@@ -106,7 +106,7 @@ public class MainActivity extends Activity {
             "延时、重试、附加动作、权限自检、设备与备份",
             "每次开机拉起过程的时间线记录",
             "网盘：点「＋ 添加」挑几家，加进来再登录，文件直接下到 Download",
-            "底部那排条的位置、宽度、高度、密度、条宽与形态，一处调完立刻生效"};
+            "底部那排律动条 + 四周那圈氛围灯：样式、配色、外观、跟音乐全在这一页"};
 
     private Config cfg;
     /** v1.9.118：高级设置里三行氛围灯的取值文本，套用「风格」后要同步刷新，所以提到字段 */
@@ -1849,6 +1849,12 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+{"1.9.167", "「从专辑封面取色」以前取不到只会甩一句含糊的提示，这次把卡在哪说清楚。\n"
+                    + "· 「颜色自定义专区」里多一行自查：「通知使用权 有/没有 · 在放「歌名」· 封面 有/没带」，点一下重新查，旁边一颗「去开」直接跳系统「通知使用权」页\n"
+                    + "· 取不到色时分因提示：没给通知使用权 / 系统里没在放音乐 / 这个播放器没带封面图，三种情况三句话，不再一律说「读不到封面」\n"
+                    + "· 「跟着当前歌曲换色」打开时，如果配色还不是「我的配色」，现在会自动按当前这首取一套色并切过去，「我的配色」拍子当场变；取不到就把开关弹回关闭并说明原因，不再留个开着却没效果的开关\n"
+                    + "· 律动条页副标题改成「底部那排律动条 + 四周那圈氛围灯」，跟现在页里的内容对上\n"
+                    + "· 其余功能一个没动。"},
 {"1.9.166", "四周氛围灯整块搬进「律动条」页，开机那一刻照旧亮。\n"
                     + "· 「高级设置 → 开机附加动作」里那串氛围灯项（总开关 / 效果预览 / 风格 / 配色 / 颜色自定义专区 / 跟着当前歌曲换色 / 样式 / 方向与厚度 / 预览效果 / 音乐律动 / 播放状态识别）整块搬到侧栏「律动条」页，紧跟在「底部律动条」下面\n"
                     + "· 高级设置页原位只留一行灰字「氛围灯那几项已搬到「律动条」页（侧栏第 5 项）」，不再重复一遍\n"
@@ -5819,7 +5825,29 @@ public class MainActivity extends Activity {
                         return;
                     }
                     if (cfg.glowTheme != AmbientGlow.CUSTOM_INDEX) {
-                        toast("已开启，但氛围灯配色还不是「我的配色」，先切过去才看得到效果");
+                        // v1.9.167：不再只弹一句「先切过去」，直接按当前这首取一套色并切到「我的配色」；
+                        // 取不到（没通知使用权 / 没在放歌 / 播放器没带封面）就把开关弹回去，说清卡在哪
+                        int[] cs = PaletteStudio.fromAlbum(MainActivity.this);
+                        if (cs == null) {
+                            swF.setChecked(false);
+                            cfg.followCover = false;
+                            save();
+                            toast("开关先关着 —— " + PaletteStudio.stateText(MainActivity.this));
+                            return;
+                        }
+                        cfg.glowTheme = AmbientGlow.CUSTOM_INDEX;
+                        cfg.glowCustom = PaletteStudio.toHex(cs);
+                        cfg.glowPreset = -1;
+                        if (glowValCustom != null) glowValCustom.setText("我的配色");
+                        if (glowValTheme != null) {
+                            glowValTheme.setText(AmbientGlow.THEME_NAMES[AmbientGlow.CUSTOM_INDEX]);
+                        }
+                        if (glowValPreset != null) glowValPreset.setText("自定义");
+                        save();
+                        AmbientGlow.applyCustomPalette(cs);
+                        CoverFollower.markHandled(MainActivity.this);
+                        refreshGlowPreview();
+                        toast("已切到「我的配色」，并按当前这首取了一次色");
                         return;
                     }
                     toast("已开启，先按当前这首取一次色");

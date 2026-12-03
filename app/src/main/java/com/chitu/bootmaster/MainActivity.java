@@ -118,6 +118,8 @@ public class MainActivity extends Activity {
     private ToggleView swMusicPulse;
     /** v1.9.155：「律动条」页里的缩小预览，改参数时同步刷新，浮层在本页不显示 */
     private MusicWave wavePrev;
+    private MusicWave waveBig;
+    private android.app.Dialog waveBigDlg;
     /** v1.9.121：氛围灯实时预览的容器，选配色/样式/风格时整块换掉 */
     private FrameLayout glowPreviewBox;
     private FrameLayout contentBox;
@@ -366,14 +368,14 @@ public class MainActivity extends Activity {
         brandCard.setOrientation(LinearLayout.VERTICAL);
         brandCard.setGravity(Gravity.CENTER_HORIZONTAL);
         brandCard.setBackground(Ui.bgStroke(0xFF1D1D27, 20, 0xFF2B2B38, 1));
-        brandCard.setPadding(Ui.px(p ? 14 : 18), Ui.px(p ? 18 : 22),
-                Ui.px(p ? 14 : 18), Ui.px(p ? 16 : 22));
+        brandCard.setPadding(Ui.px(p ? 12 : 14), Ui.px(p ? 14 : 16),
+                Ui.px(p ? 12 : 14), Ui.px(p ? 12 : 14));
         Ui.shadow(brandCard, 10);
-        LinearLayout.LayoutParams bclp = new LinearLayout.LayoutParams(-1, p ? -2 : Ui.px(236));
-        bclp.topMargin = Ui.px(p ? 12 : 14);
+        LinearLayout.LayoutParams bclp = new LinearLayout.LayoutParams(-1, p ? -2 : Ui.px(168));
+        bclp.topMargin = Ui.px(p ? 10 : 12);
         brandCard.setLayoutParams(bclp);
 
-        TextView brandName = Ui.text(this, "赤兔自启", p ? 22 : 28, Ui.TEXT, true);
+        TextView brandName = Ui.text(this, "赤兔自启", p ? 18 : 22, Ui.TEXT, true);
         brandName.setGravity(Gravity.CENTER);
         brandName.setSingleLine(true);
         brandCard.addView(brandName);
@@ -382,7 +384,7 @@ public class MainActivity extends Activity {
         topSpace.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1f));
         brandCard.addView(topSpace);
 
-        TextView brandBig = Ui.text(this, "开机一把过", p ? 19 : 24, 0xFFEAEAF2, true);
+        TextView brandBig = Ui.text(this, "开机一把过", p ? 15 : 17, 0xFFEAEAF2, true);
         brandBig.setGravity(Gravity.CENTER);
         brandBig.setSingleLine(true);
         brandCard.addView(brandBig);
@@ -391,15 +393,15 @@ public class MainActivity extends Activity {
         botSpace.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1f));
         brandCard.addView(botSpace);
 
-        TextView brandVer = Ui.text(this, "v" + BuildConfig.VERSION_NAME, p ? 12 : 13, 0xFF80808F, false);
+        TextView brandVer = Ui.text(this, "v" + BuildConfig.VERSION_NAME, p ? 10 : 11, 0xFF80808F, false);
         brandVer.setGravity(Gravity.CENTER);
         brandVer.setSingleLine(true);
         brandCard.addView(brandVer);
 
-        TextView brandPlat = Ui.text(this, "x86 / ARM 通用", p ? 11 : 12, 0xFF5E5E70, false);
+        TextView brandPlat = Ui.text(this, "x86 / ARM 通用", p ? 9 : 10, 0xFF5E5E70, false);
         brandPlat.setGravity(Gravity.CENTER);
         brandPlat.setSingleLine(true);
-        Ui.marginTop(brandPlat, 7);
+        Ui.marginTop(brandPlat, 4);
         brandCard.addView(brandPlat);
         rail.addView(brandCard);
 
@@ -1136,6 +1138,14 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+{"1.9.158", "律动条这一页的预览改到看得清了，侧栏底部那张身份卡也收了。\n"
+                    + "· 页内预览块加高（低/中/高三档分别约 76/133/184dp，原来最高只有 134dp），丝带的雾、竖梳纹、辉光在这个尺寸里能看出层次，不再是一条线\n"
+                    + "· 预览那行右边加了「放大查看 ›」，点开是一个占屏宽 86% 的大窗口：按当前高度档位放大到接近真实的厚度，标题下面实时显示当前这套参数，改哪一组窗口里当场跟着变\n"
+                    + "· 放大窗口最厚不超过 340dp，不会顶出屏幕\n"
+                    + "· 侧栏底部身份卡从固定 236 收到 168，「赤兔自启」28→22、「开机一把过」24→17、版本号 13→11、平台 12→10，内边距一并收窄，给上面七项导航让出空间\n"
+                    + "· 页内底部说明把配色的说法改准：颜色跟当前歌曲的专辑封面走，关掉「跟随专辑封面」才用「我的配色」\n"
+                    + "· 其余功能一个没动。"},
+
 {"1.9.157", "波形带的颜色来源没问题，是专辑封面这一条，只是封面暗的时候丝带会跟着发闷，这版把亮度补上了。\n"
                     + "· 颜色照旧：开「跟随专辑封面」就取当前这首歌封面的三色，关着就用「我的配色」，都没设才是默认紫→品红→青\n"
                     + "· 新增一道提亮：三色先抬到能发光的亮度（HSV 明度不低于 0.88），灰白封面也给补到 0.62 饱和，所以还是那首歌的色，但不会糊成一条脏线\n"
@@ -5229,9 +5239,23 @@ public class MainActivity extends Activity {
         mwPrev.setShape(cfg.waveShape);
         wavePrev = mwPrev;
         prevBox.addView(mwPrev, new LinearLayout.LayoutParams(-1, prevH(cfg.waveThick)));
-        TextView prevNote = Ui.text(this, "预览（缩小版）· 真实那排贴在屏幕最下沿，回桌面看", 17, 0xFF8E8E9C, false);
-        Ui.marginTop(prevNote, 4);
-        prevBox.addView(prevNote);
+
+        // v1.9.158：一行说明右边挂「放大查看」，点开是一个大窗口，按当前档位接近真实比例显示
+        LinearLayout prow = Ui.row(this);
+        TextView prevNote = Ui.text(this, "预览 · 缩小版，真实那排贴在屏幕最下沿", 17, 0xFF8E8E9C, false);
+        prevNote.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+        prow.addView(prevNote);
+        TextView prevBigBtn = Ui.text(this, "放大查看 ›", 17, 0xFFC9B6FF, true);
+        prevBigBtn.setPadding(Ui.px(10), Ui.px(2), Ui.px(2), Ui.px(2));
+        prevBigBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showWaveBig();
+            }
+        });
+        prow.addView(prevBigBtn);
+        Ui.marginTop(prow, 6);
+        prevBox.addView(prow);
 
         final String[] POS = {"贴底边", "贴顶边"};
         final String[] LEN = {"短 60%", "中 80%", "全宽 100%"};
@@ -5291,7 +5315,7 @@ public class MainActivity extends Activity {
             }
         });
 
-        TextView note = Ui.text(this, "高度三档：低约一成半、中约三分之一、高正好占屏幕一半。波形带是一束发光的丝带线：横向按三种颜色渐变，线下压一层很淡的雾和细竖纹，不填实心色块。颜色跟着「我的配色」走；没开就是默认的紫→品红→青。", 19, 0xFF8E8E9C, false);
+        TextView note = Ui.text(this, "高度三档：低约一成半、中约三分之一、高正好占屏幕一半。波形带是一束发光的丝带线：横向按三种颜色渐变，线下压一层很淡的雾和细竖纹，不填实心色块。颜色跟着当前这首歌的专辑封面走；关掉「跟随专辑封面」就用「我的配色」，都没设才是默认的紫→品红→青。", 19, 0xFF8E8E9C, false);
         LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(-1, -2);
         nlp.topMargin = Ui.px(18);
         note.setLineSpacing(Ui.px(4), 1f);
@@ -5379,6 +5403,84 @@ public class MainActivity extends Activity {
         d.show();
     }
 
+    /**
+     * v1.9.158：把律动条放大到一个窗口里看。
+     * 页里那块预览只有巴掌高，丝带的雾、梳纹、辉光在这个尺寸里基本糊成一条线，看着像没效果；
+     * 这里按当前高度档位放大到接近真实的厚度，参数一改窗口里也跟着变。
+     */
+    private void showWaveBig() {
+        if (waveBigDlg != null && waveBigDlg.isShowing()) {
+            waveBigDlg.dismiss();
+            return;
+        }
+        final android.app.Dialog d = new android.app.Dialog(this);
+        d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setPadding(Ui.px(28), Ui.px(24), Ui.px(28), Ui.px(20));
+        wrap.setBackground(Ui.bgStroke(0xF214141C, 22, 0x33FFFFFF, 1));
+
+        LinearLayout head = Ui.row(this);
+        LinearLayout hb = new LinearLayout(this);
+        hb.setOrientation(LinearLayout.VERTICAL);
+        hb.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+        hb.addView(Ui.text(this, "律动条放大预览", 26, Ui.TEXT, true));
+        TextView sub = Ui.text(this, "当前：" + MusicWaveOverlay.desc(cfg), 17, 0xFFB9B9C8, false);
+        Ui.marginTop(sub, 4);
+        hb.addView(sub);
+        head.addView(hb);
+        TextView close = Ui.text(this, "关闭", 17, 0xFFC9B6FF, true);
+        close.setPadding(Ui.px(16), Ui.px(7), Ui.px(16), Ui.px(7));
+        close.setBackground(Ui.pill(0x1F8B5CF6, 0x598B5CF6));
+        close.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                d.dismiss();
+            }
+        });
+        head.addView(close);
+        wrap.addView(head);
+
+        MusicWave big = new MusicWave(this);
+        big.setFlip(cfg.wavePos == 1);
+        big.setFillRatio(1.5f);   // 放大窗里让起伏撑到约 87% 高，别把上半块留成一片黑
+        big.applyLook(cfg.waveDensity, cfg.waveBar);
+        big.setShape(cfg.waveShape);
+        waveBig = big;
+        LinearLayout.LayoutParams blp2 = new LinearLayout.LayoutParams(-1, bigH(cfg.waveThick));
+        blp2.topMargin = Ui.px(16);
+        wrap.addView(big, blp2);
+
+        TextView tip = Ui.text(this, "按当前档位放大；真实那排是全屏宽、贴在屏幕最下沿", 15, 0xFF8E8E9C, false);
+        Ui.marginTop(tip, 10);
+        wrap.addView(tip);
+
+        d.setContentView(wrap);
+        android.view.Window w = d.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0x00000000));
+            w.setLayout((int) (getResources().getDisplayMetrics().widthPixels * 0.86f), -2);
+            w.setGravity(Gravity.CENTER);
+        }
+        waveBigDlg = d;
+        d.setOnDismissListener(new android.content.DialogInterface.OnDismissListener() {
+            @Override
+            public void onDismiss(android.content.DialogInterface dialog) {
+                waveBigDlg = null;
+                waveBig = null;
+            }
+        });
+        d.show();
+    }
+
+    /** 放大窗口里的高度：按档位折成接近真实的厚度，最厚不超过半屏多一点 */
+    private int bigH(int thick) {
+        int t = Math.max(10, Math.min(55, thick));
+        float dmH = getResources().getDisplayMetrics().heightPixels;
+        int h = (int) (dmH * (t / 100f) * 0.92f);
+        return Math.max(Ui.px(130), Math.min(Ui.px(340), h));
+    }
+
     private void waveApply() {
         save();
         // v1.9.155：本页预览跟着刷新（浮层在本页是收起来的，只能看这块）
@@ -5393,14 +5495,26 @@ public class MainActivity extends Activity {
                 wavePrev.setLayoutParams(plp);
             }
         }
+        // v1.9.158：放大窗口开着的话也一起变
+        if (waveBig != null) {
+            waveBig.setFlip(cfg.wavePos == 1);
+            waveBig.applyLook(cfg.waveDensity, cfg.waveBar);
+            waveBig.setShape(cfg.waveShape);
+            int bh = bigH(cfg.waveThick);
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) waveBig.getLayoutParams();
+            if (lp != null && lp.height != bh) {
+                lp.height = bh;
+                waveBig.setLayoutParams(lp);
+            }
+        }
         MusicWaveOverlay.sync(this);
         toast("律动条：" + MusicWaveOverlay.desc(cfg));
     }
 
-    /** v1.9.155：预览高度按三档缩放（低 / 中 / 高），让档位差别在页里也看得出来 */
+    /** v1.9.158：页内预览高度按三档放大（低 / 中 / 高），让档位差别和雾、梳纹在这个尺寸里也看得出来 */
     private int prevH(int thick) {
         int t = Math.max(6, Math.min(55, thick));
-        return Ui.px(24 + (int) (t * 2.2f));
+        return Ui.px(34 + (int) (t * 3.0f));
     }
 
 

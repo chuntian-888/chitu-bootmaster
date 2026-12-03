@@ -371,38 +371,28 @@ public class MainActivity extends Activity {
         brandCard.setPadding(Ui.px(p ? 12 : 14), Ui.px(p ? 14 : 16),
                 Ui.px(p ? 12 : 14), Ui.px(p ? 12 : 14));
         Ui.shadow(brandCard, 10);
-        LinearLayout.LayoutParams bclp = new LinearLayout.LayoutParams(-1, p ? -2 : Ui.px(168));
+        LinearLayout.LayoutParams bclp = new LinearLayout.LayoutParams(-1, p ? -2 : Ui.px(94));
         bclp.topMargin = Ui.px(p ? 10 : 12);
         brandCard.setLayoutParams(bclp);
 
-        TextView brandName = Ui.text(this, "赤兔自启", p ? 18 : 22, Ui.TEXT, true);
-        brandName.setGravity(Gravity.CENTER);
-        brandName.setSingleLine(true);
-        brandCard.addView(brandName);
-
+        // v1.9.162：去掉中间那句「开机一把过」，卡只留一个名字 —— 侧栏底部不再抢空间
         View topSpace = new View(this);
         topSpace.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1f));
         brandCard.addView(topSpace);
 
-        TextView brandBig = Ui.text(this, "开机一把过", p ? 15 : 17, 0xFFEAEAF2, true);
-        brandBig.setGravity(Gravity.CENTER);
-        brandBig.setSingleLine(true);
-        brandCard.addView(brandBig);
+        TextView brandName = Ui.text(this, "赤兔自启", p ? 17 : 20, Ui.TEXT, true);
+        brandName.setGravity(Gravity.CENTER);
+        brandName.setSingleLine(true);
+        brandCard.addView(brandName);
 
         View botSpace = new View(this);
         botSpace.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1f));
         brandCard.addView(botSpace);
 
-        TextView brandVer = Ui.text(this, "v" + BuildConfig.VERSION_NAME, p ? 10 : 11, 0xFF80808F, false);
+        TextView brandVer = Ui.text(this, "v" + BuildConfig.VERSION_NAME + " · x86 / ARM", p ? 9 : 10, 0xFF6E6E80, false);
         brandVer.setGravity(Gravity.CENTER);
         brandVer.setSingleLine(true);
         brandCard.addView(brandVer);
-
-        TextView brandPlat = Ui.text(this, "x86 / ARM 通用", p ? 9 : 10, 0xFF5E5E70, false);
-        brandPlat.setGravity(Gravity.CENTER);
-        brandPlat.setSingleLine(true);
-        Ui.marginTop(brandPlat, 4);
-        brandCard.addView(brandPlat);
         rail.addView(brandCard);
 
         // 导航行高是权重分出来的，布局完才量得到：量到之后把高亮胶囊调到同样的高度
@@ -830,9 +820,9 @@ public class MainActivity extends Activity {
         page.addView(sectionLabel("设备与备份"));
         page.addView(buildAbout());
 
-        // ⑦ 版本与更新（v1.9.160）：没有服务器，直接跟 GitHub Release 对版本
+        // ⑦ 版本与更新（v1.9.162）：页里只留一行入口，内容挪进独立窗口
         page.addView(sectionLabel("版本与更新"));
-        page.addView(buildUpdateCard());
+        page.addView(buildUpdateEntry());
         autoUpdateCheck();   // v1.9.161：进这一页才顺手查一次，12 小时内不重复查
         return page;
     }
@@ -852,7 +842,7 @@ public class MainActivity extends Activity {
                 cfg.updateNewest = has ? info.version : "";
                 if (has) {
                     save();
-                    toast("发现新版本 v" + info.version + "，本页底部「版本与更新」里可直接升级");
+                    toast("发现新版本 v" + info.version + "，高级设置「版本与更新」里点开可直接升级");
                 } else if (!old.isEmpty()) {
                     save();
                 }
@@ -863,44 +853,213 @@ public class MainActivity extends Activity {
         });
     }
 
-    /** v1.9.160：检查更新卡片 —— 主路 GitHub API，兜底 jsDelivr，下载走系统下载管理器 */
-    private LinearLayout buildUpdateCard() {
-        LinearLayout c0 = Ui.card(this, LinearLayout.VERTICAL);
-        LinearLayout row = Ui.row(this);
+    /** v1.9.162：版本与更新收成一行入口 —— 原来一大张卡压在高级设置页底部，太占地方 */
+    private LinearLayout buildUpdateEntry() {
+        LinearLayout c0 = Ui.card(this, LinearLayout.HORIZONTAL);
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
-        col.addView(Ui.text(this, "检查新版本", 30, Ui.TEXT, true));
+        col.addView(Ui.text(this, "检查新版本", 26, Ui.TEXT, true));
         boolean hasHint = cfg.updateNewest != null && !cfg.updateNewest.isEmpty()
                 && Updater.newer(cfg.updateNewest, BuildConfig.VERSION_NAME);
         TextView d = Ui.text(this, hasHint
                         ? "当前 v" + BuildConfig.VERSION_NAME + " · 上次自动检查发现 v" + cfg.updateNewest
-                        + "，点右侧直接升级。"
-                        : "当前 v" + BuildConfig.VERSION_NAME
-                        + "。发布在 GitHub Releases 与蓝奏云，检查更新只读公开的版本信息，不需要登录，也不上传任何设备数据。",
-                21, hasHint ? 0xFFE9C46A : 0xFFB9B9C8, false);
-        Ui.marginTop(d, 6);
+                        + "，点开直接升级"
+                        : "当前 v" + BuildConfig.VERSION_NAME + " · 点开查看更新、下载安装",
+                19, hasHint ? 0xFFE9C46A : 0xFF9A9AAB, false);
+        Ui.marginTop(d, 5);
         col.addView(d);
-        row.addView(col);
+        c0.addView(col);
 
-        final TextView btn = Ui.text(this, hasHint ? "升级到 v" + cfg.updateNewest : "检查更新",
-                20, hasHint ? 0xFFE7DCFF : 0xFFC9B6FF, true);
-        btn.setBackground(Ui.pill(0x1F8B5CF6, 0x598B5CF6));
-        btn.setPadding(Ui.px(22), Ui.px(10), Ui.px(22), Ui.px(10));
-        btn.setOnClickListener(new View.OnClickListener() {
+        TextView go = Ui.text(this, hasHint ? "升级到 v" + cfg.updateNewest : "打开",
+                19, hasHint ? 0xFFE7DCFF : 0xFFC9B6FF, true);
+        go.setBackground(Ui.pill(0x1F8B5CF6, 0x598B5CF6));
+        go.setPadding(Ui.px(20), Ui.px(9), Ui.px(18), Ui.px(9));
+        go.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                checkUpdate(btn);
+                showUpdateWindow();
             }
         });
-        row.addView(btn);
-        c0.addView(row);
-
-        TextView hint = Ui.text(this, "主路走 GitHub API，超时或被限速就改读 jsDelivr 上的 version.json；有新版时可直接下载 APK，下完在通知栏点一下就进安装界面。",
-                17, 0xFF80808F, false);
-        Ui.marginTop(hint, 10);
-        c0.addView(hint);
+        c0.addView(go);
+        c0.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showUpdateWindow();
+            }
+        });
         return c0;
+    }
+
+    private android.app.Dialog updateWin;
+    private LinearLayout updateWinBody;
+
+    /** v1.9.162：版本与更新窗口 —— 当前版本、说明、检查按钮都在里面，查完就地出结果 */
+    private void showUpdateWindow() {
+        final android.app.Dialog d = new android.app.Dialog(this);
+        d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setPadding(Ui.px(34), Ui.px(30), Ui.px(34), Ui.px(26));
+        wrap.setBackground(Ui.bgStroke(0xF214141C, 22, 0x33FFFFFF, 1));
+        wrap.setMinimumHeight(Ui.px(240));
+
+        updateWinBody = new LinearLayout(this);
+        updateWinBody.setOrientation(LinearLayout.VERTICAL);
+        wrap.addView(updateWinBody);
+        updateWin = d;
+        renderUpdateWin(null);
+
+        d.setContentView(wrap);
+        android.view.Window w = d.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0x00000000));
+            w.setLayout((int) (getResources().getDisplayMetrics().widthPixels * 0.62f), -2);
+            w.setGravity(Gravity.CENTER);
+        }
+        d.show();
+    }
+
+    /** info 为空 = 还没查（初始态）；有值 = 当场查回来的结果 */
+    private void renderUpdateWin(Updater.Info info) {
+        if (updateWinBody == null) return;
+        updateWinBody.removeAllViews();
+
+        final boolean hasNew = info != null && info.version != null && !info.version.isEmpty()
+                && Updater.newer(info.version, BuildConfig.VERSION_NAME);
+        final boolean failed = info != null && (info.version == null || info.version.isEmpty());
+
+        String title;
+        String sub;
+        if (info == null) {
+            title = "版本与更新";
+            sub = "赤兔自启 v" + BuildConfig.VERSION_NAME + " · x86 / ARM 通用";
+        } else if (failed) {
+            title = "检查更新失败";
+            sub = info.error;
+        } else if (hasNew) {
+            title = "发现新版本 v" + info.version;
+            sub = "当前 v" + BuildConfig.VERSION_NAME + " → 可升级到 v" + info.version
+                    + (info.source.isEmpty() ? "" : " · 来源 " + info.source);
+        } else {
+            title = "已是最新 v" + BuildConfig.VERSION_NAME;
+            sub = "当前 v" + BuildConfig.VERSION_NAME + (info.source.isEmpty() ? "" : " · 来源 " + info.source);
+        }
+
+        updateWinBody.addView(Ui.text(this, title, 30, Ui.TEXT, true));
+        TextView subTv = Ui.text(this, sub, 19, failed ? 0xFFE38B8B : 0xFFB9B9C8, false);
+        Ui.marginTop(subTv, 6);
+        updateWinBody.addView(subTv);
+
+        if (info == null) {
+            TextView desc = Ui.text(this, "发布在 GitHub Releases 与蓝奏云。检查更新只读公开的版本信息，"
+                    + "不需要登录，也不上传任何设备数据；主路走 GitHub API，超时或被限速就改读 jsDelivr 上的 version.json。",
+                    19, 0xFF9A9AAB, false);
+            desc.setLineSpacing(Ui.px(6), 1f);
+            LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, -2);
+            dlp.topMargin = Ui.px(14);
+            updateWinBody.addView(desc, dlp);
+
+            boolean hint = cfg.updateNewest != null && !cfg.updateNewest.isEmpty()
+                    && Updater.newer(cfg.updateNewest, BuildConfig.VERSION_NAME);
+            TextView st = Ui.text(this, hint
+                            ? "上次自动检查发现 v" + cfg.updateNewest + "，点「下载并安装」直接升级"
+                            : "还没查过更新，点下面查一下",
+                    19, hint ? 0xFFE9C46A : 0xFF6E6E80, false);
+            Ui.marginTop(st, 12);
+            updateWinBody.addView(st);
+        }
+
+        if (hasNew && info.notes != null && !info.notes.isEmpty()) {
+            TextView body = Ui.text(this, trim(info.notes, 900), 19, 0xFFC9C9D6, false);
+            body.setLineSpacing(Ui.px(5), 1f);
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
+            blp.topMargin = Ui.px(14);
+            updateWinBody.addView(body, blp);
+        }
+
+        LinearLayout bar = Ui.row(this);
+        LinearLayout.LayoutParams blp2 = new LinearLayout.LayoutParams(-1, -2);
+        blp2.topMargin = Ui.px(20);
+        if (info == null) {
+            final TextView check = decoBtn("检查更新", 0x338B5CF6, 0xFF8B5CF6, 0xFFE7DCFF,
+                    new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            checkUpdateInWin((TextView) v);
+                        }
+                    });
+            bar.addView(check);
+        } else if (failed) {
+            bar.addView(decoBtn("打开下载页", 0x1F8B5CF6, 0x598B5CF6, 0xFFC9B6FF, new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    openUrl(Updater.PAGE);
+                }
+            }));
+            final TextView again = decoBtn("再查一次", 0x1FFFFFFF, 0x33FFFFFF, 0xFFC9C9D6,
+                    new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            checkUpdateInWin((TextView) v);
+                        }
+                    });
+            bar.addView(again);
+        } else if (hasNew) {
+            bar.addView(decoBtn("下载并安装", 0x338B5CF6, 0xFF8B5CF6, 0xFFE7DCFF, new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    startApkDownload(info.version, info.apkUrl);
+                    if (updateWin != null) updateWin.dismiss();
+                }
+            }));
+            final String lz = info.lanzou != null && !info.lanzou.isEmpty() ? info.lanzou : Updater.LANZOU_HOME;
+            bar.addView(decoBtn("蓝奏备用", 0x1FFFFFFF, 0x33FFFFFF, 0xFFC9C9D6, new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    openUrl(lz);
+                }
+            }));
+        } else {
+            bar.addView(decoBtn("打开下载页", 0x1F8B5CF6, 0x598B5CF6, 0xFFC9B6FF, new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    openUrl(Updater.PAGE);
+                }
+            }));
+            final TextView again = decoBtn("再查一次", 0x1FFFFFFF, 0x33FFFFFF, 0xFFC9C9D6,
+                    new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            checkUpdateInWin((TextView) v);
+                        }
+                    });
+            bar.addView(again);
+        }
+        bar.addView(decoBtn("关闭", 0x1FFFFFFF, 0x33FFFFFF, 0xFFC9C9D6, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (updateWin != null) updateWin.dismiss();
+            }
+        }));
+        updateWinBody.addView(bar, blp2);
+    }
+
+    /** 窗口里的检查：查完就地重绘这一页，结果同时写进配置，下次进设置页仍能看到 */
+    private void checkUpdateInWin(final TextView btn) {
+        btn.setEnabled(false);
+        btn.setText("检查中…");
+        Updater.check(this, new Updater.Cb() {
+            @Override
+            public void done(Updater.Info info) {
+                boolean has = info.version != null && !info.version.isEmpty()
+                        && Updater.newer(info.version, BuildConfig.VERSION_NAME);
+                cfg.updateCheckedAt = System.currentTimeMillis();
+                cfg.updateNewest = has ? info.version : "";
+                save();
+                renderUpdateWin(info);
+            }
+        });
     }
 
     private void checkUpdate(final TextView btn) {
@@ -1006,9 +1165,9 @@ public class MainActivity extends Activity {
 
     /** 小按钮：圆角胶囊，左边留一点空隙 */
     private TextView decoBtn(String label, int fill, int stroke, int color, View.OnClickListener l) {
-        TextView t = Ui.text(this, label, 19, color, true);
+        TextView t = Ui.text(this, label, 20, color, true);
         t.setBackground(Ui.pill(fill, stroke));
-        t.setPadding(Ui.px(20), Ui.px(10), Ui.px(20), Ui.px(10));
+        t.setPadding(Ui.px(24), Ui.px(12), Ui.px(24), Ui.px(12));
         t.setOnClickListener(l);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
         lp.rightMargin = Ui.px(12);
@@ -1363,6 +1522,12 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+{"1.9.162", "两处收窄：侧栏那张卡去掉一句，更新检查搬进独立窗口。\n"
+                    + "· 侧栏底部身份卡删掉中间那句「开机一把过」，只留「赤兔自启」+ 底下一行「v1.9.162 · x86 / ARM」；卡片固定高从 168 收到 94，高度随字号自适应\n"
+                    + "· 「版本与更新」从高级设置页底的一大张卡，收成一行入口（显示当前版本，有新版变「升级到 vX」），点开是独立圆角窗口\n"
+                    + "· 窗口里一次看全：版本号、平台、说明、上次自动检查结果；点「检查更新」就地出结果（最新 / 有新版 / 失败三态），有新版直接给「下载并安装 / 蓝奏备用」\n"
+                    + "· 自动检查照旧（进设置页静默一次、12 小时不重复），查到新版只把入口行标橙，不再往页面里堆大段文字\n"
+                    + "· 其余功能一个没动。"},
 {"1.9.161", "检查更新改成顺手自动查一次，不用每次手动点。\n"
                     + "· 进「高级设置」时后台静默查一次，12 小时内不重复查；查到有新版就 toast 提示，并把结果记进配置\n"
                     + "· 下次打开这一页，「版本与更新」卡片会直接写着「上次自动检查发现 vX，点右侧直接升级」，按钮也变成「升级到 vX」\n"

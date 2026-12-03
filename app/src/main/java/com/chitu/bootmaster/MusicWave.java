@@ -157,6 +157,9 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
     private final java.util.Random rnd = new java.util.Random();
     private boolean running = false;    private long lastNanos = 0L;
     private float t = 0f;
+    /** v1.9.159：演示信号 —— 预览块与放大窗用它代替真实频谱，没放歌也能看到律动 */
+    private boolean demo = false;
+    private float demoBeat = 0f;
 
     public MusicWave(Context c) {
         super(c);
@@ -213,8 +216,26 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
         invalidate();
     }
 
-    /** v1.9.152：形态切换 —— 0 柱状 / 1 波形带 */
-    public void setShape(int s) {
+    /** v1.9.159：调试用的演示信号开关。预览块/放大窗打开它，没放歌也一直有起伏可看。 */
+    public void setDemo(boolean on) {
+        demo = on;
+        if (on) quietT = 0f;
+        invalidate();
+    }
+
+    /** 演示频谱：16 段，低频高、高频低，外面套一层约 2.4 秒一拍的能量包络 */
+    private float demoBand(int b) {
+        int cnt = AudioPulse.BAND_COUNT;
+        float u = cnt <= 1 ? 0f : b / (float) (cnt - 1);
+        float env = 0.52f + 0.48f * (float) Math.sin(t * 2.4f) * (float) Math.sin(t * 2.4f);
+        float a = 0.52f * (float) Math.sin(t * 2.9f + b * 0.62f)
+                + 0.31f * (float) Math.sin(t * 5.1f + b * 1.17f)
+                + 0.17f * (float) Math.sin(t * 0.9f - b * 0.28f);
+        float e = (0.58f + 0.42f * a) * (0.36f + 0.64f * env) * (0.92f - 0.34f * u);
+        return e < 0f ? 0f : (e > 1f ? 1f : e);
+    }
+
+    /** v1.9.152：形态切换 —— 0 柱状 / 1 波形带 */    public void setShape(int s) {
         shape = (s == 1) ? 1 : 0;
         buildShaders();
         invalidate();
@@ -365,7 +386,7 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
     /** 全幅统一推进：所有条、光晕、冷却、限流都在这一个函数里 */
     private void step(float dt) {
         t += dt;
-        boolean playing = AudioPulse.musicPlaying;
+        boolean playing = AudioPulse.musicPlaying || demo;
 
         // 没歌就整块隐身。放歌 → 立刻可见；没歌连续 0.30s → 可见度降到 0
         if (playing) {
@@ -387,7 +408,7 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
         // 整体能量（16 段平均），做慢跟随，给基线和底光一点呼吸
         float sum = 0f;
         for (int b = 0; b < AudioPulse.BAND_COUNT; b++) {
-            float e = AudioPulse.bands[b];
+            float e = demo ? demoBand(b) : AudioPulse.bands[b];
             sum += (e > 1f ? 1f : (e < 0f ? 0f : e));
         }
         float avg = sum / AudioPulse.BAND_COUNT;
@@ -476,7 +497,7 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
         int band = Math.round(pos * (AudioPulse.BAND_COUNT - 1));
         if (band < 0) band = 0;
         if (band >= AudioPulse.BAND_COUNT) band = AudioPulse.BAND_COUNT - 1;
-        float e = AudioPulse.bands[band];
+        float e = demo ? demoBand(band) : AudioPulse.bands[band];
         return e > 1f ? 1f : (e < 0f ? 0f : e);
     }
 

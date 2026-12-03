@@ -1138,6 +1138,13 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+{"1.9.159", "以前没放歌的时候，律动条整块是隐身的，预览也跟着躺平，调参数根本看不出效果。这版让调试用的预览自己动起来。\n"
+                    + "· 预览块和「放大查看」窗口改用一条演示信号（16 段合成频谱，低频高高频低，外面套 2.4 秒一拍的包络），跟真实频谱走同一套物理：同样有呼吸、有冲刺、有峰值残影\n"
+                    + "· 所以没开音乐也能调：改密度、条宽、高度、形态，预览当场都在动，形状差别看得清\n"
+                    + "· 桌面那条真律动条还是老老实实跟播放器走 —— 没歌就隐身，不拿演示信号骗人\n"
+                    + "· 预览下面那行字改成「用演示信号一直在动，没放歌也能调」\n"
+                    + "· 其余功能一个没动。"},
+
 {"1.9.158", "律动条这一页的预览改到看得清了，侧栏底部那张身份卡也收了。\n"
                     + "· 页内预览块加高（低/中/高三档分别约 76/133/184dp，原来最高只有 134dp），丝带的雾、竖梳纹、辉光在这个尺寸里能看出层次，不再是一条线\n"
                     + "· 预览那行右边加了「放大查看 ›」，点开是一个占屏宽 86% 的大窗口：按当前高度档位放大到接近真实的厚度，标题下面实时显示当前这套参数，改哪一组窗口里当场跟着变\n"
@@ -5237,12 +5244,13 @@ public class MainActivity extends Activity {
         mwPrev.setFillRatio(1.7f);   // v1.9.155：预览里把丝带撑满整块，不留大片空
         mwPrev.applyLook(cfg.waveDensity, cfg.waveBar);
         mwPrev.setShape(cfg.waveShape);
+        mwPrev.setDemo(true);   // v1.9.159：没放歌也让预览一直在动，调参数才看得出差别
         wavePrev = mwPrev;
         prevBox.addView(mwPrev, new LinearLayout.LayoutParams(-1, prevH(cfg.waveThick)));
 
         // v1.9.158：一行说明右边挂「放大查看」，点开是一个大窗口，按当前档位接近真实比例显示
         LinearLayout prow = Ui.row(this);
-        TextView prevNote = Ui.text(this, "预览 · 缩小版，真实那排贴在屏幕最下沿", 17, 0xFF8E8E9C, false);
+        TextView prevNote = Ui.text(this, "预览 · 用演示信号一直在动，没放歌也能调", 17, 0xFF8E8E9C, false);
         prevNote.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
         prow.addView(prevNote);
         TextView prevBigBtn = Ui.text(this, "放大查看 ›", 17, 0xFFC9B6FF, true);
@@ -5446,12 +5454,13 @@ public class MainActivity extends Activity {
         big.setFillRatio(1.5f);   // 放大窗里让起伏撑到约 87% 高，别把上半块留成一片黑
         big.applyLook(cfg.waveDensity, cfg.waveBar);
         big.setShape(cfg.waveShape);
+        big.setDemo(true);   // v1.9.159：窗口里同样用演示信号，没歌也在动
         waveBig = big;
         LinearLayout.LayoutParams blp2 = new LinearLayout.LayoutParams(-1, bigH(cfg.waveThick));
         blp2.topMargin = Ui.px(16);
         wrap.addView(big, blp2);
 
-        TextView tip = Ui.text(this, "按当前档位放大；真实那排是全屏宽、贴在屏幕最下沿", 15, 0xFF8E8E9C, false);
+        TextView tip = Ui.text(this, "按当前档位放大；演示信号驱动，没放歌也一直在动。真实那排是全屏宽、贴在屏幕最下沿", 15, 0xFF8E8E9C, false);
         Ui.marginTop(tip, 10);
         wrap.addView(tip);
 

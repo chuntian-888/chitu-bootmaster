@@ -27,6 +27,7 @@ public class NavIcon extends View {
     public static final int LOG = 4;    // 运行日志：文本行
     public static final int INFO = 5;   // 关于 · 授权：信息
     public static final int CLEAN = 6;  // 内存清理：垃圾桶
+    public static final int WAVE = 7;   // 律动条：一排高低柱
 
     private final int type;
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -119,6 +120,15 @@ public class NavIcon extends View {
                 cv.drawCircle(cx, cy, 0.36f * u, stroke);
                 cv.drawCircle(cx, cy - 0.16f * u, 0.045f * u, fill);
                 cv.drawLine(cx, cy - 0.03f * u, cx, cy + 0.20f * u, stroke);
+                break;
+            }
+            case WAVE: {
+                // v1.9.154：律动条 —— 五根高低柱，像频谱
+                float[] hs = {-0.24f, 0.10f, -0.34f, 0.04f, -0.18f};
+                for (int i = 0; i < hs.length; i++) {
+                    float x = cx + (i - 2) * 0.165f * u;
+                    cv.drawLine(x, cy + 0.30f * u, x, cy + hs[i] * u, stroke);
+                }
                 break;
             }
             case CLEAN:

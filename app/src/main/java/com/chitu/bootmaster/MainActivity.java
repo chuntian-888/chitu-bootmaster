@@ -86,17 +86,17 @@ public class MainActivity extends Activity {
     /** v1.9.36：主界面只留开机任务自启，其余全部收进「高级设置」
      *  v1.9.46：内存清理按用户要求提回侧边栏，排在「开机启动」下面
      *  v1.9.50：内存清理下面新增「快捷应用」，自选绑定应用做成卡片一点就开 */
-    private static final String[] TABS = {"开机启动", "内存清理", "快捷应用", "高级设置", "运行日志", "网络存储"};
+    private static final String[] TABS = {"开机启动", "内存清理", "快捷应用", "高级设置", "运行日志", "网络存储", "律动条"};
     /** 侧栏图标字（单字，不依赖图片资源） */
-    private static final String[] NAV_ICON = {"启", "清", "快", "设", "志", "盘"};
+    private static final String[] NAV_ICON = {"启", "清", "快", "设", "志", "盘", "波"};
     /** 侧栏细线条图标类型（Canvas 绘制，替代汉字字形） */
-    private static final int[] NAV_ICON_TYPE = {NavIcon.POWER, NavIcon.CLEAN, NavIcon.DASH, NavIcon.GEAR, NavIcon.LOG, NavIcon.INFO};
+    private static final int[] NAV_ICON_TYPE = {NavIcon.POWER, NavIcon.CLEAN, NavIcon.DASH, NavIcon.GEAR, NavIcon.LOG, NavIcon.INFO, NavIcon.WAVE};
     /** 竖屏侧边栏用短标签，避免 178 宽的侧栏里被截断 */
-    private static final String[] NAV_SHORT = {"启动", "清理", "快捷", "设置", "日志", "网盘"};
+    private static final String[] NAV_SHORT = {"启动", "清理", "快捷", "设置", "日志", "网盘", "律动"};
     /** v1.9.105：侧栏显示顺序（位置 → 页面索引）：
-     *  开机启动 / 内存清理 / 快捷应用 / 网络存储 / 运行日志 / 高级设置；
+     *  开机启动 / 内存清理 / 快捷应用 / 网络存储 / 律动条 / 运行日志 / 高级设置；
      *  页面索引与 TABS 保持不变，只改展示顺序，避免动到各处 showTab(x) 的调用 */
-    private static final int[] NAV_ORDER = {0, 1, 2, 5, 4, 3};
+    private static final int[] NAV_ORDER = {0, 1, 2, 5, 6, 4, 3};
 
     /** 每页副标题 */
     private static final String[] PAGE_SUB = {
@@ -105,7 +105,8 @@ public class MainActivity extends Activity {
             "常用应用绑成卡片，点一下就启动 —— 想绑哪个绑哪个",
             "延时、重试、附加动作、权限自检、设备与备份",
             "每次开机拉起过程的时间线记录",
-            "网盘：点「＋ 添加」挑几家，加进来再登录，文件直接下到 Download"};
+            "网盘：点「＋ 添加」挑几家，加进来再登录，文件直接下到 Download",
+            "底部那排条的位置、宽度、高度、密度、条宽与形态，一处调完立刻生效"};
 
     private Config cfg;
     /** v1.9.118：高级设置里三行氛围灯的取值文本，套用「风格」后要同步刷新，所以提到字段 */
@@ -134,8 +135,8 @@ public class MainActivity extends Activity {
     private int navRowPx;
     private int navGapPx;
     private int navItemHPx;
-    /** 导航分组：0 开机启动/内存清理/快捷应用，1 高级设置/运行日志。跨组不做长距离滑动 */
-    private static final int[] NAV_GROUP = {0, 0, 0, 1, 1, 1};
+    /** 导航分组：0 开机启动/内存清理/快捷应用/律动条，1 高级设置/运行日志。跨组不做长距离滑动 */
+    private static final int[] NAV_GROUP = {0, 0, 0, 0, 1, 1, 1};
     private final Handler ui = new Handler();
 
     private final List<AppEntry> apps = new ArrayList<>();
@@ -639,6 +640,9 @@ public class MainActivity extends Activity {
             case 5:
                 page = buildNetStore();
                 break;
+            case 6:
+                page = buildWavePage();
+                break;
             default:
                 page = buildItems();
                 break;
@@ -1128,6 +1132,13 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+{"1.9.154", "律动条从高级设置里拎出来，单开一页。\n"
+                    + "· 侧栏在「网络存储」下面多了一项「律动条」，图标是一排高低不齐的频谱竖条\n"
+                    + "· 新页面最上面是「底部律动条」总开关，开着就是屏幕上那排条，关掉整排消失，和四周氛围灯互不影响\n"
+                    + "· 下面「律动条外观」还是原来那六样，一页全摆开：贴哪边、长度、高度、密度、条宽、形态（柱状 / 波形带），点一下当场生效\n"
+                    + "· 高级设置里去掉了重复的那两行，以后只在这页调，不用再往回翻\n"
+                    + "· 其余功能一个没动。"},
+
 {"1.9.153", "左侧栏重排：菜单吃掉空白、底卡加厚、品牌标换线稿。\n"
                     + "· 六个菜单项不再挤在顶部，行高按剩余空间均分铺满，下面那片大空白变成行间距；行高变大，车上盲点的热区也变大\n"
                     + "· 底部「赤兔自启」卡片加高到贴住侧栏底部（留安全边距），标题放大，中间一句大字「开机一把过」，版本号与「x86 / ARM 通用」压到卡片最底一行、字号缩小颜色调暗\n"
@@ -4558,50 +4569,7 @@ public class MainActivity extends Activity {
                 refreshGlowPreview();
             }
         }));
-        // v1.9.126：底部频谱柱 —— 常驻，只要本应用在跑就在那儿摆；跟上面那个「音乐律动」不是一回事
-        c2.addView(toggle("底部律动条", "屏幕最下沿一排光条，跟着音乐高低跳；和上面那圈灯互不影响", cfg.musicWave, new OnToggle() {
-            @Override
-            public void onToggle(boolean v) {
-                cfg.musicWave = v;
-                save();
-                MusicWaveOverlay.sync(MainActivity.this);
-                if (v) {
-                    AudioPulse.start(MainActivity.this);
-                    if (MusicWaveOverlay.shown()) {
-                        toast("音乐律动条已开：底部那排条会跟着音乐摆");
-                    } else {
-                        toast("音乐律动条已开，但缺悬浮窗权限 —— 去上面自检那段给一下");
-                    }
-                } else {
-                    toast("音乐律动条已关");
-                }
-            }
-        }));
-        // v1.9.127：律动条外观 —— 位置 / 长度 / 厚度，点开一页三段胶囊
-        {
-            LinearLayout rowW = Ui.row(this);
-            rowW.setPadding(0, Ui.px(2), 0, Ui.px(12));
-            LinearLayout boxW = new LinearLayout(this);
-            boxW.setOrientation(LinearLayout.VERTICAL);
-            boxW.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
-            boxW.addView(Ui.text(this, "律动条外观", 24, Ui.TEXT, false));
-            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-2, -2);
-            slp.topMargin = Ui.px(4);
-            boxW.addView(Ui.text(this, "贴哪边 / 多宽 / 多高 / 多密 / 多粗 / 柱状还是波形带，六样都在这页", 17, Ui.TEXT_SUB, false), slp);
-            rowW.addView(boxW);
-            final TextView valW = Ui.text(this, MusicWaveOverlay.desc(cfg), 19, 0xFFC9B6FF, true);
-            valW.setBackground(Ui.pill(0x1F8B5CF6, 0x598B5CF6));
-            valW.setPadding(Ui.px(16), Ui.px(7), Ui.px(16), Ui.px(8));
-            rowW.addView(valW);
-            rowW.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    showWaveLook(valW);
-                }
-            });
-            Ui.press(rowW);
-            c2.addView(rowW);
-        }
+        // v1.9.154：底部律动条的总开关与六组外观已整块搬到侧栏独立的「律动条」页（网络存储下面），这里不再重复
         // v1.9.141：音频判据自检 —— 暂停了还在跳时，点开就知道系统到底给了什么信号
         {
             LinearLayout rowAud = Ui.row(this);
@@ -5165,6 +5133,123 @@ public class MainActivity extends Activity {
             rowC.addView(chip, lp);
             chips[i] = chip;
         }
+    }
+
+    /**
+     * v1.9.154：律动条独立成页 —— 从「高级设置」里拎出来，侧栏放在「网络存储」下面。
+     * 上面是总开关，下面是六组外观（贴哪边 / 长度 / 高度 / 密度 / 条宽 / 形态），改完当场生效。
+     */
+    private LinearLayout buildWavePage() {
+        LinearLayout page = page();
+
+        // —— 卡片一：总开关 ——
+        LinearLayout c1 = Ui.card(this, LinearLayout.VERTICAL);
+        page.addView(c1, new LinearLayout.LayoutParams(-1, -2));
+        c1.addView(toggle("底部律动条", "屏幕最下沿一排光条，跟着音乐高低跳；和四周那圈氛围灯互不影响，单独开关。", cfg.musicWave, new OnToggle() {
+            @Override
+            public void onToggle(boolean v) {
+                cfg.musicWave = v;
+                save();
+                MusicWaveOverlay.sync(MainActivity.this);
+                if (v) {
+                    AudioPulse.start(MainActivity.this);
+                    if (MusicWaveOverlay.shown()) {
+                        toast("音乐律动条已开：底部那排条会跟着音乐摆");
+                    } else {
+                        toast("音乐律动条已开，但缺悬浮窗权限 —— 去「高级设置」自检那段给一下");
+                    }
+                } else {
+                    toast("音乐律动条已关");
+                }
+            }
+        }));
+
+        // —— 卡片二：外观六组 ——
+        LinearLayout c2 = Ui.card(this, LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams c2lp = new LinearLayout.LayoutParams(-1, -2);
+        c2lp.topMargin = Ui.px(16);
+        page.addView(c2, c2lp);
+
+        LinearLayout head = Ui.row(this);
+        LinearLayout hbox = new LinearLayout(this);
+        hbox.setOrientation(LinearLayout.VERTICAL);
+        hbox.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+        hbox.addView(Ui.text(this, "律动条外观", 30, Ui.TEXT, true));
+        TextView hsub = Ui.text(this, "六样在这一页：贴哪边 / 多宽 / 多高 / 一排排几根 / 每根多粗 / 柱状还是波形带", 22, 0xFFB9B9C8, false);
+        Ui.marginTop(hsub, 6);
+        hbox.addView(hsub);
+        head.addView(hbox);
+        final TextView valW = Ui.text(this, MusicWaveOverlay.desc(cfg), 19, 0xFFC9B6FF, true);
+        valW.setBackground(Ui.pill(0x1F8B5CF6, 0x598B5CF6));
+        valW.setPadding(Ui.px(16), Ui.px(7), Ui.px(16), Ui.px(8));
+        head.addView(valW);
+        c2.addView(head);
+
+        final String[] POS = {"贴底边", "贴顶边"};
+        final String[] LEN = {"短 60%", "中 80%", "全宽 100%"};
+        final int[] LENV = {60, 80, 100};
+        final String[] THK = {"低", "中", "高"};
+        final int[] THKV = {14, 33, 50};
+        final String[] DEN = {"稀疏 · 缝宽", "标准 · 默认", "密排 · 缝窄"};
+        final String[] BAR = {"细", "中", "粗"};
+        final String[] SHP = {"柱状 · 一根根", "波形带 · 连成片"};
+
+        waveGroup(c2, "贴哪边", POS, cfg.wavePos == 1 ? 1 : 0, new Dlg.OnIndex() {
+            @Override
+            public void on(int k) {
+                cfg.wavePos = k;
+                waveApply();
+                valW.setText(MusicWaveOverlay.desc(cfg));
+            }
+        });
+        waveGroup(c2, "长度（占屏宽）", LEN, cfg.waveLen >= 100 ? 2 : (cfg.waveLen >= 80 ? 1 : 0), new Dlg.OnIndex() {
+            @Override
+            public void on(int k) {
+                cfg.waveLen = LENV[k];
+                waveApply();
+                valW.setText(MusicWaveOverlay.desc(cfg));
+            }
+        });
+        waveGroup(c2, "高度（占屏高）", THK, cfg.waveThick >= 42 ? 2 : (cfg.waveThick <= 20 ? 0 : 1), new Dlg.OnIndex() {
+            @Override
+            public void on(int k) {
+                cfg.waveThick = THKV[k];
+                waveApply();
+                valW.setText(MusicWaveOverlay.desc(cfg));
+            }
+        });
+        waveGroup(c2, "密度（一排排几根）", DEN, Math.max(0, Math.min(2, cfg.waveDensity)), new Dlg.OnIndex() {
+            @Override
+            public void on(int k) {
+                cfg.waveDensity = k;
+                waveApply();
+                valW.setText(MusicWaveOverlay.desc(cfg));
+            }
+        });
+        waveGroup(c2, "条宽（每根多粗）", BAR, Math.max(0, Math.min(2, cfg.waveBar)), new Dlg.OnIndex() {
+            @Override
+            public void on(int k) {
+                cfg.waveBar = k;
+                waveApply();
+                valW.setText(MusicWaveOverlay.desc(cfg));
+            }
+        });
+        waveGroup(c2, "形态（柱状 / 波形带）", SHP, cfg.waveShape == 1 ? 1 : 0, new Dlg.OnIndex() {
+            @Override
+            public void on(int k) {
+                cfg.waveShape = k;
+                waveApply();
+                valW.setText(MusicWaveOverlay.desc(cfg));
+            }
+        });
+
+        TextView note = Ui.text(this, "高度三档：低约一成半、中约三分之一、高正好占屏幕一半。波形带是把每根条的顶连成一条起伏曲线、下面整片填充，不是一根根分开。三段配色：底灰蓝、中亮蓝、顶纯白；开了「跟着当前歌曲换色」后按封面三色走。", 19, 0xFF8E8E9C, false);
+        LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(-1, -2);
+        nlp.topMargin = Ui.px(18);
+        note.setLineSpacing(Ui.px(4), 1f);
+        c2.addView(note, nlp);
+
+        return page;
     }
 
     private void showWaveLook(final TextView valW) {

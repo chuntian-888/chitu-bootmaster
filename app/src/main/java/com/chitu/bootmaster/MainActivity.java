@@ -1849,6 +1849,12 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+{"1.9.166", "四周氛围灯整块搬进「律动条」页，开机那一刻照旧亮。\n"
+                    + "· 「高级设置 → 开机附加动作」里那串氛围灯项（总开关 / 效果预览 / 风格 / 配色 / 颜色自定义专区 / 跟着当前歌曲换色 / 样式 / 方向与厚度 / 预览效果 / 音乐律动 / 播放状态识别）整块搬到侧栏「律动条」页，紧跟在「底部律动条」下面\n"
+                    + "· 高级设置页原位只留一行灰字「氛围灯那几项已搬到「律动条」页（侧栏第 5 项）」，不再重复一遍\n"
+                    + "· 逻辑一行没改：开机启动那一刻四边照旧缓缓亮起、做完淡出；「点亮」试看 8 秒、效果预览跟着改、音乐律动照旧吃音频，全在律动条页里\n"
+                    + "· 跳页只换挂载的页面，配置和开关状态都不动，车机上原来的设置照旧生效\n"
+                    + "· 其余功能一个没动。"},
 {"1.9.165", "「检查更新」从高级设置页底拎出来，单独挂在侧栏「赤兔自启」卡下面。\n"
                     + "· 侧栏最底部、身份卡正下方多了一颗独立按钮，文案就是它干的事：「检查更新」，不再和「版本与更新」那行挤在高级设置页底部\n"
                     + "· 点一下直接弹窗口并立刻开查（先「正在检查更新」过场：主路读 GitHub API，超时或被限速就改读 jsDelivr 的 version.json）\n"
@@ -4900,529 +4906,7 @@ public class MainActivity extends Activity {
                 }
             }
         }));
-        // v1.9.111：启动过程屏幕氛围灯（四边环流内发光）
-        c2.addView(toggle("启动过程氛围灯", "屏幕四边一圈低饱和柔光，启动时缓缓亮起、完成后淡出；需悬浮窗权限", cfg.ambientGlow, new OnToggle() {
-            @Override
-            public void onToggle(boolean v) {
-                cfg.ambientGlow = v;
-                save();
-                if (v && !Settings.canDrawOverlays(MainActivity.this)) {
-                    toast("先开启「悬浮窗权限」，氛围灯才会显示");
-                    requestOverlay();
-                }
-            }
-        }));
-        // v1.9.121：实时预览 —— 选配色 / 样式 / 风格时当场看到，不用先点「试看 8 秒」
-        {
-            LinearLayout wrapP = new LinearLayout(this);
-            wrapP.setOrientation(LinearLayout.VERTICAL);
-            wrapP.setPadding(0, Ui.px(14), 0, Ui.px(10));
-            LinearLayout headP = new LinearLayout(this);
-            headP.setOrientation(LinearLayout.HORIZONTAL);
-            headP.setGravity(android.view.Gravity.CENTER_VERTICAL);
-            TextView ttlP = Ui.text(this, "效果预览", 24, Ui.TEXT, false);
-            headP.addView(ttlP, new LinearLayout.LayoutParams(0, -2, 1f));
-            TextView live = Ui.text(this, "实时", 16, 0xFF7DD3FC, true);
-            live.setBackground(Ui.pill(0x1F22D3EE, 0x5922D3EE));
-            live.setPadding(Ui.px(12), Ui.px(4), Ui.px(12), Ui.px(5));
-            headP.addView(live);
-            wrapP.addView(headP);
-            TextView subP = Ui.text(this, "按 16:9 缩小的车机屏幕，比例和实车一致；下面三行改什么，这里就立刻变成什么样", 17, Ui.TEXT_SUB, false);
-            Ui.marginTop(subP, 4);
-            wrapP.addView(subP);
-
-            FrameLayout frame = new FrameLayout(this);
-            GradientDrawable bgP = new GradientDrawable();
-            bgP.setColor(0xFF08080D);
-            bgP.setCornerRadius(Ui.px(18));
-            bgP.setStroke(Math.max(1, Ui.px(1)), 0x338B5CF6);
-            frame.setBackground(bgP);
-            frame.setClipToOutline(true);
-            glowPreviewBox = frame;
-            // v1.9.124：预览缩到内容区的六成左右，宽度不再撑满容器，居中摆放
-            LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(-2, -2);
-            flp.gravity = android.view.Gravity.CENTER_HORIZONTAL;
-            flp.topMargin = Ui.px(12);
-            wrapP.addView(frame, flp);
-            c2.addView(wrapP);
-            refreshGlowPreview();
-        }
-        // v1.9.134：加一个轻量分组标题，把「外观」和「跟音乐」分开，页面不再一长串行
-        {
-            TextView gA = Ui.text(this, "外观", 19, Ui.TEXT_DIM, true);
-            gA.setLetterSpacing(0.08f);
-            LinearLayout.LayoutParams gAlp = new LinearLayout.LayoutParams(-2, -2);
-            gAlp.topMargin = Ui.px(6);
-            gAlp.bottomMargin = Ui.px(2);
-            c2.addView(gA, gAlp);
-        }
-        // v1.9.118：推荐风格（4 档，点开就是一张列表，选中直接套用配色 + 样式）
-        {
-            LinearLayout rowG = Ui.row(this);
-            rowG.setPadding(0, Ui.px(12), 0, Ui.px(12));
-            LinearLayout boxG = new LinearLayout(this);
-            boxG.setOrientation(LinearLayout.VERTICAL);
-            boxG.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
-            boxG.addView(Ui.text(this, "氛围灯风格", 24, Ui.TEXT, false));
-            TextView subG = Ui.text(this, "四套配好的组合，点一下连颜色带样式一起换", 17, Ui.TEXT_SUB, false);
-            Ui.marginTop(subG, 4);
-            boxG.addView(subG);
-            rowG.addView(boxG);
-            final int g0 = cfg.glowPreset;
-            final TextView valG = Ui.text(this,
-                    (g0 >= 0 && g0 < AmbientGlow.PRESET_NAMES.length) ? AmbientGlow.PRESET_NAMES[g0] : "自定义",
-                    19, 0xFFC9B6FF, true);
-            glowValPreset = valG;
-            valG.setBackground(Ui.pill(0x1F8B5CF6, 0x598B5CF6));
-            valG.setPadding(Ui.px(16), Ui.px(7), Ui.px(16), Ui.px(8));
-            rowG.addView(valG);
-            rowG.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    final Dlg d = Dlg.make(MainActivity.this, "氛围灯风格", "选中即同时套用配色和样式，之后还能在下面两行单独微调");
-                    for (int i = 0; i < AmbientGlow.PRESET_NAMES.length; i++) {
-                        d.item(AmbientGlow.PRESET_NAMES[i] + "  ·  " + AmbientGlow.PRESET_DESC[i], i, new Dlg.OnIndex() {
-                            @Override
-                            public void on(int k) {
-                                cfg.glowPreset = k;
-                                cfg.glowTheme = AmbientGlow.PRESETS[k][0];
-                                cfg.glowStyle = AmbientGlow.PRESETS[k][1];
-                                save();
-                                // v1.9.146：四套风格搭配都是预设配色，律动条同步退回冷白
-                                MusicWaveOverlay.setPalette(null);
-                                valG.setText(AmbientGlow.PRESET_NAMES[k]);
-                                toast("风格：" + AmbientGlow.PRESET_NAMES[k] + "（配色 "
-                                        + AmbientGlow.THEME_NAMES[cfg.glowTheme] + "，样式 "
-                                        + AmbientGlow.STYLE_NAMES[cfg.glowStyle] + "）");
-                                d.dismiss();
-                                if (glowValTheme != null) glowValTheme.setText(AmbientGlow.THEME_NAMES[cfg.glowTheme]);
-                                if (glowValStyle != null) {
-                                    glowValStyle.setText(AmbientGlow.STYLE_NAMES[cfg.glowStyle]);
-                                }
-                                refreshGlowPreview();
-                            }
-                        });
-                    }
-                    d.show();
-                }
-            });
-            Ui.press(rowG);
-            c2.addView(rowG);
-        }
-        // v1.9.118：氛围灯配色（点开列表选，不再是点一下切一档）
-        {
-            LinearLayout rowT = Ui.row(this);
-            rowT.setPadding(0, Ui.px(12), 0, Ui.px(12));
-            LinearLayout boxT = new LinearLayout(this);
-            boxT.setOrientation(LinearLayout.VERTICAL);
-            boxT.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
-            boxT.addView(Ui.text(this, "氛围灯配色", 24, Ui.TEXT, false));
-            TextView subT = Ui.text(this, "灯用哪种颜色：7 套现成 + 你自己存的那套，和样式分开调", 17, Ui.TEXT_SUB, false);
-            Ui.marginTop(subT, 4);
-            boxT.addView(subT);
-            rowT.addView(boxT);
-            final int t0 = Math.max(0, Math.min(AmbientGlow.THEME_NAMES.length - 1, cfg.glowTheme));
-            final TextView valT = Ui.text(this, (t0 == AmbientGlow.CUSTOM_INDEX && AmbientGlow.customPalette == null) ? "我的配色 · 未设置" : AmbientGlow.THEME_NAMES[t0], 19, 0xFFC9B6FF, true);
-            glowValTheme = valT;
-            valT.setBackground(Ui.pill(0x1F8B5CF6, 0x598B5CF6));
-            valT.setPadding(Ui.px(16), Ui.px(7), Ui.px(16), Ui.px(8));
-            rowT.addView(valT);
-            rowT.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    final Dlg d = Dlg.make(MainActivity.this, "氛围灯配色", "全部低饱和同色系，不会再出现撞色彩条");
-                    for (int i = 0; i < AmbientGlow.THEME_NAMES.length; i++) {
-                        d.item(AmbientGlow.THEME_NAMES[i] + "  ·  " + AmbientGlow.THEME_DESC[i], i,
-                                glowThemeChip(i), new Dlg.OnIndex() {
-                            @Override
-                            public void on(int k) {
-                                if (k == AmbientGlow.CUSTOM_INDEX && AmbientGlow.customPalette == null) {
-                                    toast("先去下面的「颜色自定义专区」挑一套三色");
-                                    return;
-                                }
-                                cfg.glowTheme = k;
-                                cfg.glowPreset = -1;
-                                valT.setText(AmbientGlow.THEME_NAMES[k]);
-                                if (glowValPreset != null) glowValPreset.setText("自定义");
-                                save();
-                                // v1.9.146：底部律动条只有「我的配色」才染色，选回预设即退回冷白
-                                MusicWaveOverlay.setPalette(k == AmbientGlow.CUSTOM_INDEX ? AmbientGlow.customPalette : null);
-                                // v1.9.148：切到「我的配色」时，桌面上已经挂着的那盏也立刻换过去
-                                if (k == AmbientGlow.CUSTOM_INDEX && AmbientGlow.customPalette != null) {
-                                    AmbientGlow.applyCustomPalette(AmbientGlow.customPalette);
-                                }
-                                refreshGlowPreview();
-                                toast("氛围灯配色：" + AmbientGlow.THEME_NAMES[k]);
-                                d.dismiss();
-                            }
-                        });
-                    }
-                    d.show();
-                }
-            });
-            Ui.press(rowT);
-            c2.addView(rowT);
-        }
-        // v1.9.143：颜色自定义专区 —— 三色卡探索 / 收藏 / 从专辑封面取色
-        {
-            LinearLayout rowP = Ui.row(this);
-            rowP.setPadding(0, Ui.px(12), 0, Ui.px(12));
-            LinearLayout boxP = new LinearLayout(this);
-            boxP.setOrientation(LinearLayout.VERTICAL);
-            boxP.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
-            boxP.addView(Ui.text(this, "颜色自定义专区", 24, Ui.TEXT, false));
-            TextView subP = Ui.text(this, "自己挑三个色，或从歌曲封面自动取色，存成「我的配色」", 17, Ui.TEXT_SUB, false);
-            Ui.marginTop(subP, 4);
-            boxP.addView(subP);
-            rowP.addView(boxP);
-            final int[] cst = PaletteStudio.parse(cfg.glowCustom);
-            final TextView valP = Ui.text(this, cst == null ? "未挑选" : "我的配色", 19, 0xFFC9B6FF, true);
-            glowValCustom = valP;
-            valP.setBackground(Ui.pill(0x1F8B5CF6, 0x598B5CF6));
-            valP.setPadding(Ui.px(16), Ui.px(7), Ui.px(16), Ui.px(8));
-            rowP.addView(valP);
-            rowP.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    PaletteStudio.open(MainActivity.this, cfg.glowCustom, new PaletteStudio.Applied() {
-                        @Override
-                        public void on(int[] colors) {
-                            // 专区里已经写过盘，这里把主界面这份 cfg 同步好再存一次
-                            cfg.glowTheme = AmbientGlow.CUSTOM_INDEX;
-                            cfg.glowCustom = PaletteStudio.toHex(colors);
-                            cfg.glowPreset = -1;
-                            valP.setText("我的配色");
-                            if (glowValTheme != null) {
-                                glowValTheme.setText(AmbientGlow.THEME_NAMES[AmbientGlow.CUSTOM_INDEX]);
-                            }
-                            if (glowValPreset != null) glowValPreset.setText("自定义");
-                            save();
-                            // v1.9.148：手动挑的这套当场生效；把跟随的起点对齐到当前这首，
-                            // 免得刚挑完就被同一首歌重新覆盖回去
-                            AmbientGlow.applyCustomPalette(colors);
-                            CoverFollower.markHandled(MainActivity.this);
-                            refreshGlowPreview();
-                            toast("我的配色已更新");
-                        }
-                    });
-                }
-            });
-            Ui.press(rowP);
-            c2.addView(rowP);
-        }
-        // v1.9.148：跟着当前歌曲换色 —— 切歌就重读封面，不用再手动点「从专辑封面取色」
-        {
-            LinearLayout rowF = Ui.row(this);
-            rowF.setPadding(0, Ui.px(10), 0, Ui.px(10));
-            LinearLayout boxF = new LinearLayout(this);
-            boxF.setOrientation(LinearLayout.VERTICAL);
-            boxF.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
-            boxF.addView(Ui.text(this, "跟着当前歌曲换色", 24, Ui.TEXT, false));
-            TextView subF = Ui.text(this, "开着就不用管：切下一首自动按新封面换色，四周那圈氛围灯和底部律动条一起变。配色要先选「我的配色」，否则看不到效果。", 17, Ui.TEXT_SUB, false);
-            Ui.marginTop(subF, 4);
-            boxF.addView(subF);
-            rowF.addView(boxF);
-            final ToggleView swF = makeToggle(cfg.followCover);
-            swF.setOnChecked(new ToggleView.OnChecked() {
-                @Override
-                public void onChecked(boolean isChecked) {
-                    cfg.followCover = isChecked;
-                    save();
-                    CoverFollower.start(MainActivity.this);
-                    CoverFollower.refresh();
-                    if (!isChecked) {
-                        toast("已关闭：切歌不再自动换色");
-                        return;
-                    }
-                    if (cfg.glowTheme != AmbientGlow.CUSTOM_INDEX) {
-                        toast("已开启，但氛围灯配色还不是「我的配色」，先切过去才看得到效果");
-                        return;
-                    }
-                    toast("已开启，先按当前这首取一次色");
-                    CoverFollower.pullNow(MainActivity.this, new Runnable() {
-                        @Override
-                        public void run() {
-                            refreshGlowPreview();
-                            if (glowValCustom != null && AmbientGlow.customPalette != null) {
-                                glowValCustom.setText("我的配色");
-                            }
-                        }
-                    });
-                }
-            });
-            rowF.addView(swF);
-            Ui.press(rowF);
-            c2.addView(rowF);
-        }
-        // v1.9.118：氛围灯样式（11 种，点开列表选，副标题跟着换说明）
-        {
-            LinearLayout rowS = Ui.row(this);
-            rowS.setPadding(0, Ui.px(12), 0, Ui.px(12));
-            LinearLayout boxS = new LinearLayout(this);
-            boxS.setOrientation(LinearLayout.VERTICAL);
-            boxS.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
-            boxS.addView(Ui.text(this, "氛围灯样式", 24, Ui.TEXT, false));
-            final int s0 = Math.max(0, Math.min(AmbientGlow.STYLE_COUNT - 1, cfg.glowStyle));
-            final TextView subS = Ui.text(this, "23 种走灯方式，分四组：绕圈光带 / 线点刻度 / 跟音乐 / 贴边波", 17, Ui.TEXT_SUB, false);
-            glowSubStyle = subS;
-            Ui.marginTop(subS, 4);
-            boxS.addView(subS);
-            rowS.addView(boxS);
-            final TextView valS = Ui.text(this, AmbientGlow.STYLE_NAMES[s0], 19, 0xFFC9B6FF, true);
-            glowValStyle = valS;
-            valS.setBackground(Ui.pill(0x1F8B5CF6, 0x598B5CF6));
-            valS.setPadding(Ui.px(16), Ui.px(7), Ui.px(16), Ui.px(8));
-            rowS.addView(valS);
-            rowS.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    final Dlg d = Dlg.make(MainActivity.this, "氛围灯样式", "分四组：绕屏一圈的光带 / 线点刻度 / 跟音乐的 / 贴边起伏的波；选完可以点「试看 8 秒」");
-                    final LinearLayout cvS = d.content();
-                    final String[] GNAME = {"① 绕屏一圈 · 光带", "② 绕屏一圈 · 线点刻度", "③ 跟音乐的律动", "④ 贴边起伏的波"};
-                    final int[] GAT = {0, 11, 18, 20};
-                    for (int i = 0; i < AmbientGlow.STYLE_COUNT; i++) {
-                        for (int g = 0; g < GAT.length; g++) {
-                            if (i != GAT[g]) continue;
-                            TextView gt = Ui.text(MainActivity.this, GNAME[g], 19, Ui.TEXT_DIM, true);
-                            LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(-2, -2);
-                            glp.topMargin = Ui.px(g == 0 ? 4 : 20);
-                            gt.setLetterSpacing(0.06f);
-                            cvS.addView(gt, glp);
-                        }
-                        d.item(AmbientGlow.STYLE_NAMES[i] + "  ·  " + AmbientGlow.STYLE_DESC[i], i,
-                                glowStyleThumb(i), new Dlg.OnIndex() {
-                            @Override
-                            public void on(int k) {
-                                cfg.glowStyle = k;
-                                cfg.glowPreset = -1;
-                                // v1.9.133：选了「律动 / 律动波」就自动把音乐律动打开 —— 这两个样式
-                                // 本来就是吃音频能量的，开关没开它们只会定在一帧上，看着像坏了
-                                boolean autoPulse = k >= 18 && !cfg.musicPulse;
-                                if (autoPulse) {
-                                    cfg.musicPulse = true;
-                                    AmbientGlow.pulseEnabled = true;
-                                    if (swMusicPulse != null) swMusicPulse.setChecked(true);
-                                    AudioPulse.start(MainActivity.this);
-                                }
-                                valS.setText(AmbientGlow.STYLE_NAMES[k]);
-                                if (glowValPreset != null) glowValPreset.setText("自定义");
-                                save();
-                                refreshGlowPreview();
-                                toast("氛围灯样式：" + AmbientGlow.STYLE_NAMES[k] + (autoPulse ? "（已自动打开音乐律动）" : ""));
-                                d.dismiss();
-                            }
-                        });
-                    }
-                    d.show();
-                }
-            });
-            Ui.press(rowS);
-            c2.addView(rowS);
-        }
-        // v1.9.134：方向 + 厚度合成一行，点开里面是「方向两档 + 一条滑条」，页面上少一行
-        {
-            LinearLayout rowDT = Ui.row(this);
-            rowDT.setPadding(0, Ui.px(12), 0, Ui.px(12));
-            LinearLayout boxDT = new LinearLayout(this);
-            boxDT.setOrientation(LinearLayout.VERTICAL);
-            boxDT.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
-            boxDT.addView(Ui.text(this, "方向与厚度", 24, Ui.TEXT, false));
-            TextView subDT = Ui.text(this, "绕圈的光带往哪边跑、光带多粗", 17, Ui.TEXT_SUB, false);
-            Ui.marginTop(subDT, 4);
-            boxDT.addView(subDT);
-            rowDT.addView(boxDT);
-            final TextView valDT = Ui.text(this, "", 19, 0xFFC9B6FF, true);
-            valDT.setBackground(Ui.pill(0x1F8B5CF6, 0x598B5CF6));
-            valDT.setPadding(Ui.px(16), Ui.px(7), Ui.px(16), Ui.px(8));
-            rowDT.addView(valDT);
-            final Runnable dtRefresh = new Runnable() {
-                @Override
-                public void run() {
-                    valDT.setText((cfg.glowDir == 1 ? "逆" : "顺") + " · " + cfg.glowThick + "%");
-                }
-            };
-            dtRefresh.run();
-            rowDT.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    final Dlg d = Dlg.make(MainActivity.this, "方向与厚度",
-                            "方向管「绕着边跑」的样式往哪边绕；厚度只管线宽和外圈光晕，亮度不变");
-                    LinearLayout cvDT = d.content();
-                    waveGroup(cvDT, "绕行方向", new String[]{"顺时针", "逆时针"}, cfg.glowDir == 1 ? 1 : 0, new Dlg.OnIndex() {
-                        @Override
-                        public void on(int k) {
-                            cfg.glowDir = k;
-                            AmbientGlow.applyLook(cfg);
-                            save();
-                            dtRefresh.run();
-                            refreshGlowPreview();
-                        }
-                    });
-                    cvDT.addView(sliderRow("线条厚度", "40 ~ 220%，100% 是原来的粗细", 40, 220, 5, cfg.glowThick, "%", new OnNum() {
-                        @Override
-                        public void onNum(int v) {
-                            cfg.glowThick = v;
-                            AmbientGlow.applyLook(cfg);
-                            save();
-                            dtRefresh.run();
-                        }
-                    }));
-                    d.primary("完成", new Dlg.OnAct() {
-                        @Override
-                        public void on() {
-                            d.dismiss();
-                        }
-                    });
-                    d.show();
-                }
-            });
-            Ui.press(rowDT);
-            c2.addView(rowDT);
-        }
-        // v1.9.140：试看 8 秒挪进「外观」组 —— 改完样式不用滚到页面底部就能点
-        {
-            LinearLayout rowP = Ui.row(this);
-            rowP.setPadding(0, Ui.px(12), 0, Ui.px(12));
-            LinearLayout boxP = new LinearLayout(this);
-            boxP.setOrientation(LinearLayout.VERTICAL);
-            boxP.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
-            boxP.addView(Ui.text(this, "预览效果", 24, Ui.TEXT, false));
-            TextView subP = Ui.text(this, "在真实屏幕上亮一圈，8 秒后自动收起", 17, Ui.TEXT_SUB, false);
-            Ui.marginTop(subP, 4);
-            boxP.addView(subP);
-            rowP.addView(boxP);
-            final TextView btnP = Ui.text(this, "点亮", 19, 0xFFC9B6FF, true);
-            btnP.setBackground(Ui.pill(0x1F22D3EE, 0x5522D3EE));
-            btnP.setPadding(Ui.px(20), Ui.px(7), Ui.px(20), Ui.px(8));
-            rowP.addView(btnP);
-            final AmbientGlow[] pv = new AmbientGlow[1];
-            final Handler pvH = new Handler();
-            rowP.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    if (!Settings.canDrawOverlays(MainActivity.this)) {
-                        toast("先开启「悬浮窗权限」，氛围灯才能显示");
-                        requestOverlay();
-                        return;
-                    }
-                    if (pv[0] != null) {
-                        pv[0].finish(0);
-                        pv[0] = null;
-                    }
-                    AmbientGlow g = new AmbientGlow(MainActivity.this);
-                    pv[0] = g;
-                    g.show();
-                    pvH.postDelayed(new Runnable() {
-                        @Override
-                        public void run() {
-                            if (pv[0] == g) g.setProgress(5, 10);
-                        }
-                    }, 260);
-                    // 只关自己这一盏：连续试看不同样式时，旧定时器不能把新灯掐掉
-                    pvH.postDelayed(new Runnable() {
-                        @Override
-                        public void run() {
-                            if (pv[0] == g) {
-                                g.finish(0);
-                                pv[0] = null;
-                            }
-                        }
-                    }, 8000);
-                    toast("氛围灯：" + AmbientGlow.STYLE_NAMES[Math.max(0, Math.min(AmbientGlow.STYLE_COUNT - 1, cfg.glowStyle))]
-                            + " · " + AmbientGlow.THEME_NAMES[Math.max(0, Math.min(2, cfg.glowTheme))]);
-                }
-            });
-            Ui.press(rowP);
-            c2.addView(rowP);
-        }
-        // v1.9.134：「跟音乐」这一组加个分组标题，说明压短到一行
-        {
-            TextView gM = Ui.text(this, "跟音乐", 19, Ui.TEXT_DIM, true);
-            gM.setLetterSpacing(0.08f);
-            LinearLayout.LayoutParams gMlp = new LinearLayout.LayoutParams(-2, -2);
-            gMlp.topMargin = Ui.px(22);
-            gMlp.bottomMargin = Ui.px(2);
-            c2.addView(gM, gMlp);
-        }
-        // v1.9.125：音乐律动（独立开关，不影响另外 18 种样式；关了律动样式就按固定节奏走）
-        c2.addView(toggle("音乐律动", "四周那圈灯跟着歌的节奏亮，停了变淡光", cfg.musicPulse, new OnToggle() {
-            @Override
-            public void onToggle(boolean v) {
-                cfg.musicPulse = v;
-                AmbientGlow.pulseEnabled = v;
-                save();
-                if (v) {
-                    AudioPulse.start(MainActivity.this);
-                    if (!AudioPulse.hasPermission(MainActivity.this) && Build.VERSION.SDK_INT >= 23) {
-                        requestPermissions(new String[]{"android.permission.RECORD_AUDIO"}, 8);
-                        toast("已申请录音权限：允许后是真频谱，拒绝也能用合成律动");
-                    } else {
-                        toast("音乐律动已开：播歌时跟节奏，暂停即停");
-                    }
-                } else {
-                    toast("音乐律动已关：灯回到固定节奏");
-                }
-                refreshGlowPreview();
-            }
-        }));
-        // v1.9.154：底部律动条的总开关与六组外观已整块搬到侧栏独立的「律动条」页（网络存储下面），这里不再重复
-        // v1.9.141：音频判据自检 —— 暂停了还在跳时，点开就知道系统到底给了什么信号
-        {
-            LinearLayout rowAud = Ui.row(this);
-            rowAud.setPadding(0, Ui.px(4), 0, Ui.px(12));
-            LinearLayout boxAud = new LinearLayout(this);
-            boxAud.setOrientation(LinearLayout.VERTICAL);
-            boxAud.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
-            boxAud.addView(Ui.text(this, "播放状态识别", 24, Ui.TEXT, false));
-            TextView subAud = Ui.text(this, "底部条停不下来、暂停了还在跳？点开看它靠什么判断你在放歌", 17, Ui.TEXT_SUB, false);
-            Ui.marginTop(subAud, 4);
-            boxAud.addView(subAud);
-            rowAud.addView(boxAud);
-            final TextView valAud = Ui.text(this, AudioPulse.judgeSource, 19, 0xFFC9B6FF, true);
-            valAud.setBackground(Ui.pill(0x1F8B5CF6, 0x598B5CF6));
-            valAud.setPadding(Ui.px(16), Ui.px(7), Ui.px(16), Ui.px(8));
-            rowAud.addView(valAud);
-            rowAud.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    valAud.setText(AudioPulse.judgeSource);
-                    final Dlg d = Dlg.make(MainActivity.this, "播放状态识别",
-                            "三种信号从上往下依次尝试，右侧是现在真正在用的那一种");
-                    LinearLayout cvA = d.content();
-                    String[] lines = new String[]{
-                            "现在在用：" + AudioPulse.judgeSource,
-                            "通知使用权：" + (AudioPulse.diagSessionAllowed
-                                    ? "已给（最准的一层，播放器一暂停就立刻停）"
-                                    : "没给，只能退到下一层 —— 想根治请点下面那个按钮"),
-                            "播放器上报：" + (AudioPulse.diagSessionAllowed ? "读得到" : "读不到"),
-                            "播放器状态：正在播的媒体任务 " + AudioPulse.diagCfgs + " 个，其中真的在出声 " + AudioPulse.diagStarted + " 个",
-                            "系统「有音乐」标记：" + (AudioPulse.diagMusicActive ? "有（暂停了也常亮着，只能当兜底）" : "没有"),
-                            "真实频谱：" + (AudioPulse.visualizerOk ? "有（录音权限已给）" : "没有（改用合成律动）"),
-                            "此刻判定：" + (AudioPulse.musicPlaying ? "在放歌" : "没在放")
-                    };
-                    for (int i = 0; i < lines.length; i++) {
-                        TextView lnA = Ui.text(MainActivity.this, lines[i], 18, Ui.TEXT_SUB, false);
-                        Ui.marginTop(lnA, i == 0 ? 6 : 8);
-                        cvA.addView(lnA);
-                    }
-                    d.primary("去开「通知使用权」", new Dlg.OnAct() {
-                        @Override
-                        public void on() {
-                            try {
-                                startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"));
-                                toast("在列表里找到「赤兔自启」打开，再回来按一次暂停看看");
-                            } catch (Throwable t) {
-                                toast("这个系统没有这页，去设置里搜「通知使用权」");
-                            }
-                            d.dismiss();
-                        }
-                    });
-                    d.show();
-                }
-            });
-            Ui.press(rowAud);
-            c2.addView(rowAud);
-        }        // v1.9.37：唤醒屏幕、自动解锁两项已按用户要求下线
+        c2.addView(Ui.text(this, "氛围灯那几项已搬到「律动条」页（侧栏第 5 项），这一页不再重复", 17, Ui.TEXT_DIM, false));
         c2.addView(toggle("启动完成后回到桌面", "所有启动项拉起后回到车机桌面", cfg.goHomeAfter, new OnToggle() {
             @Override
             public void onToggle(boolean v) {
@@ -5959,6 +5443,12 @@ public class MainActivity extends Activity {
             }
         }));
 
+        // v1.9.166：四周氛围灯从高级设置搬过来，和底部律动条并列两个开关
+        LinearLayout cGlow = buildGlowCard();
+        LinearLayout.LayoutParams cGlowLp = new LinearLayout.LayoutParams(-1, -2);
+        cGlowLp.topMargin = Ui.px(16);
+        page.addView(cGlow, cGlowLp);
+
         // —— 卡片二：外观六组 ——
         LinearLayout c2 = Ui.card(this, LinearLayout.VERTICAL);
         LinearLayout.LayoutParams c2lp = new LinearLayout.LayoutParams(-1, -2);
@@ -6081,6 +5571,543 @@ public class MainActivity extends Activity {
         c2.addView(note, nlp);
 
         return page;
+    }
+
+    /**
+     * v1.9.166：整块「启动过程氛围灯」从「高级设置 · 开机附加动作」搬到「律动条」页。
+     * 开关、效果预览、外观四组、跟音乐两组全在这儿，逻辑一行没改，只换了挂载的页面。
+     */
+    private LinearLayout buildGlowCard() {
+        LinearLayout card = Ui.card(this, LinearLayout.VERTICAL);
+        card.addView(Ui.text(this, "四周氛围灯", 30, Ui.TEXT, true));
+        TextView gs = Ui.text(this, "开机启动那一刻，屏幕四边一圈低饱和柔光缓缓亮起，整段启动都亮着，做完淡出；需悬浮窗权限", 22, 0xFFB9B9C8, false);
+        Ui.marginTop(gs, 6);
+        card.addView(gs);
+        card.addView(Ui.divider(this));
+        // v1.9.166：整块氛围灯从「高级设置 · 开机附加动作」搬到「律动条」页，开关与逻辑一行没改
+        card.addView(toggle("启动过程氛围灯", "屏幕四边一圈低饱和柔光，启动时缓缓亮起、完成后淡出；需悬浮窗权限", cfg.ambientGlow, new OnToggle() {
+            @Override
+            public void onToggle(boolean v) {
+                cfg.ambientGlow = v;
+                save();
+                if (v && !Settings.canDrawOverlays(MainActivity.this)) {
+                    toast("先开启「悬浮窗权限」，氛围灯才会显示");
+                    requestOverlay();
+                }
+            }
+        }));
+        // v1.9.121：实时预览 —— 选配色 / 样式 / 风格时当场看到，不用先点「试看 8 秒」
+        {
+            LinearLayout wrapP = new LinearLayout(this);
+            wrapP.setOrientation(LinearLayout.VERTICAL);
+            wrapP.setPadding(0, Ui.px(14), 0, Ui.px(10));
+            LinearLayout headP = new LinearLayout(this);
+            headP.setOrientation(LinearLayout.HORIZONTAL);
+            headP.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            TextView ttlP = Ui.text(this, "效果预览", 24, Ui.TEXT, false);
+            headP.addView(ttlP, new LinearLayout.LayoutParams(0, -2, 1f));
+            TextView live = Ui.text(this, "实时", 16, 0xFF7DD3FC, true);
+            live.setBackground(Ui.pill(0x1F22D3EE, 0x5922D3EE));
+            live.setPadding(Ui.px(12), Ui.px(4), Ui.px(12), Ui.px(5));
+            headP.addView(live);
+            wrapP.addView(headP);
+            TextView subP = Ui.text(this, "按 16:9 缩小的车机屏幕，比例和实车一致；下面三行改什么，这里就立刻变成什么样", 17, Ui.TEXT_SUB, false);
+            Ui.marginTop(subP, 4);
+            wrapP.addView(subP);
+
+            FrameLayout frame = new FrameLayout(this);
+            GradientDrawable bgP = new GradientDrawable();
+            bgP.setColor(0xFF08080D);
+            bgP.setCornerRadius(Ui.px(18));
+            bgP.setStroke(Math.max(1, Ui.px(1)), 0x338B5CF6);
+            frame.setBackground(bgP);
+            frame.setClipToOutline(true);
+            glowPreviewBox = frame;
+            // v1.9.124：预览缩到内容区的六成左右，宽度不再撑满容器，居中摆放
+            LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(-2, -2);
+            flp.gravity = android.view.Gravity.CENTER_HORIZONTAL;
+            flp.topMargin = Ui.px(12);
+            wrapP.addView(frame, flp);
+            card.addView(wrapP);
+            refreshGlowPreview();
+        }
+        // v1.9.134：加一个轻量分组标题，把「外观」和「跟音乐」分开，页面不再一长串行
+        {
+            TextView gA = Ui.text(this, "外观", 19, Ui.TEXT_DIM, true);
+            gA.setLetterSpacing(0.08f);
+            LinearLayout.LayoutParams gAlp = new LinearLayout.LayoutParams(-2, -2);
+            gAlp.topMargin = Ui.px(6);
+            gAlp.bottomMargin = Ui.px(2);
+            card.addView(gA, gAlp);
+        }
+        // v1.9.118：推荐风格（4 档，点开就是一张列表，选中直接套用配色 + 样式）
+        {
+            LinearLayout rowG = Ui.row(this);
+            rowG.setPadding(0, Ui.px(12), 0, Ui.px(12));
+            LinearLayout boxG = new LinearLayout(this);
+            boxG.setOrientation(LinearLayout.VERTICAL);
+            boxG.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+            boxG.addView(Ui.text(this, "氛围灯风格", 24, Ui.TEXT, false));
+            TextView subG = Ui.text(this, "四套配好的组合，点一下连颜色带样式一起换", 17, Ui.TEXT_SUB, false);
+            Ui.marginTop(subG, 4);
+            boxG.addView(subG);
+            rowG.addView(boxG);
+            final int g0 = cfg.glowPreset;
+            final TextView valG = Ui.text(this,
+                    (g0 >= 0 && g0 < AmbientGlow.PRESET_NAMES.length) ? AmbientGlow.PRESET_NAMES[g0] : "自定义",
+                    19, 0xFFC9B6FF, true);
+            glowValPreset = valG;
+            valG.setBackground(Ui.pill(0x1F8B5CF6, 0x598B5CF6));
+            valG.setPadding(Ui.px(16), Ui.px(7), Ui.px(16), Ui.px(8));
+            rowG.addView(valG);
+            rowG.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    final Dlg d = Dlg.make(MainActivity.this, "氛围灯风格", "选中即同时套用配色和样式，之后还能在下面两行单独微调");
+                    for (int i = 0; i < AmbientGlow.PRESET_NAMES.length; i++) {
+                        d.item(AmbientGlow.PRESET_NAMES[i] + "  ·  " + AmbientGlow.PRESET_DESC[i], i, new Dlg.OnIndex() {
+                            @Override
+                            public void on(int k) {
+                                cfg.glowPreset = k;
+                                cfg.glowTheme = AmbientGlow.PRESETS[k][0];
+                                cfg.glowStyle = AmbientGlow.PRESETS[k][1];
+                                save();
+                                // v1.9.146：四套风格搭配都是预设配色，律动条同步退回冷白
+                                MusicWaveOverlay.setPalette(null);
+                                valG.setText(AmbientGlow.PRESET_NAMES[k]);
+                                toast("风格：" + AmbientGlow.PRESET_NAMES[k] + "（配色 "
+                                        + AmbientGlow.THEME_NAMES[cfg.glowTheme] + "，样式 "
+                                        + AmbientGlow.STYLE_NAMES[cfg.glowStyle] + "）");
+                                d.dismiss();
+                                if (glowValTheme != null) glowValTheme.setText(AmbientGlow.THEME_NAMES[cfg.glowTheme]);
+                                if (glowValStyle != null) {
+                                    glowValStyle.setText(AmbientGlow.STYLE_NAMES[cfg.glowStyle]);
+                                }
+                                refreshGlowPreview();
+                            }
+                        });
+                    }
+                    d.show();
+                }
+            });
+            Ui.press(rowG);
+            card.addView(rowG);
+        }
+        // v1.9.118：氛围灯配色（点开列表选，不再是点一下切一档）
+        {
+            LinearLayout rowT = Ui.row(this);
+            rowT.setPadding(0, Ui.px(12), 0, Ui.px(12));
+            LinearLayout boxT = new LinearLayout(this);
+            boxT.setOrientation(LinearLayout.VERTICAL);
+            boxT.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+            boxT.addView(Ui.text(this, "氛围灯配色", 24, Ui.TEXT, false));
+            TextView subT = Ui.text(this, "灯用哪种颜色：7 套现成 + 你自己存的那套，和样式分开调", 17, Ui.TEXT_SUB, false);
+            Ui.marginTop(subT, 4);
+            boxT.addView(subT);
+            rowT.addView(boxT);
+            final int t0 = Math.max(0, Math.min(AmbientGlow.THEME_NAMES.length - 1, cfg.glowTheme));
+            final TextView valT = Ui.text(this, (t0 == AmbientGlow.CUSTOM_INDEX && AmbientGlow.customPalette == null) ? "我的配色 · 未设置" : AmbientGlow.THEME_NAMES[t0], 19, 0xFFC9B6FF, true);
+            glowValTheme = valT;
+            valT.setBackground(Ui.pill(0x1F8B5CF6, 0x598B5CF6));
+            valT.setPadding(Ui.px(16), Ui.px(7), Ui.px(16), Ui.px(8));
+            rowT.addView(valT);
+            rowT.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    final Dlg d = Dlg.make(MainActivity.this, "氛围灯配色", "全部低饱和同色系，不会再出现撞色彩条");
+                    for (int i = 0; i < AmbientGlow.THEME_NAMES.length; i++) {
+                        d.item(AmbientGlow.THEME_NAMES[i] + "  ·  " + AmbientGlow.THEME_DESC[i], i,
+                                glowThemeChip(i), new Dlg.OnIndex() {
+                            @Override
+                            public void on(int k) {
+                                if (k == AmbientGlow.CUSTOM_INDEX && AmbientGlow.customPalette == null) {
+                                    toast("先去下面的「颜色自定义专区」挑一套三色");
+                                    return;
+                                }
+                                cfg.glowTheme = k;
+                                cfg.glowPreset = -1;
+                                valT.setText(AmbientGlow.THEME_NAMES[k]);
+                                if (glowValPreset != null) glowValPreset.setText("自定义");
+                                save();
+                                // v1.9.146：底部律动条只有「我的配色」才染色，选回预设即退回冷白
+                                MusicWaveOverlay.setPalette(k == AmbientGlow.CUSTOM_INDEX ? AmbientGlow.customPalette : null);
+                                // v1.9.148：切到「我的配色」时，桌面上已经挂着的那盏也立刻换过去
+                                if (k == AmbientGlow.CUSTOM_INDEX && AmbientGlow.customPalette != null) {
+                                    AmbientGlow.applyCustomPalette(AmbientGlow.customPalette);
+                                }
+                                refreshGlowPreview();
+                                toast("氛围灯配色：" + AmbientGlow.THEME_NAMES[k]);
+                                d.dismiss();
+                            }
+                        });
+                    }
+                    d.show();
+                }
+            });
+            Ui.press(rowT);
+            card.addView(rowT);
+        }
+        // v1.9.143：颜色自定义专区 —— 三色卡探索 / 收藏 / 从专辑封面取色
+        {
+            LinearLayout rowP = Ui.row(this);
+            rowP.setPadding(0, Ui.px(12), 0, Ui.px(12));
+            LinearLayout boxP = new LinearLayout(this);
+            boxP.setOrientation(LinearLayout.VERTICAL);
+            boxP.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+            boxP.addView(Ui.text(this, "颜色自定义专区", 24, Ui.TEXT, false));
+            TextView subP = Ui.text(this, "自己挑三个色，或从歌曲封面自动取色，存成「我的配色」", 17, Ui.TEXT_SUB, false);
+            Ui.marginTop(subP, 4);
+            boxP.addView(subP);
+            rowP.addView(boxP);
+            final int[] cst = PaletteStudio.parse(cfg.glowCustom);
+            final TextView valP = Ui.text(this, cst == null ? "未挑选" : "我的配色", 19, 0xFFC9B6FF, true);
+            glowValCustom = valP;
+            valP.setBackground(Ui.pill(0x1F8B5CF6, 0x598B5CF6));
+            valP.setPadding(Ui.px(16), Ui.px(7), Ui.px(16), Ui.px(8));
+            rowP.addView(valP);
+            rowP.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    PaletteStudio.open(MainActivity.this, cfg.glowCustom, new PaletteStudio.Applied() {
+                        @Override
+                        public void on(int[] colors) {
+                            // 专区里已经写过盘，这里把主界面这份 cfg 同步好再存一次
+                            cfg.glowTheme = AmbientGlow.CUSTOM_INDEX;
+                            cfg.glowCustom = PaletteStudio.toHex(colors);
+                            cfg.glowPreset = -1;
+                            valP.setText("我的配色");
+                            if (glowValTheme != null) {
+                                glowValTheme.setText(AmbientGlow.THEME_NAMES[AmbientGlow.CUSTOM_INDEX]);
+                            }
+                            if (glowValPreset != null) glowValPreset.setText("自定义");
+                            save();
+                            // v1.9.148：手动挑的这套当场生效；把跟随的起点对齐到当前这首，
+                            // 免得刚挑完就被同一首歌重新覆盖回去
+                            AmbientGlow.applyCustomPalette(colors);
+                            CoverFollower.markHandled(MainActivity.this);
+                            refreshGlowPreview();
+                            toast("我的配色已更新");
+                        }
+                    });
+                }
+            });
+            Ui.press(rowP);
+            card.addView(rowP);
+        }
+        // v1.9.148：跟着当前歌曲换色 —— 切歌就重读封面，不用再手动点「从专辑封面取色」
+        {
+            LinearLayout rowF = Ui.row(this);
+            rowF.setPadding(0, Ui.px(10), 0, Ui.px(10));
+            LinearLayout boxF = new LinearLayout(this);
+            boxF.setOrientation(LinearLayout.VERTICAL);
+            boxF.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+            boxF.addView(Ui.text(this, "跟着当前歌曲换色", 24, Ui.TEXT, false));
+            TextView subF = Ui.text(this, "开着就不用管：切下一首自动按新封面换色，四周那圈氛围灯和底部律动条一起变。配色要先选「我的配色」，否则看不到效果。", 17, Ui.TEXT_SUB, false);
+            Ui.marginTop(subF, 4);
+            boxF.addView(subF);
+            rowF.addView(boxF);
+            final ToggleView swF = makeToggle(cfg.followCover);
+            swF.setOnChecked(new ToggleView.OnChecked() {
+                @Override
+                public void onChecked(boolean isChecked) {
+                    cfg.followCover = isChecked;
+                    save();
+                    CoverFollower.start(MainActivity.this);
+                    CoverFollower.refresh();
+                    if (!isChecked) {
+                        toast("已关闭：切歌不再自动换色");
+                        return;
+                    }
+                    if (cfg.glowTheme != AmbientGlow.CUSTOM_INDEX) {
+                        toast("已开启，但氛围灯配色还不是「我的配色」，先切过去才看得到效果");
+                        return;
+                    }
+                    toast("已开启，先按当前这首取一次色");
+                    CoverFollower.pullNow(MainActivity.this, new Runnable() {
+                        @Override
+                        public void run() {
+                            refreshGlowPreview();
+                            if (glowValCustom != null && AmbientGlow.customPalette != null) {
+                                glowValCustom.setText("我的配色");
+                            }
+                        }
+                    });
+                }
+            });
+            rowF.addView(swF);
+            Ui.press(rowF);
+            card.addView(rowF);
+        }
+        // v1.9.118：氛围灯样式（11 种，点开列表选，副标题跟着换说明）
+        {
+            LinearLayout rowS = Ui.row(this);
+            rowS.setPadding(0, Ui.px(12), 0, Ui.px(12));
+            LinearLayout boxS = new LinearLayout(this);
+            boxS.setOrientation(LinearLayout.VERTICAL);
+            boxS.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+            boxS.addView(Ui.text(this, "氛围灯样式", 24, Ui.TEXT, false));
+            final int s0 = Math.max(0, Math.min(AmbientGlow.STYLE_COUNT - 1, cfg.glowStyle));
+            final TextView subS = Ui.text(this, "23 种走灯方式，分四组：绕圈光带 / 线点刻度 / 跟音乐 / 贴边波", 17, Ui.TEXT_SUB, false);
+            glowSubStyle = subS;
+            Ui.marginTop(subS, 4);
+            boxS.addView(subS);
+            rowS.addView(boxS);
+            final TextView valS = Ui.text(this, AmbientGlow.STYLE_NAMES[s0], 19, 0xFFC9B6FF, true);
+            glowValStyle = valS;
+            valS.setBackground(Ui.pill(0x1F8B5CF6, 0x598B5CF6));
+            valS.setPadding(Ui.px(16), Ui.px(7), Ui.px(16), Ui.px(8));
+            rowS.addView(valS);
+            rowS.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    final Dlg d = Dlg.make(MainActivity.this, "氛围灯样式", "分四组：绕屏一圈的光带 / 线点刻度 / 跟音乐的 / 贴边起伏的波；选完可以点「试看 8 秒」");
+                    final LinearLayout cvS = d.content();
+                    final String[] GNAME = {"① 绕屏一圈 · 光带", "② 绕屏一圈 · 线点刻度", "③ 跟音乐的律动", "④ 贴边起伏的波"};
+                    final int[] GAT = {0, 11, 18, 20};
+                    for (int i = 0; i < AmbientGlow.STYLE_COUNT; i++) {
+                        for (int g = 0; g < GAT.length; g++) {
+                            if (i != GAT[g]) continue;
+                            TextView gt = Ui.text(MainActivity.this, GNAME[g], 19, Ui.TEXT_DIM, true);
+                            LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(-2, -2);
+                            glp.topMargin = Ui.px(g == 0 ? 4 : 20);
+                            gt.setLetterSpacing(0.06f);
+                            cvS.addView(gt, glp);
+                        }
+                        d.item(AmbientGlow.STYLE_NAMES[i] + "  ·  " + AmbientGlow.STYLE_DESC[i], i,
+                                glowStyleThumb(i), new Dlg.OnIndex() {
+                            @Override
+                            public void on(int k) {
+                                cfg.glowStyle = k;
+                                cfg.glowPreset = -1;
+                                // v1.9.133：选了「律动 / 律动波」就自动把音乐律动打开 —— 这两个样式
+                                // 本来就是吃音频能量的，开关没开它们只会定在一帧上，看着像坏了
+                                boolean autoPulse = k >= 18 && !cfg.musicPulse;
+                                if (autoPulse) {
+                                    cfg.musicPulse = true;
+                                    AmbientGlow.pulseEnabled = true;
+                                    if (swMusicPulse != null) swMusicPulse.setChecked(true);
+                                    AudioPulse.start(MainActivity.this);
+                                }
+                                valS.setText(AmbientGlow.STYLE_NAMES[k]);
+                                if (glowValPreset != null) glowValPreset.setText("自定义");
+                                save();
+                                refreshGlowPreview();
+                                toast("氛围灯样式：" + AmbientGlow.STYLE_NAMES[k] + (autoPulse ? "（已自动打开音乐律动）" : ""));
+                                d.dismiss();
+                            }
+                        });
+                    }
+                    d.show();
+                }
+            });
+            Ui.press(rowS);
+            card.addView(rowS);
+        }
+        // v1.9.134：方向 + 厚度合成一行，点开里面是「方向两档 + 一条滑条」，页面上少一行
+        {
+            LinearLayout rowDT = Ui.row(this);
+            rowDT.setPadding(0, Ui.px(12), 0, Ui.px(12));
+            LinearLayout boxDT = new LinearLayout(this);
+            boxDT.setOrientation(LinearLayout.VERTICAL);
+            boxDT.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+            boxDT.addView(Ui.text(this, "方向与厚度", 24, Ui.TEXT, false));
+            TextView subDT = Ui.text(this, "绕圈的光带往哪边跑、光带多粗", 17, Ui.TEXT_SUB, false);
+            Ui.marginTop(subDT, 4);
+            boxDT.addView(subDT);
+            rowDT.addView(boxDT);
+            final TextView valDT = Ui.text(this, "", 19, 0xFFC9B6FF, true);
+            valDT.setBackground(Ui.pill(0x1F8B5CF6, 0x598B5CF6));
+            valDT.setPadding(Ui.px(16), Ui.px(7), Ui.px(16), Ui.px(8));
+            rowDT.addView(valDT);
+            final Runnable dtRefresh = new Runnable() {
+                @Override
+                public void run() {
+                    valDT.setText((cfg.glowDir == 1 ? "逆" : "顺") + " · " + cfg.glowThick + "%");
+                }
+            };
+            dtRefresh.run();
+            rowDT.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    final Dlg d = Dlg.make(MainActivity.this, "方向与厚度",
+                            "方向管「绕着边跑」的样式往哪边绕；厚度只管线宽和外圈光晕，亮度不变");
+                    LinearLayout cvDT = d.content();
+                    waveGroup(cvDT, "绕行方向", new String[]{"顺时针", "逆时针"}, cfg.glowDir == 1 ? 1 : 0, new Dlg.OnIndex() {
+                        @Override
+                        public void on(int k) {
+                            cfg.glowDir = k;
+                            AmbientGlow.applyLook(cfg);
+                            save();
+                            dtRefresh.run();
+                            refreshGlowPreview();
+                        }
+                    });
+                    cvDT.addView(sliderRow("线条厚度", "40 ~ 220%，100% 是原来的粗细", 40, 220, 5, cfg.glowThick, "%", new OnNum() {
+                        @Override
+                        public void onNum(int v) {
+                            cfg.glowThick = v;
+                            AmbientGlow.applyLook(cfg);
+                            save();
+                            dtRefresh.run();
+                        }
+                    }));
+                    d.primary("完成", new Dlg.OnAct() {
+                        @Override
+                        public void on() {
+                            d.dismiss();
+                        }
+                    });
+                    d.show();
+                }
+            });
+            Ui.press(rowDT);
+            card.addView(rowDT);
+        }
+        // v1.9.140：试看 8 秒挪进「外观」组 —— 改完样式不用滚到页面底部就能点
+        {
+            LinearLayout rowP = Ui.row(this);
+            rowP.setPadding(0, Ui.px(12), 0, Ui.px(12));
+            LinearLayout boxP = new LinearLayout(this);
+            boxP.setOrientation(LinearLayout.VERTICAL);
+            boxP.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+            boxP.addView(Ui.text(this, "预览效果", 24, Ui.TEXT, false));
+            TextView subP = Ui.text(this, "在真实屏幕上亮一圈，8 秒后自动收起", 17, Ui.TEXT_SUB, false);
+            Ui.marginTop(subP, 4);
+            boxP.addView(subP);
+            rowP.addView(boxP);
+            final TextView btnP = Ui.text(this, "点亮", 19, 0xFFC9B6FF, true);
+            btnP.setBackground(Ui.pill(0x1F22D3EE, 0x5522D3EE));
+            btnP.setPadding(Ui.px(20), Ui.px(7), Ui.px(20), Ui.px(8));
+            rowP.addView(btnP);
+            final AmbientGlow[] pv = new AmbientGlow[1];
+            final Handler pvH = new Handler();
+            rowP.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (!Settings.canDrawOverlays(MainActivity.this)) {
+                        toast("先开启「悬浮窗权限」，氛围灯才能显示");
+                        requestOverlay();
+                        return;
+                    }
+                    if (pv[0] != null) {
+                        pv[0].finish(0);
+                        pv[0] = null;
+                    }
+                    AmbientGlow g = new AmbientGlow(MainActivity.this);
+                    pv[0] = g;
+                    g.show();
+                    pvH.postDelayed(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (pv[0] == g) g.setProgress(5, 10);
+                        }
+                    }, 260);
+                    // 只关自己这一盏：连续试看不同样式时，旧定时器不能把新灯掐掉
+                    pvH.postDelayed(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (pv[0] == g) {
+                                g.finish(0);
+                                pv[0] = null;
+                            }
+                        }
+                    }, 8000);
+                    toast("氛围灯：" + AmbientGlow.STYLE_NAMES[Math.max(0, Math.min(AmbientGlow.STYLE_COUNT - 1, cfg.glowStyle))]
+                            + " · " + AmbientGlow.THEME_NAMES[Math.max(0, Math.min(2, cfg.glowTheme))]);
+                }
+            });
+            Ui.press(rowP);
+            card.addView(rowP);
+        }
+        // v1.9.134：「跟音乐」这一组加个分组标题，说明压短到一行
+        {
+            TextView gM = Ui.text(this, "跟音乐", 19, Ui.TEXT_DIM, true);
+            gM.setLetterSpacing(0.08f);
+            LinearLayout.LayoutParams gMlp = new LinearLayout.LayoutParams(-2, -2);
+            gMlp.topMargin = Ui.px(22);
+            gMlp.bottomMargin = Ui.px(2);
+            card.addView(gM, gMlp);
+        }
+        // v1.9.125：音乐律动（独立开关，不影响另外 18 种样式；关了律动样式就按固定节奏走）
+        card.addView(toggle("音乐律动", "四周那圈灯跟着歌的节奏亮，停了变淡光", cfg.musicPulse, new OnToggle() {
+            @Override
+            public void onToggle(boolean v) {
+                cfg.musicPulse = v;
+                AmbientGlow.pulseEnabled = v;
+                save();
+                if (v) {
+                    AudioPulse.start(MainActivity.this);
+                    if (!AudioPulse.hasPermission(MainActivity.this) && Build.VERSION.SDK_INT >= 23) {
+                        requestPermissions(new String[]{"android.permission.RECORD_AUDIO"}, 8);
+                        toast("已申请录音权限：允许后是真频谱，拒绝也能用合成律动");
+                    } else {
+                        toast("音乐律动已开：播歌时跟节奏，暂停即停");
+                    }
+                } else {
+                    toast("音乐律动已关：灯回到固定节奏");
+                }
+                refreshGlowPreview();
+            }
+        }));
+        // v1.9.154：底部律动条的总开关与六组外观已整块搬到侧栏独立的「律动条」页（网络存储下面），这里不再重复
+        // v1.9.141：音频判据自检 —— 暂停了还在跳时，点开就知道系统到底给了什么信号
+        {
+            LinearLayout rowAud = Ui.row(this);
+            rowAud.setPadding(0, Ui.px(4), 0, Ui.px(12));
+            LinearLayout boxAud = new LinearLayout(this);
+            boxAud.setOrientation(LinearLayout.VERTICAL);
+            boxAud.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+            boxAud.addView(Ui.text(this, "播放状态识别", 24, Ui.TEXT, false));
+            TextView subAud = Ui.text(this, "底部条停不下来、暂停了还在跳？点开看它靠什么判断你在放歌", 17, Ui.TEXT_SUB, false);
+            Ui.marginTop(subAud, 4);
+            boxAud.addView(subAud);
+            rowAud.addView(boxAud);
+            final TextView valAud = Ui.text(this, AudioPulse.judgeSource, 19, 0xFFC9B6FF, true);
+            valAud.setBackground(Ui.pill(0x1F8B5CF6, 0x598B5CF6));
+            valAud.setPadding(Ui.px(16), Ui.px(7), Ui.px(16), Ui.px(8));
+            rowAud.addView(valAud);
+            rowAud.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    valAud.setText(AudioPulse.judgeSource);
+                    final Dlg d = Dlg.make(MainActivity.this, "播放状态识别",
+                            "三种信号从上往下依次尝试，右侧是现在真正在用的那一种");
+                    LinearLayout cvA = d.content();
+                    String[] lines = new String[]{
+                            "现在在用：" + AudioPulse.judgeSource,
+                            "通知使用权：" + (AudioPulse.diagSessionAllowed
+                                    ? "已给（最准的一层，播放器一暂停就立刻停）"
+                                    : "没给，只能退到下一层 —— 想根治请点下面那个按钮"),
+                            "播放器上报：" + (AudioPulse.diagSessionAllowed ? "读得到" : "读不到"),
+                            "播放器状态：正在播的媒体任务 " + AudioPulse.diagCfgs + " 个，其中真的在出声 " + AudioPulse.diagStarted + " 个",
+                            "系统「有音乐」标记：" + (AudioPulse.diagMusicActive ? "有（暂停了也常亮着，只能当兜底）" : "没有"),
+                            "真实频谱：" + (AudioPulse.visualizerOk ? "有（录音权限已给）" : "没有（改用合成律动）"),
+                            "此刻判定：" + (AudioPulse.musicPlaying ? "在放歌" : "没在放")
+                    };
+                    for (int i = 0; i < lines.length; i++) {
+                        TextView lnA = Ui.text(MainActivity.this, lines[i], 18, Ui.TEXT_SUB, false);
+                        Ui.marginTop(lnA, i == 0 ? 6 : 8);
+                        cvA.addView(lnA);
+                    }
+                    d.primary("去开「通知使用权」", new Dlg.OnAct() {
+                        @Override
+                        public void on() {
+                            try {
+                                startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"));
+                                toast("在列表里找到「赤兔自启」打开，再回来按一次暂停看看");
+                            } catch (Throwable t) {
+                                toast("这个系统没有这页，去设置里搜「通知使用权」");
+                            }
+                            d.dismiss();
+                        }
+                    });
+                    d.show();
+                }
+            });
+            Ui.press(rowAud);
+            card.addView(rowAud);
+        }
+        return card;
     }
 
     private void showWaveLook(final TextView valW) {
@@ -9373,5 +9400,4 @@ public class MainActivity extends Activity {
         return sb.toString();
     }
 }
-
 

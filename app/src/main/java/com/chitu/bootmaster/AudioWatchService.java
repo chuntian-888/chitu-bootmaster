@@ -12,12 +12,16 @@ package com.chitu.bootmaster;
 // isMusicActive() 更是恒 true —— 前面两版判据因此在真机上失效。
 // 播放器上报给系统的 MediaSession 是它自己的真实状态，这是最不容易误判的信号。
 
+import android.app.Notification;
 import android.content.ComponentName;
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.media.session.MediaController;
 import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
+import android.os.SystemClock;
 import android.service.notification.NotificationListenerService;
+import android.service.notification.StatusBarNotification;
 import android.util.Log;
 
 import java.util.List;
@@ -30,6 +34,102 @@ public class AudioWatchService extends NotificationListenerService {
     static volatile boolean connected = false;
     /** 授权后可用的 listener 组件名，AudioPulse 拿它去 getActiveSessions */
     static volatile ComponentName listener;
+
+    /**
+     * v1.9.168：最近一条「媒体通知」的大图。
+     * 有些车机播放器（含汽水车机版）的 MediaSession 只报标题不报封面，
+     * 但它的通知里带着 largeIcon —— 封面取色拿不到时用这张兜底。
+     */
+    static volatile Bitmap notifArt;
+    static volatile long notifArtAt = 0L;
+    static volatile String notifArtPkg = null;
+
+    @Override
+    public void onNotificationPosted(StatusBarNotification sbn) {
+        try {
+            if (sbn == null || sbn.getNotification() == null) return;
+            Notification n = sbn.getNotification();
+            if (!isMediaNotification(n)) return;
+            Bitmap bm = null;
+            try {
+                if (n.extras != null) {
+                    Object o = n.extras.get(Notification.EXTRA_LARGE_ICON);
+                    if (o instanceof Bitmap) bm = (Bitmap) o;
+                    if (bm == null) {
+                        Object o2 = n.extras.get(Notification.EXTRA_PICTURE);
+                        if (o2 instanceof Bitmap) bm = (Bitmap) o2;
+                    }
+                }
+            } catch (Throwable ignore) {
+            }
+            if (bm == null) {
+                try {
+                    android.graphics.drawable.Icon ic = n.getLargeIcon();
+                    if (ic != null) {
+                        bm = drawableToBitmap(ic.loadDrawable(this));
+                    }
+                } catch (Throwable ignore) {
+                }
+            }
+            if (bm != null) {
+                boolean changed = notifArt != bm;
+                notifArt = bm;
+                notifArtAt = SystemClock.elapsedRealtime();
+                notifArtPkg = sbn.getPackageName();
+                if (changed) {
+                    Log.i(TAG, "notif art cached from " + notifArtPkg + " " + bm.getWidth() + "x" + bm.getHeight());
+                }
+            }
+        } catch (Throwable ignore) {
+        }
+    }
+
+    /** 通知是不是「正在放东西」的那一类：带媒体会话 token / 传输控制类目 / 有播放暂停按钮 */    private static boolean isMediaNotification(Notification n) {
+        try {
+            if (n.extras != null && n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION)) return true;
+            if (Notification.CATEGORY_TRANSPORT.equals(n.category)) return true;
+            if (n.actions != null) {
+                for (Notification.Action a : n.actions) {
+                    String t = (a == null || a.title == null) ? "" : a.title.toString();
+                    if (t.contains("播放") || t.contains("暂停") || t.contains("下一首")
+                            || t.equalsIgnoreCase("play") || t.equalsIgnoreCase("pause")) return true;
+                }
+            }
+        } catch (Throwable ignore) {
+        }
+        return false;
+    }
+
+    /** 通知大图可能是 Icon 包着的 Drawable，画成 Bitmap 才能算颜色 */
+    private static Bitmap drawableToBitmap(android.graphics.drawable.Drawable d) {
+        try {
+            if (d == null) return null;
+            int w = d.getIntrinsicWidth();
+            int h = d.getIntrinsicHeight();
+            if (w <= 0) w = 512;
+            if (h <= 0) h = 512;
+            Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas cv = new android.graphics.Canvas(b);
+            d.setBounds(0, 0, w, h);
+            d.draw(cv);
+            return b;
+        } catch (Throwable ignore) {
+            return null;
+        }
+    }
+
+    /** 最近的通知大图；maxAgeMs 内才算数 */
+    static Bitmap recentNotifArt(long maxAgeMs) {
+        Bitmap bm = notifArt;
+        if (bm == null || bm.isRecycled()) return null;
+        if (SystemClock.elapsedRealtime() - notifArtAt > maxAgeMs) return null;
+        return bm;
+    }
+
+    /** 最近这半小时内有没有可用的通知大图 */
+    static Bitmap recentNotifArt() {
+        return recentNotifArt(30L * 60L * 1000L);
+    }
 
     @Override
     public void onListenerConnected() {

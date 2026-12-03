@@ -113,6 +113,8 @@ public final class PaletteStudio {
 
     /** 上一次取色的失败原因：0 成功 · 1 没通知使用权 · 2 系统里没有在放的会话 · 3 会话没带封面 */
     public static int pickState = 0;
+    /** 上一次取色的来源：0 媒体会话里的真封面 · 1 播放器通知里的大图 */
+    public static int pickSource = 0;
 
     /** 读当前播放器的封面并取 3 个代表色；没授权 / 没封面返回 null，原因写进 pickState */
     public static int[] fromAlbum(Context c) {
@@ -136,6 +138,13 @@ public final class PaletteStudio {
             }
             List<MediaController> list = msm.getActiveSessions(comp);
             if (list == null || list.isEmpty()) {
+                // v1.9.168：系统没暴露会话，但通知里刚缓存的媒体大图照旧能用（只认 5 分钟内）
+                int[] nb0 = pick3FromNotice(5L * 60L * 1000L);
+                if (nb0 != null) {
+                    pickState = 0;
+                    pickSource = 1;
+                    return nb0;
+                }
                 pickState = 2;
                 return null;
             }
@@ -166,17 +175,37 @@ public final class PaletteStudio {
                     int[] cs = pick3(bm);
                     if (cs != null) {
                         pickState = 0;
+                        pickSource = 0;
                         return cs;
                     }
                 }
             }
             pickState = sawMeta ? 3 : 2;
+            // v1.9.168：会话里没带封面（不少车机播放器就报标题）→ 用它通知里的大图兜底；
+            // 连会话都没暴露时，退回最近 5 分钟内缓存的媒体通知大图
+            int[] nb = pick3FromNotice(sawMeta ? 30L * 60L * 1000L : 5L * 60L * 1000L);
+            if (nb != null) {
+                pickState = 0;
+                pickSource = 1;
+                return nb;
+            }
             return null;
         } catch (SecurityException se) {
             pickState = 1;
             return null;
         } catch (Throwable ignore) {
             pickState = 2;
+            return null;
+        }
+    }
+
+    /** 用最近一条媒体通知的大图取色（会话没封面时兜底） */
+    private static int[] pick3FromNotice(long maxAgeMs) {
+        try {
+            Bitmap bm = AudioWatchService.recentNotifArt(maxAgeMs);
+            if (bm == null) return null;
+            return pick3(bm);
+        } catch (Throwable ignore) {
             return null;
         }
     }
@@ -205,7 +234,12 @@ public final class PaletteStudio {
             if (msm == null) return "封面取色自查：这台车机没有媒体会话服务";
             List<MediaController> list = msm.getActiveSessions(comp);
             int n = list == null ? 0 : list.size();
-            if (n == 0) return "封面取色自查：通知使用权 有 · 但现在没有在放的音乐";
+            boolean noticeArt = AudioWatchService.recentNotifArt() != null;
+            if (n == 0) {
+                return noticeArt
+                        ? "封面取色自查：通知使用权 有 · 现在没有在放的音乐（最近那条通知里还有大图，按它取也行）"
+                        : "封面取色自查：通知使用权 有 · 但现在没有在放的音乐";
+            }
             String title = null;
             boolean hasCover = false;
             for (MediaController mc : list) {
@@ -225,7 +259,8 @@ public final class PaletteStudio {
                 if (cover) hasCover = true;
             }
             if (title == null) return "封面取色自查：通知使用权 有 · 有 " + n + " 个在放的会话，但读不到曲目信息";
-            return "封面取色自查：通知使用权 有 · 在放「" + title + "」· 封面 " + (hasCover ? "有" : "没带");
+            String cover = hasCover ? "有" : (noticeArt ? "没带（有通知大图可顶）" : "没带");
+            return "封面取色自查：通知使用权 有 · 在放「" + title + "」· 封面 " + cover;
         } catch (SecurityException se) {
             return "封面取色自查：通知使用权 没有 —— 去右边开一下，没它读不到封面";
         } catch (Throwable ignore) {
@@ -412,7 +447,9 @@ public final class PaletteStudio {
                     ToastChip.show(act, "取不到封面：" + stateText(act));
                     return;
                 }
-                confirmApply(act, cs, "已从正在播放的封面里取色，用不用？", applied, d);
+                confirmApply(act, cs, pickSource == 1
+                        ? "已从播放器通知里的封面取色，用不用？"
+                        : "已从正在播放的封面里取色，用不用？", applied, d);
             }
         });
         d.show();

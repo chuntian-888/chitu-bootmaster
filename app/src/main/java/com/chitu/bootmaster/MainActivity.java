@@ -1136,6 +1136,14 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+{"1.9.156", "波形带换成发光丝带线，照你给的三张参考图做的。\n"
+                    + "· 以前是三段实心色块叠出来的带子；现在不填实心，改成一根横向紫→品红→青渐变的细线，外面套四层由宽到窄的辉光\n"
+                    + "· 线下面压一层很淡的雾（从上往下淡出），再补一层细竖梳纹，就是参考图中间那种细密纹理\n"
+                    + "· 主线之外再加两条错开半拍的副线，看起来是一束光，而不是孤零零一根\n"
+                    + "· 起伏幅度放大到容器的 58%，比上一版那条扁带更有浪感\n"
+                    + "· 颜色跟着「我的配色」走；没开自定义就是默认的紫→品红→青\n"
+                    + "· 其余功能一个没动。"},
+
 {"1.9.155", "波形带重做：不再是一整面白墙，改成贴底的一条细波浪带。\n"
                     + "· 原来波形带是「每根条顶连线 + 从条顶一直实心填到屏幕底」，高度开「高」时整块白色铺到半屏，桌面图标全压在底下，看着像一摊雪\n"
                     + "· 现在改成一条等厚的丝带：带厚固定，只随音量在底部上下起伏；「高」档的起伏幅度也只到屏幕下半截，不盖图标\n"
@@ -5226,7 +5234,7 @@ public class MainActivity extends Activity {
         final int[] THKV = {14, 33, 50};
         final String[] DEN = {"稀疏 · 缝宽", "标准 · 默认", "密排 · 缝窄"};
         final String[] BAR = {"细", "中", "粗"};
-        final String[] SHP = {"柱状 · 一根根", "波形带 · 连成片"};
+        final String[] SHP = {"柱状 · 一根根", "波形带 · 发光丝带"};
 
         waveGroup(c2, "贴哪边", POS, cfg.wavePos == 1 ? 1 : 0, new Dlg.OnIndex() {
             @Override
@@ -5277,7 +5285,7 @@ public class MainActivity extends Activity {
             }
         });
 
-        TextView note = Ui.text(this, "高度三档：低约一成半、中约三分之一、高正好占屏幕一半。波形带是把每根条的顶连成一条起伏曲线、下面整片填充，不是一根根分开。三段配色：底灰蓝、中亮蓝、顶纯白；开了「跟着当前歌曲换色」后按封面三色走。", 19, 0xFF8E8E9C, false);
+        TextView note = Ui.text(this, "高度三档：低约一成半、中约三分之一、高正好占屏幕一半。波形带是一束发光的丝带线：横向按三种颜色渐变，线下压一层很淡的雾和细竖纹，不填实心色块。颜色跟着「我的配色」走；没开就是默认的紫→品红→青。", 19, 0xFF8E8E9C, false);
         LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(-1, -2);
         nlp.topMargin = Ui.px(18);
         note.setLineSpacing(Ui.px(4), 1f);
@@ -5287,7 +5295,7 @@ public class MainActivity extends Activity {
     }
 
     private void showWaveLook(final TextView valW) {
-        final Dlg d = Dlg.make(this, "律动条外观", "六样都在这一页：贴哪边 / 多宽 / 多高 / 一排排几根 / 每根多粗 / 柱状还是波形带。高度三档：低约一成半、中约三分之一、高正好占屏幕一半。波形带是把每根条的顶连成一条起伏的曲线、下面整片填充，不是一根根分开。改完立刻生效");
+        final Dlg d = Dlg.make(this, "律动条外观", "六样都在这一页：贴哪边 / 多宽 / 多高 / 一排排几根 / 每根多粗 / 柱状还是波形带。高度三档：低约一成半、中约三分之一、高正好占屏幕一半。波形带是一束按三色渐变的发光丝带线，线下一层柔雾 + 细竖纹，不是实心色块。改完立刻生效");
         LinearLayout cv = d.content();
         final String[] POS = {"贴底边", "贴顶边"};
         final String[] LEN = {"短 60%", "中 80%", "全宽 100%"};
@@ -5299,7 +5307,7 @@ public class MainActivity extends Activity {
         final String[] DEN = {"稀疏 · 缝宽", "标准 · 默认", "密排 · 缝窄"};
         final String[] BAR = {"细", "中", "粗"};
         // v1.9.152：形态 —— 柱状是一根根分开；波形带是顶部连成一条起伏的曲线、下面整片填充
-        final String[] SHP = {"柱状 · 一根根", "波形带 · 连成片"};
+        final String[] SHP = {"柱状 · 一根根", "波形带 · 发光丝带"};
 
         int posCur = cfg.wavePos == 1 ? 1 : 0;
         int lenCur = cfg.waveLen >= 100 ? 2 : (cfg.waveLen >= 80 ? 1 : 0);

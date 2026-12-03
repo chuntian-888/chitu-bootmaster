@@ -132,6 +132,17 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
     /** 波形带的竖向渐变缓存 */
     private Shader bandShader;
 
+    // v1.9.156：波形带改成「发光波形线」后用到的三支笔 + 两个渐变
+    private final Paint pLine = new Paint(Paint.ANTI_ALIAS_FLAG) {
+        {
+            setStyle(Paint.Style.STROKE);
+            setStrokeCap(Paint.Cap.ROUND);
+        }
+    };
+    private final Paint pFill = new Paint(Paint.ANTI_ALIAS_FLAG) {{ setStyle(Paint.Style.FILL); }};
+    private final Paint pHatch = new Paint(Paint.ANTI_ALIAS_FLAG) {{ setStyle(Paint.Style.STROKE); }};
+    private Shader shLine, shFill;
+
     /** 波形带的填充画笔 */
     private final Paint pBand = new Paint(Paint.ANTI_ALIAS_FLAG);
 
@@ -209,16 +220,19 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
     }
 
     private void buildShaders() {
-        // v1.9.152：波形带的竖向三段渐变（底灰蓝 → 中亮蓝 → 顶白），跟着配置的配色走
-        int[] bandCols = (palette != null && palette.length >= 3)
-                ? new int[]{
-                    blend(palette[0], 0xFF7C93A6, 0.55f),
-                    blend(palette[1], 0xFF4FA0D8, 0.55f),
-                    blend(palette[2], 0xFFFFFFFF, 0.35f)}
-                : new int[]{0xFF7C93A6, 0xFF4FA0D8, 0xFFFFFFFF};
-        if (h > 0) {
-            bandShader = new LinearGradient(0, 0, 0, -h, bandCols,
-                    new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP);
+        // v1.9.156：波形带的两个渐变 —— 线是横向紫→品红→青（跟随「我的配色」），
+        // 雾是竖向从线下往上淡出。没有自定义配色时给一套默认极光色，不再用白 + 灰蓝。
+        int[] aur = (palette != null && palette.length >= 3)
+                ? new int[]{palette[0], palette[1], palette[2]}
+                : new int[]{0xFF8B5CF6, 0xFFFF3FA8, 0xFF35E3FF};
+        float wEnd = (blockW > 0) ? blockW : w;
+        if (wEnd > 0) {
+            shLine = new LinearGradient(0, 0, wEnd, 0,
+                    new int[]{withAlpha(aur[0], 0xFF), withAlpha(aur[1], 0xFF), withAlpha(aur[2], 0xFF)},
+                    null, Shader.TileMode.CLAMP);
+            shFill = new LinearGradient(0, 0, 0, -h * 0.62f,
+                    new int[]{withAlpha(aur[1], 0x40), withAlpha(aur[0], 0x14), 0x00000000},
+                    new float[]{0.02f, 0.5f, 1f}, Shader.TileMode.CLAMP);
         }
 
         int[] pal = palette;
@@ -534,80 +548,112 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
      */
     private void drawWaveBand(Canvas canvas, float baseY) {
         if (n < 2 || blockW <= 0) return;
-        int[] cols;
-        if (palette != null && palette.length >= 3) {
-            cols = new int[]{
-                    blend(palette[0], 0xFF7C93A6, 0.78f),
-                    blend(palette[1], 0xFF4FA0D8, 0.86f),
-                    0xE8FFFFFF};
-        } else {
-            cols = new int[]{0xFF7C93A6, 0xFF4FA0D8, 0xE8FFFFFF};
-        }
         float[] hh = new float[n];
         for (int i = 0; i < n; i++) {
             hh[i] = Math.max(MIN_BAR_PX, h * Math.max(0.004f, hgt[i]));
         }
-        // v1.9.152：连着画的时候逐根的随机起伏会变成一排针尖，
-        // 先做几遍「平均值平滑」，顶边才像一条浪，而不是锯齿
-        // v1.9.155：两遍改成三遍 —— 原来白色那段太鼓、一颗颗圆包，糊成一片雪
+        // 连着画时逐根的随机起伏会变成一排针尖，先做几遍「平均值平滑」
         for (int pass = 0; pass < 3; pass++) {
             float[] src = hh.clone();
             for (int i = 1; i < n - 1; i++) {
                 hh[i] = src[i] * 0.5f + (src[i - 1] + src[i + 1]) * 0.25f;
             }
         }
-        // 从下往上三段，相邻两段共用同一条边界，接缝不会裂
-        // v1.9.155：不再是「整片实心填到屏幕底」—— 那会糊成一大面白墙、把桌面图标全盖住。
-        // 改成一条贴底的起伏丝带：带厚固定（容器高的 14%），起伏幅度压到容器高的 45%，
-        // 「高」档也只敢到屏幕下半截，像参考图那种细波浪带，不压图标。
-        float amp = h * 0.45f * fillRatio;
+        // v1.9.156：不再涂成实心色块 —— 改成参考图那种「发光波形线」：
+        // 横向紫→品红→青的渐变细线，几条叠出辉光，线下压一层很淡的雾，
+        // 再补一层细竖梳纹，整体半透明，压在桌面上像一层光，不像一块板。
+        float amp = h * 0.58f * fillRatio;
         for (int i = 0; i < n; i++) {
             float r = hh[i] / h;
             if (r > 1f) r = 1f;
             hh[i] = amp * r;
         }
-        float band = h * 0.14f * fillRatio;
-        if (band < MIN_BAR_PX * 1.5f) band = MIN_BAR_PX * 1.5f;
-        segBand(canvas, baseY, hh, band, 0f, 0.44f, cols[0]);
-        segBand(canvas, baseY, hh, band, 0.44f, 0.78f, cols[1]);
-        segBand(canvas, baseY, hh, band, 0.78f, 1f, cols[2]);
+
+        // ① 线下的柔雾：从曲线一直淡到基线
+        Path fog = curvePath(hh, 0f, baseY);
+        fog.lineTo(blockL + blockW, baseY + 2f);
+        fog.lineTo(blockL, baseY + 2f);
+        fog.close();
+        pFill.setShader(shFill);
+        pFill.setAlpha((int) (255f * vis));
+        canvas.drawPath(fog, pFill);
+
+        // ② 细竖梳纹（参考图里那道细密竖线）：只在线下方，极淡
+        if (shLine != null) {
+            canvas.save();
+            canvas.clipPath(fog);
+            pHatch.setShader(shLine);
+            pHatch.setAlpha((int) (0x26 * vis));
+            pHatch.setStrokeWidth(Math.max(1f, pitch * 0.06f));
+            for (int i = 0; i < n; i++) {
+                float x = blockL + (i + 0.5f) * pitch;
+                canvas.drawLine(x, baseY, x, baseY - hh[i], pHatch);
+            }
+            canvas.restore();
+        }
+
+        // ③ 主曲线 + 一圈一圈的辉光（同一根线，越宽的层越淡）
+        drawBandLine(canvas, hh, 0f, baseY, 28f, 0x14);
+        drawBandLine(canvas, hh, 0f, baseY, 16f, 0x28);
+        drawBandLine(canvas, hh, 0f, baseY, 8.0f, 0x58);
+        drawBandLine(canvas, hh, 0f, baseY, 3.0f, 0xFF);
+
+        // ④ 两条错位的副线：让整体看起来是「一束」而不是一根
+        drawBandLine(canvas, shiftBy(hh, 11), -7f, baseY, 2.4f, 0x74);
+        drawBandLine(canvas, shiftBy(hh, -9), -13f, baseY, 1.8f, 0x4D);
+
+        // ⑤ 浪尖附近撒几颗光点（参考图里那种飞溅的粒子），只在天花板上方一点点
+        if (shLine != null) {
+            pSpark.setShader(shLine);
+            pSpark.setStyle(Paint.Style.FILL);
+            for (int i = 0; i < n; i++) {
+                if (hgt[i] < 0.22f) continue;
+                float x = blockL + (i + 0.5f) * pitch;
+                float y = baseY - hh[i] - 5f - ((i * 37) % 27);
+                float rad = 1.2f + ((i * 13) % 3) * 0.5f;
+                pSpark.setAlpha((int) (0x55 * vis));
+                canvas.drawCircle(x, y, rad, pSpark);
+            }
+        }
     }
 
-    /** 画一段连续带：下边界 fracDn、上边界 fracUp（相对丝带厚度），整条带子随 hh 起伏 */
-    private void segBand(Canvas canvas, float baseY, float[] hh, float band, float fracDn, float fracUp, int color) {
+    /** 把 hh 循环平移 k 位（k 为正向右移），副线用 */
+    private float[] shiftBy(float[] src, int k) {
+        float[] out = new float[src.length];
+        for (int i = 0; i < src.length; i++) {
+            int j = (i - k) % src.length;
+            if (j < 0) j += src.length;
+            out[i] = src[j];
+        }
+        return out;
+    }
+
+    /** 波形曲线路径：x 按节距走，y = 基线 - 高度 + 偏移，用二次曲线连成一条浪 */
+    private Path curvePath(float[] hh, float yOff, float baseY) {
         Path p = new Path();
         float x0 = blockL + 0.5f * pitch;
-        float yd0 = baseY - hh[0] - band * fracDn;
-        p.moveTo(blockL, yd0);
-        p.lineTo(x0, yd0);
-        float px = x0, py = yd0;
+        float y0 = baseY - hh[0] + yOff;
+        p.moveTo(blockL, y0);
+        p.lineTo(x0, y0);
+        float px = x0, py = y0;
         for (int i = 1; i < n; i++) {
             float x = blockL + (i + 0.5f) * pitch;
-            float y = baseY - hh[i] - band * fracDn;
+            float y = baseY - hh[i] + yOff;
             p.quadTo(px, py, (px + x) * 0.5f, (py + y) * 0.5f);
             px = x;
             py = y;
         }
-        p.quadTo(px, py, blockL + blockW, baseY - hh[n - 1] - band * fracDn);
+        p.quadTo(px, py, blockL + blockW, baseY - hh[n - 1] + yOff);
+        return p;
+    }
 
-        float yu1 = baseY - hh[n - 1] - band * fracUp;
-        p.lineTo(blockL + blockW, yu1);
-        px = blockL + blockW;
-        py = yu1;
-        for (int i = n - 2; i >= 0; i--) {
-            float x = blockL + (i + 0.5f) * pitch;
-            float y = baseY - hh[i] - band * fracUp;
-            p.quadTo(px, py, (px + x) * 0.5f, (py + y) * 0.5f);
-            px = x;
-            py = y;
-        }
-        p.quadTo(px, py, blockL, baseY - hh[0] - band * fracUp);
-        p.close();
-
-        pBand.setShader(null);
-        pBand.setColor(color);
-        pBand.setAlpha((int) (255f * vis));
-        canvas.drawPath(p, pBand);
+    /** 画一层发光线：宽度、透明度分层，颜色走横向渐变 */
+    private void drawBandLine(Canvas canvas, float[] hh, float yOff, float baseY, float width, int alpha) {
+        if (shLine == null) return;
+        pLine.setShader(shLine);
+        pLine.setStrokeWidth(width);
+        pLine.setAlpha((int) (alpha * vis));
+        canvas.drawPath(curvePath(hh, yOff, baseY), pLine);
     }
 
     /** v1.9.151：三段色 —— 底段压暗、中段本色、顶段纯白，三层一眼分开 */

@@ -111,25 +111,40 @@ public final class PaletteStudio {
 
     // ---------------- 专辑封面取色 ----------------
 
-    /** 读当前播放器的封面并取 3 个代表色；没授权 / 没封面返回 null */
+    /** 上一次取色的失败原因：0 成功 · 1 没通知使用权 · 2 系统里没有在放的会话 · 3 会话没带封面 */
+    public static int pickState = 0;
+
+    /** 读当前播放器的封面并取 3 个代表色；没授权 / 没封面返回 null，原因写进 pickState */
     public static int[] fromAlbum(Context c) {
+        pickState = 0;
         try {
             ComponentName comp = AudioWatchService.listener;
             if (comp == null) {
                 String enabled = android.provider.Settings.Secure.getString(
                         c.getContentResolver(), "enabled_notification_listeners");
-                if (enabled == null || !enabled.contains(c.getPackageName())) return null;
+                if (enabled == null || !enabled.contains(c.getPackageName())) {
+                    pickState = 1;
+                    return null;
+                }
                 comp = new ComponentName(c.getPackageName(), AudioWatchService.class.getName());
             }
             MediaSessionManager msm =
                     (MediaSessionManager) c.getSystemService(Context.MEDIA_SESSION_SERVICE);
-            if (msm == null) return null;
+            if (msm == null) {
+                pickState = 1;
+                return null;
+            }
             List<MediaController> list = msm.getActiveSessions(comp);
-            if (list == null) return null;
+            if (list == null || list.isEmpty()) {
+                pickState = 2;
+                return null;
+            }
+            boolean sawMeta = false;
             for (MediaController mc : list) {
                 if (mc == null) continue;
                 MediaMetadata md = mc.getMetadata();
                 if (md == null) continue;
+                sawMeta = true;
                 Bitmap bm = null;
                 try {
                     bm = md.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
@@ -147,13 +162,77 @@ public final class PaletteStudio {
                     } catch (Throwable ignore) {
                     }
                 }
-                if (bm != null) return pick3(bm);
+                if (bm != null) {
+                    int[] cs = pick3(bm);
+                    if (cs != null) {
+                        pickState = 0;
+                        return cs;
+                    }
+                }
             }
+            pickState = sawMeta ? 3 : 2;
+            return null;
+        } catch (SecurityException se) {
+            pickState = 1;
+            return null;
         } catch (Throwable ignore) {
+            pickState = 2;
             return null;
         }
-        return null;
     }
+
+    /** 取色失败时的一句人话，直接能抄给用户看 */
+    public static String stateText(Context c) {
+        if (pickState == 1) return "没给「通知使用权」—— 没它读不到任何播放器的封面";
+        if (pickState == 2) return "系统里现在没有在放的音乐（先让播放器放一首再来取）";
+        if (pickState == 3) return "这首歌的播放器没带封面图，换一首或直接用手动调色";
+        return "读不到封面";
+    }
+
+    /** 一行自查：通知使用权 / 在放什么 / 带不带封面 —— 取不到色时看这行就知道卡在哪 */
+    public static String selfCheck(Context c) {
+        try {
+            String enabled = android.provider.Settings.Secure.getString(
+                    c.getContentResolver(), "enabled_notification_listeners");
+            boolean perm = enabled != null && enabled.contains(c.getPackageName());
+            if (!perm) return "封面取色自查：通知使用权 没有 —— 去右边开一下，没它读不到封面";
+            ComponentName comp = AudioWatchService.listener;
+            if (comp == null) {
+                comp = new ComponentName(c.getPackageName(), AudioWatchService.class.getName());
+            }
+            MediaSessionManager msm =
+                    (MediaSessionManager) c.getSystemService(Context.MEDIA_SESSION_SERVICE);
+            if (msm == null) return "封面取色自查：这台车机没有媒体会话服务";
+            List<MediaController> list = msm.getActiveSessions(comp);
+            int n = list == null ? 0 : list.size();
+            if (n == 0) return "封面取色自查：通知使用权 有 · 但现在没有在放的音乐";
+            String title = null;
+            boolean hasCover = false;
+            for (MediaController mc : list) {
+                if (mc == null) continue;
+                MediaMetadata md = mc.getMetadata();
+                if (md == null) continue;
+                if (title == null) {
+                    try {
+                        android.media.MediaDescription d = md.getDescription();
+                        if (d != null && d.getTitle() != null) title = d.getTitle().toString();
+                    } catch (Throwable ignore) {
+                    }
+                }
+                boolean cover = md.containsKey(MediaMetadata.METADATA_KEY_ALBUM_ART)
+                        || md.containsKey(MediaMetadata.METADATA_KEY_ART)
+                        || md.containsKey(MediaMetadata.METADATA_KEY_DISPLAY_ICON);
+                if (cover) hasCover = true;
+            }
+            if (title == null) return "封面取色自查：通知使用权 有 · 有 " + n + " 个在放的会话，但读不到曲目信息";
+            return "封面取色自查：通知使用权 有 · 在放「" + title + "」· 封面 " + (hasCover ? "有" : "没带");
+        } catch (SecurityException se) {
+            return "封面取色自查：通知使用权 没有 —— 去右边开一下，没它读不到封面";
+        } catch (Throwable ignore) {
+            return "封面取色自查：读会话出错，先确认通知使用权开着";
+        }
+    }
+
 
     /** 量化到 12 个色相桶，取权重最高的 3 个桶的平均色 */
     private static int[] pick3(Bitmap src) {
@@ -286,6 +365,38 @@ public final class PaletteStudio {
 
         fill(act, grid, favMode, page, tabExplore, tabFav, curHex, d, applied);
 
+        // v1.9.167：取色自查一行 + 「去开」—— 取不到色时，看这行就知道是没权限、没在放歌，还是播放器没带封面
+        LinearLayout chkRow = new LinearLayout(act);
+        chkRow.setOrientation(LinearLayout.HORIZONTAL);
+        chkRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams chklp = new LinearLayout.LayoutParams(-1, -2);
+        chklp.topMargin = Ui.px(10);
+        final TextView chk = Ui.text(act, selfCheck(act), 17, Ui.TEXT_SUB, false);
+        chk.setLineSpacing(Ui.px(4), 1f);
+        chkRow.addView(chk, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView goPerm = Ui.text(act, "去开", 17, 0xFF9F8CFC, true);
+        goPerm.setPadding(Ui.px(12), Ui.px(6), Ui.px(2), Ui.px(6));
+        goPerm.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                try {
+                    act.startActivity(new android.content.Intent(
+                            android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+                } catch (Throwable t) {
+                    ToastChip.show(act, "这台车机的设置里没找到「通知使用权」页，也可用 adb 直接给");
+                }
+            }
+        });
+        chkRow.addView(goPerm);
+        body.addView(chkRow, chklp);
+        chk.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                chk.setText(selfCheck(act));
+            }
+        });
+
         d.secondary("手动调色", new Dlg.OnAct() {
             @Override
             public void on() {
@@ -296,8 +407,9 @@ public final class PaletteStudio {
             @Override
             public void on() {
                 int[] cs = fromAlbum(act);
+                chk.setText(selfCheck(act));
                 if (cs == null) {
-                    ToastChip.show(act, "读不到封面：先去系统里给本应用「通知使用权」，并且要有歌在放");
+                    ToastChip.show(act, "取不到封面：" + stateText(act));
                     return;
                 }
                 confirmApply(act, cs, "已从正在播放的封面里取色，用不用？", applied, d);

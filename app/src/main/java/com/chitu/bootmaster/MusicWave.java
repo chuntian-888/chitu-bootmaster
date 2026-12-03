@@ -15,6 +15,7 @@ package com.chitu.bootmaster;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -219,11 +220,25 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
         invalidate();
     }
 
+    /**
+     * v1.9.157：把封面色 / 配色调到「能发光」的亮度。
+     * 专辑封面取出来的三色经常又暗又灰（深色封面、黑白封面尤甚），直接画丝带整条会发闷、
+     * 看起来像脏了。这里只抬亮度、给一个最低饱和，不动色相，所以还是那首歌的颜色。
+     */
+    private static int glowUp(int c) {
+        float[] hsv = new float[3];
+        Color.colorToHSV(0xFF000000 | (c & 0x00FFFFFF), hsv);
+        if (hsv[1] < 0.62f) hsv[1] = 0.62f;      // 灰白封面：给一点彩，不然丝带发灰
+        if (hsv[2] < 0.88f) hsv[2] = 0.88f;      // 暗封面：抬到发光亮度
+        return Color.HSVToColor(hsv);
+    }
+
     private void buildShaders() {
-        // v1.9.156：波形带的两个渐变 —— 线是横向紫→品红→青（跟随「我的配色」），
-        // 雾是竖向从线下往上淡出。没有自定义配色时给一套默认极光色，不再用白 + 灰蓝。
+        // v1.9.157：波形带的两个渐变 —— 线是横向三色（跟随「我的配色」；开了跟随专辑封面时
+        // 这三色就是当前歌曲封面取出来的色），雾是竖向从线下往上淡出。
+        // 封面色常常偏暗偏灰，直接拿来画丝带会发闷，所以三色都先过一遍 glowUp 拉到发光亮度。
         int[] aur = (palette != null && palette.length >= 3)
-                ? new int[]{palette[0], palette[1], palette[2]}
+                ? new int[]{glowUp(palette[0]), glowUp(palette[1]), glowUp(palette[2])}
                 : new int[]{0xFF8B5CF6, 0xFFFF3FA8, 0xFF35E3FF};
         float wEnd = (blockW > 0) ? blockW : w;
         if (wEnd > 0) {

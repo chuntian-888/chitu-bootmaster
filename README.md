@@ -18,7 +18,7 @@
   <img src="https://img.shields.io/badge/client-%E8%BD%A6%E6%9C%BA%2012.3%22-7C3AED?style=flat-square" alt="client">
   <a href="https://github.com/chuntian-888/chitu-bootmaster-releases/releases/latest"><img src="https://img.shields.io/badge/release-v1.9.150-EC4899?style=flat-square" alt="release"></a>
   <a href="https://github.com/chuntian-888/chitu-bootmaster-releases/releases"><img src="https://img.shields.io/badge/versions-129-brightgreen?style=flat-square" alt="versions"></a>
-  <img src="https://img.shields.io/badge/size-0.31%20MB-FFB000?style=flat-square" alt="size">
+  <img src="https://img.shields.io/badge/size-0.33%20MB-FFB000?style=flat-square" alt="size">
   <img src="https://img.shields.io/badge/minSdk-21-4B5563?style=flat-square" alt="minSdk">
   <img src="https://img.shields.io/badge/build-Gradle%208.4-02303A?style=flat-square&logo=gradle&logoColor=white" alt="build">
   <img src="https://img.shields.io/badge/dependencies-0-brightgreen?style=flat-square" alt="deps">
@@ -50,7 +50,7 @@
 | 包名 | `com.chitu.bootmaster` |
 | 架构 | x86（32 位车机 / 模拟器） |
 | SDK | minSdk 21 · targetSdk 26 · compileSdk 33 |
-| 当前版本 | **v1.9.150（versionCode 161）** |
+| 当前版本 | **v1.9.163（versionCode 174）** |
 | 签名 | debug 证书（仅车机调试，不上架） |
 | 体积 | 439,904 字节 |
 
@@ -120,7 +120,7 @@
 
 | 文件 | 版本 | 体积 | 说明 |
 |---|---|---|---|
-| [chitu_v1.9.150_universal.apk](https://github.com/chuntian-888/chitu-bootmaster-releases/releases/tag/chitu-v1.9.150) | 1.9.150 (161) | 328,189 字节 | **当前版 · 通用包**，设置页文案全改成人话：音频判据 → 播放状态识别、试看 8 秒 → 预览效果，胶囊与五段标题重写 |
+| [chitu_v1.9.163.apk](https://github.com/chuntian-888/chitu-bootmaster-releases/releases/tag/chitu-v1.9.163) | 1.9.163 (174) | 349,845 字节 | **当前版 · 通用包**，检查更新的下载搬进 APP 内：窗口里自绘进度条走实时百分比、总长拿不到就跑光带，下完就地「立即安装」，不再往通知栏扔 |
 | [chitu_v1.9.149_universal.apk](https://github.com/chuntian-888/chitu-bootmaster-releases/releases/tag/chitu-v1.9.149) | 1.9.149 (160) | 327,367 字节 | 上一版 · 通用包，律动条可调密度与条宽（疏/标准/密 × 细/中/粗） |
 | [chitu_v1.9.148_universal.apk](https://github.com/chuntian-888/chitu-bootmaster-releases/releases/tag/chitu-v1.9.148) | 1.9.148 (159) | 326,431 字节 | 上一版 · 通用包，跟着歌换色：切下一首自动重读封面，灯与律动条同步换 |
 | [chitu_v1.9.147_universal.apk](https://github.com/chuntian-888/chitu-bootmaster-releases/releases/tag/chitu-v1.9.147) | 1.9.147 (158) | 323,414 字节 | 上一版 · 通用包，图标换成「白车 + 蓝天」：车在前、天空在后，灰度下轮廓不糊 |
@@ -162,7 +162,7 @@
 | [`dist/chitu_v1.9.106.apk`](dist/chitu_v1.9.106.apk) | 1.9.106 (117) | 439,904 字节 | 上一版，字体改系统自带，包体从 10.29 MB 降到 0.42 MB |
 | [`dist/chitu_v1.9.105_font-embedded.apk`](dist/chitu_v1.9.105_font-embedded.apk) | 1.9.105 (116) | 10,286,755 字节 | 上一版（内置等线字体），留作对照 / 回滚 |
 
-MD5 与历代蓝奏云分享码见 [`docs/版本与安装包清单.md`](docs/版本与安装包清单.md)（当前版 MD5 `956B8196B513B7AECEF33AD635382656`）。
+MD5 与历代蓝奏云分享码见 [`docs/版本与安装包清单.md`](docs/版本与安装包清单.md)（当前版 MD5 `47D08076891FF88F7A6EE7D64FA58C80`）。
 
 ```bash
 adb install -r -t dist/chitu_v1.9.121.apk

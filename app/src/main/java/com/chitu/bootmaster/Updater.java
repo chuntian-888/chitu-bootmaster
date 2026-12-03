@@ -44,6 +44,7 @@ public final class Updater {
         public String apkUrl = "";
         public String lanzou = "";
         public String tag = "";
+        public long apkSize = 0;
         public String source = "";
         public String error = "";
     }
@@ -88,6 +89,7 @@ public final class Updater {
                     String u = a.optString("browser_download_url", "");
                     if (u.toLowerCase().endsWith(".apk")) {
                         info.apkUrl = u;
+                        info.apkSize = a.optLong("size", 0);
                         break;
                     }
                 }
@@ -108,6 +110,7 @@ public final class Updater {
             info.version = o.optString("versionName", "");
             info.notes = o.optString("notes", "");
             info.apkUrl = o.optString("apk", "");
+            info.apkSize = o.optLong("size", 0);
             info.lanzou = o.optString("lanzou", "");
             if (!info.version.isEmpty()) {
                 info.error = "";
@@ -170,5 +173,91 @@ public final class Updater {
         } finally {
             in.close();
         }
+    }
+
+    // ================= v1.9.163：应用内直接下载（不走通知栏） =================
+
+    /** 下载进度回调：step 回主线程，ok / fail 也回主线程 */
+    public interface Dl {
+        void step(int pct, long got, long total);
+
+        void ok(java.io.File apk);
+
+        void fail(String msg);
+    }
+
+    /**
+     * 自己下载 APK 到指定文件，边下边报进度，下完改名成正式文件。
+     * 走的是 GitHub Release 的附件直链（会 302 到 objects.githubusercontent.com，HttpURLConnection 自己跟）。
+     * 先写 .part，成功后改名，失败就把半成品删掉，不留垃圾。
+     */
+    public static void download(final String url, final java.io.File dst, final long sizeHint, final Dl cb) {
+        final Handler ui = new Handler(Looper.getMainLooper());
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                java.io.File tmp = new java.io.File(dst.getParentFile(), dst.getName() + ".part");
+                try {
+                    if (dst.getParentFile() != null && !dst.getParentFile().exists()) {
+                        dst.getParentFile().mkdirs();
+                    }
+                    HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                    c.setConnectTimeout(12000);
+                    c.setReadTimeout(20000);
+                    c.setInstanceFollowRedirects(true);
+                    c.setRequestProperty("User-Agent", "chitu-bootmaster-updater");
+                    int code = c.getResponseCode();
+                    if (code != 200) throw new IOException("HTTP " + code);
+                    long total = c.getContentLength();
+                    if (total <= 0) total = sizeHint;   // 302 到 objects.githubusercontent.com 后常拿不到长度，用发布清单里的字节数兜底
+                    InputStream in = c.getInputStream();
+                    java.io.FileOutputStream fo = new java.io.FileOutputStream(tmp);
+                    byte[] buf = new byte[8192];
+                    long got = 0;
+                    int last = -1;
+                    int n;
+                    while ((n = in.read(buf)) > 0) {
+                        fo.write(buf, 0, n);
+                        got += n;
+                        int pct = total > 0 ? (int) (got * 100 / total) : -1;
+                        if (pct != last) {
+                            last = pct;
+                            final int pp = pct;
+                            final long gg = got;
+                            final long tt = total;
+                            ui.post(new Runnable() {
+                                @Override
+                                public void run() {
+                                    cb.step(pp, gg, tt);
+                                }
+                            });
+                        }
+                    }
+                    fo.flush();
+                    fo.close();
+                    in.close();
+                    if (dst.exists()) dst.delete();
+                    if (!tmp.renameTo(dst)) throw new IOException("下载完整但改名失败");
+                    ui.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            cb.ok(dst);
+                        }
+                    });
+                } catch (Throwable e) {
+                    try {
+                        if (tmp.exists()) tmp.delete();
+                    } catch (Throwable ignored) {
+                    }
+                    final String m = e.getMessage() == null ? e.toString() : e.getMessage();
+                    ui.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            cb.fail("下载失败（" + m + "）");
+                        }
+                    });
+                }
+            }
+        }, "chitu-download").start();
     }
 }

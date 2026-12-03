@@ -923,6 +923,20 @@ public class MainActivity extends Activity {
     /** info 为空 = 还没查（初始态）；有值 = 当场查回来的结果 */
     private void renderUpdateWin(Updater.Info info) {
         if (updateWinBody == null) return;
+        // v1.9.163：这一版正在应用内下载 / 已下好 / 下失败了，窗口就地切成下载界面，不再弹通知栏
+        if (info != null && dlInfo != null && dlState != 0
+                && info.version != null && info.version.equals(dlInfo.version)) {
+            if (dlState == 1) {
+                renderDlRunning(dlInfo);
+                return;
+            }
+            if (dlState == 2) {
+                renderDlDone(dlInfo);
+                return;
+            }
+            renderDlFailed(dlInfo);
+            return;
+        }
         updateWinBody.removeAllViews();
 
         final boolean hasNew = info != null && info.version != null && !info.version.isEmpty()
@@ -1009,8 +1023,7 @@ public class MainActivity extends Activity {
             bar.addView(decoBtn("下载并安装", 0x338B5CF6, 0xFF8B5CF6, 0xFFE7DCFF, new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    startApkDownload(info.version, info.apkUrl);
-                    if (updateWin != null) updateWin.dismiss();
+                    startInAppDownload(info);
                 }
             }));
             final String lz = info.lanzou != null && !info.lanzou.isEmpty() ? info.lanzou : Updater.LANZOU_HOME;
@@ -1060,6 +1073,268 @@ public class MainActivity extends Activity {
                 renderUpdateWin(info);
             }
         });
+    }
+
+    // ===================== v1.9.163：应用内下载（不再扔给通知栏） =====================
+    private Updater.Info dlInfo;
+    private java.io.File dlApk;
+    private int dlState;          // 0 没下 / 1 下载中 / 2 下好了 / 3 失败
+    private int dlPct = -1;
+    private long dlGot, dlTotal;
+    private String dlErr = "";
+    private DlBar dlBar;
+    private TextView dlText;
+    private boolean dlCancel;
+
+    /** 点「下载并安装」：就在这个窗口里起进度条，下完变成「立即安装」 */
+    private void startInAppDownload(final Updater.Info info) {
+        if (info == null) return;
+        if (info.apkUrl == null || info.apkUrl.isEmpty()) {
+            toast("这版没拿到 APK 直链，用「蓝奏备用」");
+            return;
+        }
+        java.io.File dir = getExternalFilesDir(null);
+        if (dir == null) dir = getFilesDir();
+        java.io.File sub = new java.io.File(dir, "update");
+        sub.mkdirs();
+        dlApk = new java.io.File(sub, "chitu_v" + info.version + ".apk");
+        dlInfo = info;
+        dlState = 1;
+        dlPct = -1;
+        dlGot = 0;
+        dlTotal = 0;
+        dlErr = "";
+        dlCancel = false;
+        renderUpdateWin(info);
+        Updater.download(info.apkUrl, dlApk, info.apkSize, new Updater.Dl() {
+            @Override
+            public void step(int pct, long got, long total) {
+                if (dlCancel) return;
+                dlPct = pct;
+                dlGot = got;
+                dlTotal = total;
+                if (dlBar != null) {
+                    dlBar.setIndeterminate(pct < 0);
+                    if (pct >= 0) dlBar.setPct(pct);
+                }
+                if (dlText != null) dlText.setText(dlLine(pct, got, total));
+            }
+
+            @Override
+            public void ok(java.io.File apk) {
+                if (dlCancel) {
+                    dlState = 0;
+                    return;
+                }
+                dlState = 2;
+                dlPct = 100;
+                dlBar = null;
+                dlText = null;
+                renderUpdateWin(dlInfo);
+                toast(updateWin != null && updateWin.isShowing()
+                        ? "v" + dlInfo.version + " 下好了，点「立即安装」"
+                        : "v" + dlInfo.version + " 下好了，进「版本与更新」点安装");
+            }
+
+            @Override
+            public void fail(String msg) {
+                if (dlCancel) return;
+                dlState = 3;
+                dlErr = msg;
+                dlBar = null;
+                dlText = null;
+                renderUpdateWin(dlInfo);
+            }
+        });
+    }
+
+    private String dlLine(int pct, long got, long total) {
+        String p = pct < 0 ? "下载中" : (pct + "%");
+        if (total > 0) return p + "  ·  " + mb(got) + " / " + mb(total);
+        return p + "  ·  " + mb(got);
+    }
+
+    private String mb(long b) {
+        if (b >= 1048576L) return String.format(java.util.Locale.US, "%.1f MB", b / 1048576.0);
+        return String.format(java.util.Locale.US, "%d KB", Math.max(1, b / 1024));
+    }
+
+    /** 下载中：进度条 + 字节数 + 取消 */
+    private void renderDlRunning(final Updater.Info info) {
+        updateWinBody.removeAllViews();
+        updateWinBody.addView(Ui.text(this, "正在下载 v" + info.version, 30, Ui.TEXT, true));
+        TextView sub = Ui.text(this, "走 GitHub 直链，下完就在这个窗口里点安装，不经过通知栏", 18, 0xFF9A9AAB, false);
+        Ui.marginTop(sub, 6);
+        updateWinBody.addView(sub);
+
+        dlBar = new DlBar(this);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, Ui.px(14));
+        blp.topMargin = Ui.px(20);
+        dlBar.setIndeterminate(dlPct < 0);
+        if (dlPct >= 0) dlBar.setPct(dlPct);
+        updateWinBody.addView(dlBar, blp);
+
+        dlText = Ui.text(this, dlLine(dlPct, dlGot, dlTotal), 19, 0xFFC9C9D6, false);
+        Ui.marginTop(dlText, 10);
+        updateWinBody.addView(dlText);
+
+        LinearLayout bar = Ui.row(this);
+        LinearLayout.LayoutParams blp2 = new LinearLayout.LayoutParams(-1, -2);
+        blp2.topMargin = Ui.px(20);
+        bar.addView(decoBtn("取消下载", 0x1FFFFFFF, 0x33FFFFFF, 0xFFC9C9D6, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                dlCancel = true;
+                dlState = 0;
+                dlBar = null;
+                dlText = null;
+                renderUpdateWin(dlInfo);
+            }
+        }));
+        bar.addView(decoBtn("关窗口", 0x1FFFFFFF, 0x33FFFFFF, 0xFFC9C9D6, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (updateWin != null) updateWin.dismiss();
+            }
+        }));
+        updateWinBody.addView(bar, blp2);
+    }
+
+    /** 下好了：直接点安装 */
+    private void renderDlDone(final Updater.Info info) {
+        updateWinBody.removeAllViews();
+        updateWinBody.addView(Ui.text(this, "下载完成 v" + info.version, 30, Ui.TEXT, true));
+        TextView sub = Ui.text(this, "点「立即安装」交给系统安装器；装完重开应用就是新版", 18, 0xFF9A9AAB, false);
+        Ui.marginTop(sub, 6);
+        updateWinBody.addView(sub);
+
+        TextView path = Ui.text(this, dlApk == null ? "" : ("已存到应用目录 update/ · " + mb(dlApk.length()) + " · " + dlApk.getName()),
+                18, 0xFF6E6E80, false);
+        Ui.marginTop(path, 10);
+        updateWinBody.addView(path);
+
+        LinearLayout bar = Ui.row(this);
+        LinearLayout.LayoutParams blp2 = new LinearLayout.LayoutParams(-1, -2);
+        blp2.topMargin = Ui.px(20);
+        bar.addView(decoBtn("立即安装", 0x338B5CF6, 0xFF8B5CF6, 0xFFE7DCFF, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                installApk(dlApk);
+            }
+        }));
+        final String lz = info.lanzou != null && !info.lanzou.isEmpty() ? info.lanzou : Updater.LANZOU_HOME;
+        bar.addView(decoBtn("蓝奏备用", 0x1FFFFFFF, 0x33FFFFFF, 0xFFC9C9D6, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openUrl(lz);
+            }
+        }));
+        bar.addView(decoBtn("关闭", 0x1FFFFFFF, 0x33FFFFFF, 0xFFC9C9D6, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (updateWin != null) updateWin.dismiss();
+            }
+        }));
+        updateWinBody.addView(bar, blp2);
+    }
+
+    /** 下失败：把原因写清楚，能重试 */
+    private void renderDlFailed(final Updater.Info info) {
+        updateWinBody.removeAllViews();
+        updateWinBody.addView(Ui.text(this, "下载失败", 30, Ui.TEXT, true));
+        TextView sub = Ui.text(this, dlErr, 18, 0xFFE38B8B, false);
+        Ui.marginTop(sub, 6);
+        updateWinBody.addView(sub);
+        TextView tip = Ui.text(this, "车机网络常卡在 GitHub 的下载域名上，可以直接走蓝奏那边下", 18, 0xFF6E6E80, false);
+        Ui.marginTop(tip, 10);
+        updateWinBody.addView(tip);
+
+        LinearLayout bar = Ui.row(this);
+        LinearLayout.LayoutParams blp2 = new LinearLayout.LayoutParams(-1, -2);
+        blp2.topMargin = Ui.px(20);
+        bar.addView(decoBtn("重试", 0x338B5CF6, 0xFF8B5CF6, 0xFFE7DCFF, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startInAppDownload(info);
+            }
+        }));
+        final String lz = info.lanzou != null && !info.lanzou.isEmpty() ? info.lanzou : Updater.LANZOU_HOME;
+        bar.addView(decoBtn("蓝奏备用", 0x1FFFFFFF, 0x33FFFFFF, 0xFFC9C9D6, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openUrl(lz);
+            }
+        }));
+        bar.addView(decoBtn("关闭", 0x1FFFFFFF, 0x33FFFFFF, 0xFFC9C9D6, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (updateWin != null) updateWin.dismiss();
+            }
+        }));
+        updateWinBody.addView(bar, blp2);
+    }
+
+    /** 递给系统安装器：复用 v1.9.70 的那个 installApk（内含「安装未知应用」权限检查） */
+
+    /** 自绘进度条：深槽 + 紫→青渐变填充，圆头；总长拿不到时走跑马灯 */
+    static class DlBar extends View {
+        private int pct = 0;
+        private boolean indet = false;
+
+        DlBar(android.content.Context c) {
+            super(c);
+        }
+
+        void setPct(int p) {
+            if (p == pct) return;
+            pct = p;
+            invalidate();
+        }
+
+        void setIndeterminate(boolean b) {
+            if (b == indet) return;
+            indet = b;
+            invalidate();
+        }
+
+        @Override
+        protected void onDraw(android.graphics.Canvas cv) {
+            int w = getWidth();
+            int h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            float r = h / 2f;
+            android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            p.setColor(0xFF23232F);
+            cv.drawRoundRect(new android.graphics.RectF(0, 0, w, h), r, r, p);
+            if (indet) {
+                // v1.9.163：302 之后常拿不到总长，就画一段来回跑的光带，别让人对着空槽干等
+                float bw = w * 0.34f;
+                float phase = (System.currentTimeMillis() % 1500L) / 1500f;
+                float left = -bw + (w + bw) * phase;
+                android.graphics.LinearGradient lg = new android.graphics.LinearGradient(
+                        left, 0, left + bw, 0,
+                        new int[]{0x007C5CFF, 0xFF8B5CF6, 0xFF35E3FF, 0x0035E3FF},
+                        new float[]{0f, 0.35f, 0.7f, 1f},
+                        android.graphics.Shader.TileMode.CLAMP);
+                p.setShader(lg);
+                cv.save();
+                cv.clipRect(0, 0, w, h);
+                cv.drawRoundRect(new android.graphics.RectF(left, 0, left + bw, h), r, r, p);
+                cv.restore();
+                postInvalidateOnAnimation();
+                return;
+            }
+            int f = Math.max(0, Math.min(100, pct));
+            if (f <= 0) return;
+            float fw = Math.max(h, w * f / 100f);
+            android.graphics.LinearGradient lg = new android.graphics.LinearGradient(
+                    0, 0, Math.max(1, w), 0,
+                    new int[]{0xFF7C5CFF, 0xFF8B5CF6, 0xFF35E3FF},
+                    new float[]{0f, 0.55f, 1f},
+                    android.graphics.Shader.TileMode.CLAMP);
+            p.setShader(lg);
+            cv.drawRoundRect(new android.graphics.RectF(0, 0, fw, h), r, r, p);
+        }
     }
 
     private void checkUpdate(final TextView btn) {
@@ -1522,6 +1797,14 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+{"1.9.163", "下载不再扔通知栏：进度条和安装都在 APP 里。\n"
+                    + "· 「下载并安装」不再交给系统 DownloadManager，窗口就地切成下载态：标题「正在下载 vX」+「走 GitHub 直链，下完就在这个窗口里点安装，不经过通知栏」\n"
+                    + "· 窗口里一条 14dp 圆头进度条（紫→青渐变），旁边实时写「42% · 120 KB / 341 KB」；拿不到总长时自动改用来回跑的渐变光带\n"
+                    + "· 总长兜底：先取 GitHub 附件的 size 字段填进分母，异常时回落 version.json 的 size\n"
+                    + "· 下完就地变「下载完成 vX」：写出已存路径与体积，给「立即安装 / 蓝奏备用 / 关闭」；「立即安装」走 ApkProvider 交给系统安装器，重开即新版\n"
+                    + "· 下载中可以取消（删掉半截 .part）；失败写明原因（HTTP 码 / 超时 / 落盘失败），给「重试 / 蓝奏备用」\n"
+                    + "· 顺手删掉高级设置页底那句重复小字「赤兔自启 vX · 纯 Java 实现 · 无第三方依赖 · 适配 Android 5.0+…」，版本号在设备信息里已有\n"
+                    + "· 其余功能一个没动。"},
 {"1.9.162", "两处收窄：侧栏那张卡去掉一句，更新检查搬进独立窗口。\n"
                     + "· 侧栏底部身份卡删掉中间那句「开机一把过」，只留「赤兔自启」+ 底下一行「v1.9.162 · x86 / ARM」；卡片固定高从 168 收到 94，高度随字号自适应\n"
                     + "· 「版本与更新」从高级设置页底的一大张卡，收成一行入口（显示当前版本，有新版变「升级到 vX」），点开是独立圆角窗口\n"
@@ -5504,9 +5787,8 @@ public class MainActivity extends Activity {
         });
         c3.addView(reset);
 
-        TextView ver = Ui.text(this, "赤兔自启 v" + BuildConfig.VERSION_NAME + " · 纯 Java 实现 · 无第三方依赖 · 适配 Android 5.0+ 的 x86 车机与 ARM 手机", 22, 0xFFB9B9C8, false);
-        Ui.marginTop(ver, 18);
-        page.addView(ver);
+        // v1.9.163：删掉页底那句「赤兔自启 vX · 纯 Java 实现 · 无第三方依赖 · 适配 Android 5.0+…」，
+        //           版本号上面「设备信息」里已经有了，这里不再重复一行小字
         return page;
     }
 

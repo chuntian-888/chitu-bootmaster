@@ -54,12 +54,15 @@ public final class MusicWaveOverlay {
 
     // ---------------- v1.9.146：这排条跟「我的配色」走 ----------------
 
-    /** 只有当前配色是第 8 套「我的配色」时条子才染色；其余 7 套保持冷白 */
+    /** 配色是第 8 套「我的配色」、或者开着「跟着当前歌曲换色」时，条子染专辑色；其余 7 套保持冷白 */
     private static int[] paletteOf(Config cfg) {
-        if (cfg != null && cfg.glowTheme == AmbientGlow.CUSTOM_INDEX) {
-            int[] p = AmbientGlow.customPalette;
-            if (p != null && p.length >= 3) return new int[]{p[0], p[1], p[2]};
-        }
+        if (cfg == null) return null;
+        // v1.9.169：只要开着「跟着当前歌曲换色」，手上有一组取到的封面色就直接染 ——
+        // 不再要求用户先把配色手动停在「我的配色」。以前从预设切回别的配色，律动条就变回白条，
+        // 氛围灯还在跟歌换色，两边对不上。没取过色（customPalette 为空）时仍是冷白。
+        if (!cfg.followCover && cfg.glowTheme != AmbientGlow.CUSTOM_INDEX) return null;
+        int[] p = AmbientGlow.customPalette;
+        if (p != null && p.length >= 3) return new int[]{p[0], p[1], p[2]};
         return null;
     }
 

@@ -103,8 +103,9 @@ public final class CoverFollower {
     private static void tick() {
         Context c = app;
         if (c == null || !enabled || busy) return;
-        // 没有「我的配色」就不动 —— 用户没挑过颜色，别擅自塞一套
-        if (AmbientGlow.customPalette == null) return;
+        // v1.9.169：不再要求「我的配色」已经存在 —— 开关开着就该自己取一套，
+        // 否则用户刚从没配过色的状态打开，永远等不到颜色（旧版在这里直接 return，
+        // 看上去就是「开着跟歌换色但律动条一动不动」）
         final String key = currentKey(c);
         if (key == null || key.isEmpty() || key.equals(lastKey)) return;
         lastKey = key;
@@ -141,7 +142,8 @@ public final class CoverFollower {
         try {
             String hex = PaletteStudio.toHex(cs);
             Config cfg = Config.load(c);
-            if (hex.equals(cfg.glowCustom)) return;
+            // v1.9.169：色值一样但内存里还没有配色时也要套一遍，否则条子拿不到色
+            if (hex.equals(cfg.glowCustom) && AmbientGlow.customPalette != null) return;
             cfg.glowCustom = hex;
             cfg.save(c);
             AmbientGlow.setCustomFromHex(hex);

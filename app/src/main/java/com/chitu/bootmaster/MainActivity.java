@@ -1849,6 +1849,13 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+{"1.9.169", "律动条现在真的跟专辑封面换色了 —— 以前取到色也像一排白条。\n"
+                    + "· 修掉「取到色看不出」：柱状的三段以前被灰蓝/亮蓝冲淡（78%/86%）、顶段还是纯白，深色桌面上几乎看不出专辑色；现在底段压暗、中段本色、顶段略提亮，三段全用封面颜色\n"
+                    + "· 「跟着当前歌曲换色」开着时，律动条不再要求配色必须停在「我的配色」：从预设切回别的配色后它照样跟着专辑变，不再和四周氛围灯对不上\n"
+                    + "· 平滑升级：没取过封面色的（比如刚装、还没开过跟歌换色）仍是原来的冷白，观感不变\n"
+                    + "· 顺带修掉一处「开了没反应」：以前内存里还没有一组配色时，跟歌换色的轮询直接跳过，永远等不到第一次取色；现在开关一开就会取\n"
+                    + "· 「律动条外观」副标题补一句「颜色自动跟当前歌曲封面走，不用手调」\n"
+                    + "· 其余功能一个没动。"},
 {"1.9.168", "车机上取不到封面，多半是那个播放器的媒体会话只报标题、不报封面。这次加了一条兜底。\n"
                     + "· 新增：通知监听顺手把「媒体通知里的大图」留下来（带封面图的通知才收），封面取色时会话里没图就用它顶上\n"
                     + "· 会话压根没暴露、但通知里还留着刚放那首的大图时，也按它取（只认 5 分钟内的，免得拿到很久以前的旧图）\n"
@@ -5472,7 +5479,7 @@ public class MainActivity extends Activity {
         hbox.setOrientation(LinearLayout.VERTICAL);
         hbox.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
         hbox.addView(Ui.text(this, "律动条外观", 30, Ui.TEXT, true));
-        TextView hsub = Ui.text(this, "六样在这一页：贴哪边 / 多宽 / 多高 / 一排排几根 / 每根多粗 / 柱状还是波形带", 22, 0xFFB9B9C8, false);
+        TextView hsub = Ui.text(this, "六样在这一页：贴哪边 / 多宽 / 多高 / 一排排几根 / 每根多粗 / 柱状还是波形带。颜色自动跟当前歌曲封面走，不用手调", 22, 0xFFB9B9C8, false);
         Ui.marginTop(hsub, 6);
         hbox.addView(hsub);
         head.addView(hbox);

@@ -692,14 +692,22 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
         canvas.drawPath(curvePath(hh, yOff, baseY), pLine);
     }
 
-    /** v1.9.151：三段色 —— 底段压暗、中段本色、顶段纯白，三层一眼分开 */
+    /**
+     * v1.9.151：三段色 —— 底段压暗、中段本色、顶段略提亮，三层一眼分开。
+     * v1.9.169：有专辑色时整排按横向位置从左端第 1 色插到右端第 3 色，每根柱再分三段
+     * （底暗 / 本色 / 加白），一根柱子是同一种色调的三层，不再一根柱上下拼三种色；
+     * 以前底段掺 78% 灰蓝、中段掺 86% 亮蓝、顶段纯白，深色桌面上就是一排白条，
+     * 专辑取到色了也看不出来。没配色时仍然是原来的冷白观感。
+     */
     private int segColor(int bar, int k) {
-        int base;
         if (palette != null && palette.length >= 3) {
-            base = palette[k == 0 ? 0 : (k == 1 ? 1 : 2)];
-        } else {
-            base = 0xFFFFFFFF;
+            int idx = bar < 0 ? 0 : (bar >= MAX_BARS ? MAX_BARS - 1 : bar);
+            int base = glowUp(barCol[idx]);
+            if (k == 0) return blend(base, 0xFF000000, 0.30f);
+            if (k == 1) return base;
+            return blend(base, 0xFFFFFFFF, 0.38f);
         }
+        int base = 0xFFFFFFFF;
         if (k == 0) return blend(base, 0xFF7C93A6, 0.78f);          // 底部灰蓝
         if (k == 1) return blend(base, 0xFF4FA0D8, 0.86f);          // 中部亮蓝
         return 0xFFFFFFFF;                                           // 顶部纯白

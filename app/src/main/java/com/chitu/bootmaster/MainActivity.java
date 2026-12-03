@@ -1112,6 +1112,22 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+{"1.9.152", "律动条多了一种形态：波形带。\n"
+                    + "· 以前只有柱状 —— 一根根分开的条；现在「律动条外观」里多了第六段「形态」，可切「柱状 / 波形带」\n"
+                    + "· 波形带是把每根条的顶用平滑曲线连起来，下面整片填充，顶部随音量起伏成一条波浪，不再有缝\n"
+                    + "· 填充沿用三段配色：底部灰蓝、中部亮蓝、顶部纯白，跟着封面取色时一样按取到的三种颜色走\n"
+                    + "· 切换当场生效，不用重进 app；高度三档、密度、条宽、长度、贴哪边这些跟形态互不影响\n"
+                    + "· 其余功能一个没动。"},
+
+{"1.9.151", "律动条高度三档重做，「高」能真正顶到屏幕一半了。\n"
+                    + "· 以前「厚度」三档是屏高 8% / 14% / 20%，而且被 240px 卡死，900px 高的屏最多只到 27%，怎么点都到不了半屏\n"
+                    + "· 现在改名叫「高度」，三档：低 14% / 中 33% / 高 50%，上限放开到 55%，不再有 240px 的夹子\n"
+                    + "· 「高」档的常态也一起抬起来 —— 一排条齐刷刷占到屏幕中线附近，零星几根冲刺时顶到 50%，不再是一排贴着底边的矮桩\n"
+                    + "· 顺手修了个底层的坑：浮层原来按竖屏尺寸算（900×1600），50% 被当成 800px，几乎铺满整屏；现在按横屏的长边/短边算，50% 就是 450px\n"
+                    + "· 低档还是原来的样子，没动；中档夹在中间，约到屏幕三分之一\n"
+                    + "· 每根条改成分三段配色：底部灰蓝、中部亮蓝、顶部纯白，矮条也能一眼看出三层（跟着封面取色时，三段按取到的三种颜色走）\n"
+                    + "· 密度、条宽、长度、贴哪边全没变。"},
+
 {"1.9.150", "把设置页那些看不懂的说法全换成大白话，功能一个没动。\n"
                     + "· 「音频判据」改名「播放状态识别」—— 这个名词以前没人看得懂；副标题直说「底部条停不下来、暂停了还在跳？点开看它靠什么判断你在放歌」\n"
                     + "· 里面那堆技术词也翻了：系统标志 / 媒体会话 / 播放配置 → 系统标记 / 播放器上报 / 播放器状态；STARTED 几条 → 真的在出声几个\n"
@@ -4547,7 +4563,7 @@ public class MainActivity extends Activity {
             boxW.addView(Ui.text(this, "律动条外观", 24, Ui.TEXT, false));
             LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-2, -2);
             slp.topMargin = Ui.px(4);
-            boxW.addView(Ui.text(this, "贴哪边 / 多宽 / 多厚 / 多密 / 多粗，五样都在这页", 17, Ui.TEXT_SUB, false), slp);
+            boxW.addView(Ui.text(this, "贴哪边 / 多宽 / 多高 / 多密 / 多粗 / 柱状还是波形带，六样都在这页", 17, Ui.TEXT_SUB, false), slp);
             rowW.addView(boxW);
             final TextView valW = Ui.text(this, MusicWaveOverlay.desc(cfg), 19, 0xFFC9B6FF, true);
             valW.setBackground(Ui.pill(0x1F8B5CF6, 0x598B5CF6));
@@ -5128,21 +5144,23 @@ public class MainActivity extends Activity {
     }
 
     private void showWaveLook(final TextView valW) {
-        final Dlg d = Dlg.make(this, "律动条外观", "五样都在这一页：贴哪边 / 多宽 / 多厚 / 每根多粗 / 一排排几根。条间距不用单独调 —— 条越密、条越粗，缝自然越窄。改完立刻生效");
+        final Dlg d = Dlg.make(this, "律动条外观", "六样都在这一页：贴哪边 / 多宽 / 多高 / 一排排几根 / 每根多粗 / 柱状还是波形带。高度三档：低约一成半、中约三分之一、高正好占屏幕一半。波形带是把每根条的顶连成一条起伏的曲线、下面整片填充，不是一根根分开。改完立刻生效");
         LinearLayout cv = d.content();
         final String[] POS = {"贴底边", "贴顶边"};
         final String[] LEN = {"短 60%", "中 80%", "全宽 100%"};
         final int[] LENV = {60, 80, 100};
-        final String[] THK = {"薄", "中", "厚"};
-        final int[] THKV = {8, 14, 20};
+        final String[] THK = {"低", "中", "高"};
+        final int[] THKV = {14, 33, 50};
         // v1.9.150：不再写死「约 60 / 94 / 133 根」（那是 1600 宽屏的数，换了屏就不对），
         // 只写相对观感 —— 改长度/换车机都不会出现「文案与实际不符」
         final String[] DEN = {"稀疏 · 缝宽", "标准 · 默认", "密排 · 缝窄"};
         final String[] BAR = {"细", "中", "粗"};
+        // v1.9.152：形态 —— 柱状是一根根分开；波形带是顶部连成一条起伏的曲线、下面整片填充
+        final String[] SHP = {"柱状 · 一根根", "波形带 · 连成片"};
 
         int posCur = cfg.wavePos == 1 ? 1 : 0;
         int lenCur = cfg.waveLen >= 100 ? 2 : (cfg.waveLen >= 80 ? 1 : 0);
-        int thkCur = cfg.waveThick >= 18 ? 2 : (cfg.waveThick <= 10 ? 0 : 1);
+        int thkCur = cfg.waveThick >= 42 ? 2 : (cfg.waveThick <= 20 ? 0 : 1);
         int denCur = Math.max(0, Math.min(2, cfg.waveDensity));
         int barCur = Math.max(0, Math.min(2, cfg.waveBar));
 
@@ -5162,7 +5180,7 @@ public class MainActivity extends Activity {
                 valW.setText(MusicWaveOverlay.desc(cfg));
             }
         });
-        waveGroup(cv, "厚度（占屏高）", THK, thkCur, new Dlg.OnIndex() {
+        waveGroup(cv, "高度（占屏高）", THK, thkCur, new Dlg.OnIndex() {
             @Override
             public void on(int k) {
                 cfg.waveThick = THKV[k];
@@ -5183,6 +5201,14 @@ public class MainActivity extends Activity {
             @Override
             public void on(int k) {
                 cfg.waveBar = k;
+                waveApply();
+                valW.setText(MusicWaveOverlay.desc(cfg));
+            }
+        });
+        waveGroup(cv, "形态（柱状 / 波形带）", SHP, cfg.waveShape == 1 ? 1 : 0, new Dlg.OnIndex() {
+            @Override
+            public void on(int k) {
+                cfg.waveShape = k;
                 waveApply();
                 valW.setText(MusicWaveOverlay.desc(cfg));
             }

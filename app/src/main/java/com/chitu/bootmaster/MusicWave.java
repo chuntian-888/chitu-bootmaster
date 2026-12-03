@@ -17,6 +17,7 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffXfermode;
 import android.graphics.RadialGradient;
@@ -110,6 +111,28 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
     /** v1.9.142：最小可见高度，太矮的条在车机上会变成一排虚点 */
     private static final float MIN_BAR_PX = 3.0f;
 
+    /** v1.9.151：常态上限 —— 跟着高度档走（低 0.30 / 中 0.42 / 高 0.55），
+     *  不然「高」档只把容器拉到半屏，条本体还停在 30%，看着还是一排矮桩 */
+    private static volatile float idleCap = 0.30f;
+    /** v1.9.151：整体填充增益 —— 高档把常态条整体拔高，不然只有零星几根够得着半屏 */
+    private static volatile float fillGain = 1f;
+
+    /** v1.9.152：形态 —— 0 柱状（一根根分开）/ 1 波形带（顶部连成一条起伏曲线） */
+    private static volatile int shape = 0;
+
+    /** 波形带的竖向渐变缓存 */
+    private Shader bandShader;
+
+    /** 波形带的填充画笔 */
+    private final Paint pBand = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    public static void setIdleCap(float v) {
+        idleCap = (v < 0.25f) ? 0.25f : (v > 0.90f ? 0.90f : v);
+        fillGain = idleCap / 0.30f;
+        if (fillGain < 1f) fillGain = 1f;
+        if (fillGain > 3.2f) fillGain = 3.2f;
+    }
+
     private final java.util.Random rnd = new java.util.Random();
     private boolean running = false;
     private long lastNanos = 0L;
@@ -170,7 +193,26 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
         invalidate();
     }
 
+    /** v1.9.152：形态切换 —— 0 柱状 / 1 波形带 */
+    public void setShape(int s) {
+        shape = (s == 1) ? 1 : 0;
+        buildShaders();
+        invalidate();
+    }
+
     private void buildShaders() {
+        // v1.9.152：波形带的竖向三段渐变（底灰蓝 → 中亮蓝 → 顶白），跟着配置的配色走
+        int[] bandCols = (palette != null && palette.length >= 3)
+                ? new int[]{
+                    blend(palette[0], 0xFF7C93A6, 0.55f),
+                    blend(palette[1], 0xFF4FA0D8, 0.55f),
+                    blend(palette[2], 0xFFFFFFFF, 0.35f)}
+                : new int[]{0xFF7C93A6, 0xFF4FA0D8, 0xFFFFFFFF};
+        if (h > 0) {
+            bandShader = new LinearGradient(0, 0, 0, -h, bandCols,
+                    new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP);
+        }
+
         int[] pal = palette;
         if (pal != null && pal.length >= 3) {
             // —— 彩色态：条身不再用垂直渐变，每根条按横向位置取三色之一 ——
@@ -320,7 +362,7 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
         // 占位统计：冲刺中、顶停中，以及还没落干净的（>30% 高）都算
         int active = 0;
         for (int i = 0; i < n; i++) {
-            if (sprint[i] || locked[i] || hgt[i] > 0.30f) active++;
+            if (sprint[i] || locked[i] || hgt[i] > idleCap) active++;
         }
 
         // 条数越多，单根抽中的机会越低，整排看上去的冲刺频率才稳定
@@ -332,10 +374,10 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
             // —— 常态：两条不同频率的正弦叠出来的呼吸 ——
             float br = amp[i] * (0.62f * (float) Math.sin(t * f1[i] * 6.283f + ph1[i])
                     + 0.38f * (float) Math.sin(t * f2[i] * 6.283f + ph2[i]));
-            float idle = baseH[i] + br;
-            if (nb[i] > idle) idle = nb[i];
-            if (idle < 0.012f) idle = 0.012f;
-            if (idle > 0.30f) idle = 0.30f;
+            float idle = (baseH[i] + br) * fillGain;
+            if (nb[i] * fillGain > idle) idle = nb[i] * fillGain;
+            if (idle < 0.012f * fillGain) idle = 0.012f * fillGain;
+            if (idle > idleCap) idle = idleCap;
             if (!gate) idle = 0f;
 
             if (sprint[i]) {
@@ -355,12 +397,13 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
             } else {
                 target[i] = idle;
                 if (cool[i] > 0f) cool[i] -= dt;
-                if (playing && cool[i] <= 0f && active < MAX_SPRINT && hgt[i] < 0.30f) {
+                if (playing && cool[i] <= 0f && active < MAX_SPRINT && hgt[i] < idleCap) {
                     float p = (0.0015f + en * 0.0055f) * pScale * dt * 60f;
                     if (rnd.nextFloat() < p) {
                         sprint[i] = true;
                         locked[i] = false;
-                        peak[i] = 0.55f + rnd.nextFloat() * 0.42f;
+                        // v1.9.151：冲刺要比常态高一截，否则高档常态已经 0.85，冲上去看不出来
+                        peak[i] = idleCap + 0.12f + rnd.nextFloat() * (0.99f - idleCap - 0.12f);
                         active++;
                         if (i > 0) nb[i - 1] = Math.max(nb[i - 1], peak[i] * 0.42f);
                         if (i < n - 1) nb[i + 1] = Math.max(nb[i + 1], peak[i] * 0.42f);
@@ -432,27 +475,40 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
             canvas.scale(1f, -1f);
         }
 
+        if (shape == 1) {
+            drawWaveBand(canvas, baseY);
+        } else {
         if (shBar != null) pBar.setShader(shBar);
         for (int i = 0; i < n; i++) {
             float s = hgt[i];
             if (s <= 0.004f) continue;
             float cx = blockL + (i + 0.5f) * pitch;
             float ex = envelope(i);
-            float lv = 1f;
-            // 彩色态：每根条按自己的位置取色（预计算在 barCol），不走垂直渐变
-            if (shBar == null) {
-                pBar.setShader(null);
-                pBar.setColor(barCol[i]);
-            }
-            pBar.setAlpha((int) (255f * lv * ex * vis));
             float hh = h * s;
             if (hh < MIN_BAR_PX) hh = MIN_BAR_PX;
-            float rad = Math.min(barW * 0.5f, hh * 0.5f);
+            float halfW = barW * 0.5f;
+            pBar.setShader(null);
             canvas.save();
             canvas.translate(cx, baseY);
-            r.set(-barW / 2f, -hh, barW / 2f, 0f);
-            canvas.drawRoundRect(r, rad, rad, pBar);
+            // v1.9.151：一根条从底到顶分三段 —— 底段压暗、中段本色、顶段纯白。
+            // 参考那种「一眼看得出三层」的效果，矮条也能靠颜色分段拉开层次。
+            float seg = hh / 3f;
+            for (int k = 0; k < 3; k++) {
+                float yTop = -seg * (k + 1);
+                float yBot = -seg * k;
+                pBar.setColor(segColor(i, k));
+                pBar.setAlpha((int) (255f * ex * vis));
+                if (k == 2) {
+                    float rad = Math.min(halfW, seg * 0.5f);
+                    r.set(-halfW, yTop, halfW, yBot);
+                    canvas.drawRoundRect(r, rad, rad, pBar);
+                } else {
+                    r.set(-halfW, yTop, halfW, yBot);
+                    canvas.drawRect(r, pBar);
+                }
+            }
             canvas.restore();
+        }
         }
         canvas.restore();
 
@@ -461,6 +517,90 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
         canvas.translate(blockL, 0);
         drawBaselineCore(canvas, lineY);
         canvas.restore();
+    }
+
+    /**
+     * v1.9.152：波形带 —— 把每根条的顶用二次曲线连成一条起伏的顶边，
+     * 并按每根条自身高度的三等分切成三条连续的带：底灰蓝 / 中亮蓝 / 顶纯白。
+     * 这样既连成一片（没有缝），三层又能一眼分开。
+     */
+    private void drawWaveBand(Canvas canvas, float baseY) {
+        if (n < 2 || blockW <= 0) return;
+        int[] cols;
+        if (palette != null && palette.length >= 3) {
+            cols = new int[]{
+                    blend(palette[0], 0xFF7C93A6, 0.78f),
+                    blend(palette[1], 0xFF4FA0D8, 0.86f),
+                    0xFFFFFFFF};
+        } else {
+            cols = new int[]{0xFF7C93A6, 0xFF4FA0D8, 0xFFFFFFFF};
+        }
+        float[] hh = new float[n];
+        for (int i = 0; i < n; i++) {
+            hh[i] = Math.max(MIN_BAR_PX, h * Math.max(0.004f, hgt[i]));
+        }
+        // v1.9.152：连着画的时候逐根的随机起伏会变成一排针尖，
+        // 先做两遍「平均值平滑」，顶边才像一条浪，而不是锯齿
+        for (int pass = 0; pass < 2; pass++) {
+            float[] src = hh.clone();
+            for (int i = 1; i < n - 1; i++) {
+                hh[i] = src[i] * 0.5f + (src[i - 1] + src[i + 1]) * 0.25f;
+            }
+        }
+        // 从下往上三段，相邻两段共用同一条边界，接缝不会裂
+        segBand(canvas, baseY, hh, 0f, 1f / 3f, cols[0]);
+        segBand(canvas, baseY, hh, 1f / 3f, 2f / 3f, cols[1]);
+        segBand(canvas, baseY, hh, 2f / 3f, 1f, cols[2]);
+    }
+
+    /** 画一段连续带：下边界 fracDn、上边界 fracUp（相对每根条自身高度） */
+    private void segBand(Canvas canvas, float baseY, float[] hh, float fracDn, float fracUp, int color) {
+        Path p = new Path();
+        float x0 = blockL + 0.5f * pitch;
+        float yd0 = baseY - hh[0] * fracDn;
+        p.moveTo(blockL, yd0);
+        p.lineTo(x0, yd0);
+        float px = x0, py = yd0;
+        for (int i = 1; i < n; i++) {
+            float x = blockL + (i + 0.5f) * pitch;
+            float y = baseY - hh[i] * fracDn;
+            p.quadTo(px, py, (px + x) * 0.5f, (py + y) * 0.5f);
+            px = x;
+            py = y;
+        }
+        p.quadTo(px, py, blockL + blockW, baseY - hh[n - 1] * fracDn);
+
+        float yu1 = baseY - hh[n - 1] * fracUp;
+        p.lineTo(blockL + blockW, yu1);
+        px = blockL + blockW;
+        py = yu1;
+        for (int i = n - 2; i >= 0; i--) {
+            float x = blockL + (i + 0.5f) * pitch;
+            float y = baseY - hh[i] * fracUp;
+            p.quadTo(px, py, (px + x) * 0.5f, (py + y) * 0.5f);
+            px = x;
+            py = y;
+        }
+        p.quadTo(px, py, blockL, baseY - hh[0] * fracUp);
+        p.close();
+
+        pBand.setShader(null);
+        pBand.setColor(color);
+        pBand.setAlpha((int) (255f * vis));
+        canvas.drawPath(p, pBand);
+    }
+
+    /** v1.9.151：三段色 —— 底段压暗、中段本色、顶段纯白，三层一眼分开 */
+    private int segColor(int bar, int k) {
+        int base;
+        if (palette != null && palette.length >= 3) {
+            base = palette[k == 0 ? 0 : (k == 1 ? 1 : 2)];
+        } else {
+            base = 0xFFFFFFFF;
+        }
+        if (k == 0) return blend(base, 0xFF7C93A6, 0.78f);          // 底部灰蓝
+        if (k == 1) return blend(base, 0xFF4FA0D8, 0.86f);          // 中部亮蓝
+        return 0xFFFFFFFF;                                           // 顶部纯白
     }
 
     /** 横向柔光包络：全宽铺满，只让最边上轻微收一点，不在中间搞山峰 */

@@ -84,8 +84,10 @@ public class Config {
     public int wavePos = 0;
     /** v1.9.127：律动条长度 —— 占屏幕宽度的百分比（60 / 80 / 100） */
     public int waveLen = 100;
-    /** v1.9.127：律动条厚度 —— 占屏幕高度的百分比（8 / 14 / 20） */
+    /** v1.9.151：律动条高度 —— 占屏幕高度的百分比（14 低 / 33 中 / 50 高，高=屏幕一半） */
     public int waveThick = 14;
+    /** v1.9.152：律动条形态 —— 0 柱状（一根根分开）/ 1 波形带（顶部连成一条起伏的曲线） */
+    public int waveShape = 0;
     /** v1.9.149：律动条密度（条间距）—— 0 疏 26px / 1 中 17px / 2 密 12px */
     public int waveDensity = 1;
     /** v1.9.149：律动条条宽 —— 0 细 20% / 1 中 30% / 2 粗 42%（占节距的比例，缝随之变窄） */
@@ -472,6 +474,7 @@ public class Config {
         o.put("wavePos", wavePos);
         o.put("waveLen", waveLen);
         o.put("waveThick", waveThick);
+        o.put("waveShape", waveShape);
         o.put("waveDensity", waveDensity);
         o.put("waveBar", waveBar);
             o.put("memCleanOnBoot", memCleanOnBoot);
@@ -542,6 +545,7 @@ public class Config {
         c.wavePos = o.optInt("wavePos", c.wavePos);
         c.waveLen = o.optInt("waveLen", c.waveLen);
         c.waveThick = o.optInt("waveThick", c.waveThick);
+        c.waveShape = o.optInt("waveShape", c.waveShape);
         c.waveDensity = o.optInt("waveDensity", c.waveDensity);
         c.waveBar = o.optInt("waveBar", c.waveBar);
         c.memCleanOnBoot = o.optBoolean("memCleanOnBoot", c.memCleanOnBoot);

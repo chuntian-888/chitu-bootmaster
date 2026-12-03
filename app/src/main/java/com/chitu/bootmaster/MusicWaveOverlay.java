@@ -82,6 +82,7 @@ public final class MusicWaveOverlay {
             view = new MusicWave(app);
             ((MusicWave) view).setFlip(Config.load(app).wavePos == 1);
             ((MusicWave) view).applyLook(Config.load(app).waveDensity, Config.load(app).waveBar);
+            ((MusicWave) view).setShape(Config.load(app).waveShape);
             lp = build(app, Config.load(app));
             wm.addView(view, lp);
             AudioPulse.start(app);
@@ -105,6 +106,7 @@ public final class MusicWaveOverlay {
                 MusicWave mw = (MusicWave) view;
                 mw.setFlip(cfg.wavePos == 1);
                 mw.applyLook(cfg.waveDensity, cfg.waveBar);   // v1.9.149：密度/条宽改完当场重算
+                mw.setShape(cfg.waveShape);                   // v1.9.152：柱状 / 波形带当场切换
             }
             wm.updateViewLayout(view, lp);
             Logger.i("音乐律动条外观已更新（" + desc(cfg) + "）");
@@ -117,16 +119,23 @@ public final class MusicWaveOverlay {
 
     private static WindowManager.LayoutParams build(Context app, Config cfg) {
         DisplayMetrics dm = app.getResources().getDisplayMetrics();
-        int screenW = dm.widthPixels;
-        int screenH = dm.heightPixels;
+        // v1.9.151：Application context 拿到的是竖屏尺寸（900×1600），
+        // 直接按 heightPixels 算 50% 会被放大成 800px。车机固定横屏，按长边=宽、短边=高取
+        int screenW = Math.max(dm.widthPixels, dm.heightPixels);
+        int screenH = Math.min(dm.widthPixels, dm.heightPixels);
 
-        // 厚度：占屏高 8% / 14% / 20%，夹在 40~240px 之间
+        // v1.9.151：高度档位改成 低 14% / 中 33% / 高 50%（占屏高）。
+        // 旧版夹在 40~240px，900px 高的屏最多只到 26.7%，「高」被 240px 卡死，落不到屏幕一半。
         int pct = cfg.waveThick;
         if (pct < 4) pct = 4;
-        if (pct > 30) pct = 30;
+        if (pct > 55) pct = 55;
         int hPx = (int) (screenH * pct / 100f);
         if (hPx < 40) hPx = 40;
-        if (hPx > 240) hPx = 240;
+        int hMax = (int) (screenH * 0.55f);
+        if (hPx > hMax) hPx = hMax;
+
+        // v1.9.151：常态上限跟着档位走，低 30% / 中 50% / 高 85% 的容器高
+        MusicWave.setIdleCap(pct <= 20 ? 0.30f : (pct <= 40 ? 0.50f : 0.85f));
 
         // 长度：占屏宽 60% / 80% / 100%，不满宽时居中
         int lenPct = cfg.waveLen;
@@ -179,11 +188,12 @@ public final class MusicWaveOverlay {
         String pos = (cfg.wavePos == 1) ? "贴顶" : "贴底";
         String len = (cfg.waveLen >= 100) ? "满宽" : (cfg.waveLen >= 80 ? "80%宽" : "60%宽");
         String th;
-        if (cfg.waveThick <= 10) th = "薄";
-        else if (cfg.waveThick >= 18) th = "厚";
-        else th = "中厚";
+        if (cfg.waveThick <= 20) th = "低";
+        else if (cfg.waveThick >= 42) th = "高";
+        else th = "中";
         String dn = cfg.waveDensity <= 0 ? "稀疏" : (cfg.waveDensity >= 2 ? "密排" : "标准");
         String bn = cfg.waveBar <= 0 ? "细条" : (cfg.waveBar >= 2 ? "粗条" : "中条");
-        return pos + " · " + len + " · " + th + " · " + dn + " · " + bn;
+        String sh = (cfg.waveShape == 1) ? "波形带" : "柱状";
+        return pos + " · " + len + " · " + th + " · " + dn + " · " + bn + " · " + sh;
     }
 }

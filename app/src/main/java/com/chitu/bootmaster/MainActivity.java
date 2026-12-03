@@ -829,7 +829,232 @@ public class MainActivity extends Activity {
         // ⑥ 设备信息与备份
         page.addView(sectionLabel("设备与备份"));
         page.addView(buildAbout());
+
+        // ⑦ 版本与更新（v1.9.160）：没有服务器，直接跟 GitHub Release 对版本
+        page.addView(sectionLabel("版本与更新"));
+        page.addView(buildUpdateCard());
+        autoUpdateCheck();   // v1.9.161：进这一页才顺手查一次，12 小时内不重复查
         return page;
+    }
+
+    /** v1.9.161：打开高级设置时静默查一次更新（12 小时一次），结果记进配置下次显示 */
+    private void autoUpdateCheck() {
+        long now = System.currentTimeMillis();
+        if (now - cfg.updateCheckedAt < 12L * 3600L * 1000L) return;
+        cfg.updateCheckedAt = now;
+        save();
+        Updater.check(this, new Updater.Cb() {
+            @Override
+            public void done(Updater.Info info) {
+                boolean has = info.version != null && !info.version.isEmpty()
+                        && Updater.newer(info.version, BuildConfig.VERSION_NAME);
+                String old = cfg.updateNewest == null ? "" : cfg.updateNewest;
+                cfg.updateNewest = has ? info.version : "";
+                if (has) {
+                    save();
+                    toast("发现新版本 v" + info.version + "，本页底部「版本与更新」里可直接升级");
+                } else if (!old.isEmpty()) {
+                    save();
+                }
+                Logger.i("更新检查（自动）：本地 " + BuildConfig.VERSION_NAME
+                        + " / 线上 " + (info.version.isEmpty() ? "取不到" : info.version)
+                        + " / " + (has ? "有新版" : "已最新") + " / " + info.source);
+            }
+        });
+    }
+
+    /** v1.9.160：检查更新卡片 —— 主路 GitHub API，兜底 jsDelivr，下载走系统下载管理器 */
+    private LinearLayout buildUpdateCard() {
+        LinearLayout c0 = Ui.card(this, LinearLayout.VERTICAL);
+        LinearLayout row = Ui.row(this);
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+        col.addView(Ui.text(this, "检查新版本", 30, Ui.TEXT, true));
+        boolean hasHint = cfg.updateNewest != null && !cfg.updateNewest.isEmpty()
+                && Updater.newer(cfg.updateNewest, BuildConfig.VERSION_NAME);
+        TextView d = Ui.text(this, hasHint
+                        ? "当前 v" + BuildConfig.VERSION_NAME + " · 上次自动检查发现 v" + cfg.updateNewest
+                        + "，点右侧直接升级。"
+                        : "当前 v" + BuildConfig.VERSION_NAME
+                        + "。发布在 GitHub Releases 与蓝奏云，检查更新只读公开的版本信息，不需要登录，也不上传任何设备数据。",
+                21, hasHint ? 0xFFE9C46A : 0xFFB9B9C8, false);
+        Ui.marginTop(d, 6);
+        col.addView(d);
+        row.addView(col);
+
+        final TextView btn = Ui.text(this, hasHint ? "升级到 v" + cfg.updateNewest : "检查更新",
+                20, hasHint ? 0xFFE7DCFF : 0xFFC9B6FF, true);
+        btn.setBackground(Ui.pill(0x1F8B5CF6, 0x598B5CF6));
+        btn.setPadding(Ui.px(22), Ui.px(10), Ui.px(22), Ui.px(10));
+        btn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                checkUpdate(btn);
+            }
+        });
+        row.addView(btn);
+        c0.addView(row);
+
+        TextView hint = Ui.text(this, "主路走 GitHub API，超时或被限速就改读 jsDelivr 上的 version.json；有新版时可直接下载 APK，下完在通知栏点一下就进安装界面。",
+                17, 0xFF80808F, false);
+        Ui.marginTop(hint, 10);
+        c0.addView(hint);
+        return c0;
+    }
+
+    private void checkUpdate(final TextView btn) {
+        final String old = btn.getText().toString();
+        btn.setEnabled(false);
+        btn.setText("检查中…");
+        Updater.check(this, new Updater.Cb() {
+            @Override
+            public void done(Updater.Info info) {
+                btn.setEnabled(true);
+                btn.setText(old);
+                showUpdateDialog(info);
+            }
+        });
+    }
+
+    private void showUpdateDialog(final Updater.Info info) {
+        final android.app.Dialog d = new android.app.Dialog(this);
+        d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setPadding(Ui.px(28), Ui.px(24), Ui.px(28), Ui.px(20));
+        wrap.setBackground(Ui.bgStroke(0xF214141C, 22, 0x33FFFFFF, 1));
+
+        boolean hasNew = info.version != null && !info.version.isEmpty()
+                && Updater.newer(info.version, BuildConfig.VERSION_NAME);
+        boolean failed = info.version == null || info.version.isEmpty();
+
+        LinearLayout hb = new LinearLayout(this);
+        hb.setOrientation(LinearLayout.VERTICAL);
+        String title = failed ? "检查更新失败"
+                : (hasNew ? "发现新版本 v" + info.version : "已是最新 v" + BuildConfig.VERSION_NAME);
+        hb.addView(Ui.text(this, title, 28, Ui.TEXT, true));
+        TextView sub = Ui.text(this, failed ? info.error
+                : ("当前 v" + BuildConfig.VERSION_NAME + (hasNew ? " → 可升级到 v" + info.version : "")
+                + (info.source.isEmpty() ? "" : " · 来源 " + info.source)),
+                18, failed ? 0xFFE38B8B : 0xFFB9B9C8, false);
+        Ui.marginTop(sub, 6);
+        hb.addView(sub);
+        wrap.addView(hb);
+
+        if (hasNew && info.notes != null && !info.notes.isEmpty()) {
+            TextView body = Ui.text(this, trim(info.notes, 900), 19, 0xFFC9C9D6, false);
+            body.setLineSpacing(Ui.px(5), 1f);
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
+            blp.topMargin = Ui.px(14);
+            wrap.addView(body, blp);
+        }
+
+        LinearLayout bar = Ui.row(this);
+        LinearLayout.LayoutParams blp2 = new LinearLayout.LayoutParams(-1, -2);
+        blp2.topMargin = Ui.px(20);
+        if (failed) {
+            bar.addView(decoBtn("打开下载页", 0x1F8B5CF6, 0x598B5CF6, 0xFFC9B6FF, new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    openUrl(Updater.PAGE);
+                    d.dismiss();
+                }
+            }));
+        } else if (hasNew) {
+            bar.addView(decoBtn("下载并安装", 0x338B5CF6, 0xFF8B5CF6, 0xFFE7DCFF, new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    startApkDownload(info.version, info.apkUrl);
+                    d.dismiss();
+                }
+            }));
+            final String lz = info.lanzou != null && !info.lanzou.isEmpty() ? info.lanzou : Updater.LANZOU_HOME;
+            bar.addView(decoBtn("蓝奏备用", 0x1FFFFFFF, 0x33FFFFFF, 0xFFC9C9D6, new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    openUrl(lz);
+                    d.dismiss();
+                }
+            }));
+        } else {
+            bar.addView(decoBtn("打开下载页", 0x1F8B5CF6, 0x598B5CF6, 0xFFC9B6FF, new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    openUrl(Updater.PAGE);
+                    d.dismiss();
+                }
+            }));
+        }
+        bar.addView(decoBtn("关闭", 0x1FFFFFFF, 0x33FFFFFF, 0xFFC9C9D6, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                d.dismiss();
+            }
+        }));
+        wrap.addView(bar, blp2);
+
+        d.setContentView(wrap);
+        android.view.Window w = d.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0x00000000));
+            w.setLayout((int) (getResources().getDisplayMetrics().widthPixels * 0.8f), -2);
+            w.setGravity(Gravity.CENTER);
+        }
+        d.show();
+    }
+
+    /** 小按钮：圆角胶囊，左边留一点空隙 */
+    private TextView decoBtn(String label, int fill, int stroke, int color, View.OnClickListener l) {
+        TextView t = Ui.text(this, label, 19, color, true);
+        t.setBackground(Ui.pill(fill, stroke));
+        t.setPadding(Ui.px(20), Ui.px(10), Ui.px(20), Ui.px(10));
+        t.setOnClickListener(l);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.rightMargin = Ui.px(12);
+        t.setLayoutParams(lp);
+        return t;
+    }
+
+    private String trim(String s, int max) {
+        if (s == null) return "";
+        String t = s.replace("\r", "");
+        return t.length() <= max ? t : t.substring(0, max) + "…";
+    }
+
+    private void openUrl(String url) {
+        try {
+            Intent it = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url));
+            it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(it);
+        } catch (Throwable e) {
+            toast("没有能打开链接的应用：" + e.getMessage());
+        }
+    }
+
+    /** 交给系统下载管理器；文件名以 .apk 结尾，下完 ApkInstallReceiver 会自动发安装通知 */
+    private void startApkDownload(String version, String url) {
+        if (url == null || url.isEmpty()) {
+            toast("这版没拿到 APK 直链，用下方的蓝奏备用");
+            return;
+        }
+        try {
+            android.app.DownloadManager dm =
+                    (android.app.DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+            String name = "chitu_v" + version + ".apk";
+            android.app.DownloadManager.Request req =
+                    new android.app.DownloadManager.Request(android.net.Uri.parse(url));
+            req.setTitle(name);
+            req.setDescription("赤兔自启 v" + version);
+            req.setMimeType("application/vnd.android.package-archive");
+            req.setNotificationVisibility(
+                    android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+            req.setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, name);
+            dm.enqueue(req);
+            toast("已开始下载 " + name + "，下完点通知栏即可安装");
+        } catch (Throwable e) {
+            toast("下载失败：" + e.getMessage());
+        }
     }
 
     /** 打开软件自动跑：实际生效的任务 id（-1 = 全部启用任务合并，0 = 跟随当前任务） */
@@ -1138,6 +1363,21 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+{"1.9.161", "检查更新改成顺手自动查一次，不用每次手动点。\n"
+                    + "· 进「高级设置」时后台静默查一次，12 小时内不重复查；查到有新版就 toast 提示，并把结果记进配置\n"
+                    + "· 下次打开这一页，「版本与更新」卡片会直接写着「上次自动检查发现 vX，点右侧直接升级」，按钮也变成「升级到 vX」\n"
+                    + "· 自动检查同样走 GitHub API，失败就退回 jsDelivr，两条都不通就静默失败，不打扰\n"
+                    + "· 手动点按钮行为不变：当场重查，弹窗给下载 / 蓝奏两个出口\n"
+                    + "· 其余功能一个没动。"},
+
+{"1.9.160", "加了「检查更新」——没有服务器也能查，直接拿 GitHub 的发布页当版本接口。\n"
+                    + "· 高级设置最底下多一张「版本与更新」卡，写着当前版本，点右边「检查更新」当场查\n"
+                    + "· 主路读 api.github.com 上 chitu-bootmaster-releases 的最新 Release，拿 tag、更新说明和 APK 附件地址；匿名可用，一天查几次远没到 60 次/小时的上限\n"
+                    + "· GitHub 不通或被限速时，自动退回 jsDelivr 上的 version.json（CDN 加速，国内一般比 api.github.com 顺）\n"
+                    + "· 有新版弹窗显示版本号、当前版本、更新说明和来源，两个按钮：「下载并安装」走系统下载管理器（下完通知栏点一下就进安装界面）、「蓝奏备用」直接开蓝奏云\n"
+                    + "· 已是最新就明说「已是最新」，失败也把原因摊开写清楚，并给一个「打开下载页」的退路\n"
+                    + "· 不登录、不要 token、不上传任何设备信息；其余功能一个没动。"},
+
 {"1.9.159", "以前没放歌的时候，律动条整块是隐身的，预览也跟着躺平，调参数根本看不出效果。这版让调试用的预览自己动起来。\n"
                     + "· 预览块和「放大查看」窗口改用一条演示信号（16 段合成频谱，低频高高频低，外面套 2.4 秒一拍的包络），跟真实频谱走同一套物理：同样有呼吸、有冲刺、有峰值残影\n"
                     + "· 所以没开音乐也能调：改密度、条宽、高度、形态，预览当场都在动，形状差别看得清\n"

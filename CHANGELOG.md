@@ -1,5 +1,30 @@
 # 版本记录（赤兔自启）
 
+## v1.9.161（versionCode 172）
+
+检查更新改成顺手自动查一次。
+
+- 进「高级设置」时后台静默查一次更新，12 小时内不重复（`Config.updateCheckedAt`）；
+- 查到有新版就记进 `Config.updateNewest` 并 toast 提示；下次打开这一页，卡片直接写「当前 vX · 上次自动检查发现 vY」，按钮变成「升级到 vY」；
+- 自动检查同样 GitHub API 优先、jsDelivr 兜底，两条都不通就静默失败，不打扰；
+- 手动点按钮行为不变：当场重查，弹窗里给「下载并安装 / 蓝奏备用 / 关闭」；
+- 结果同时写进运行日志（`更新检查（自动）：本地 … / 线上 … / 有新版`）。
+
+实测：装 1.9.160 的机器上点检查更新，弹窗「发现新版本 v1.9.161 / 当前 v1.9.160 → 可升级到 v1.9.161 · 来源 GitHub API」；点「下载并安装」后 DownloadManager 把 `chitu_v1.9.161.apk` 下到 `/sdcard/Download`，342,385 字节与本地一致。APK 341,571 → 342,385 字节。
+
+## v1.9.160（versionCode 171）
+
+加了「检查更新」——没有服务器，直接把 GitHub 的发布页当版本接口。
+
+- 高级设置最底部新增「版本与更新」卡片：当前版本 + 「检查更新」按钮；
+- 主路 `GET api.github.com/repos/chuntian-888/chitu-bootmaster-releases/releases/latest`，匿名可用（60 次/小时，一天查几次远远够），取 `tag_name`、`body`、APK 附件 `browser_download_url`；
+- GitHub 不通或被限速时退回 `cdn.jsdelivr.net/gh/.../version.json`（发版时同步一份，CDN 加速）；
+- 有新版弹窗列出：新版本号、当前版本、更新说明（截 900 字）、来源；按钮「下载并安装」（DownloadManager 下到 Download 目录，文件名以 .apk 结尾，下完 `ApkInstallReceiver` 发安装通知）、「蓝奏备用」、「关闭」；
+- 已是最新显示「已是最新 vX」；失败把原因摊开写，并给「打开下载页」退路；
+- 不登录、不要 token、不上传设备信息。
+
+实测：1.9.160 上点检查更新 → 「已是最新 v1.9.160 / 来源 GitHub API」；APK 337,455 → 341,571 字节。
+
 ## v1.9.159（versionCode 170）
 
 以前没放歌时律动条整块隐身，预览也跟着躺平，调参数看不出效果。这版让调试预览自己动。

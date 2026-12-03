@@ -104,6 +104,10 @@ public class Config {
     public String glowFavs = "";
     /** v1.9.148：跟着当前播放的歌曲实时换色（切歌就重读封面，不用手动点取色） */
     public boolean followCover = false;
+    /** v1.9.161：上次自动检查更新的时间戳（毫秒），0 = 从没查过 */
+    public long updateCheckedAt = 0L;
+    /** v1.9.161：上次自动检查发现的最新版本号（空 = 没发现新版） */
+    public String updateNewest = "";
     /** 开机后自动做一次内存清理 */
     public boolean memCleanOnBoot = true;
     /** 内存清理在启动项全部拉起之后再等多少秒执行 */
@@ -469,6 +473,8 @@ public class Config {
         o.put("glowCustom", glowCustom == null ? "" : glowCustom);
         o.put("glowFavs", glowFavs == null ? "" : glowFavs);
         o.put("followCover", followCover);
+        o.put("updateCheckedAt", updateCheckedAt);
+        o.put("updateNewest", updateNewest == null ? "" : updateNewest);
         o.put("musicPulse", musicPulse);
         o.put("musicWave", musicWave);
         o.put("wavePos", wavePos);
@@ -540,6 +546,8 @@ public class Config {
         AmbientGlow.setCustomFromHex(c.glowCustom);   // v1.9.143：读到配置就同步「我的配色」
         c.glowFavs = o.optString("glowFavs", "");
         c.followCover = o.optBoolean("followCover", c.followCover);
+        c.updateCheckedAt = o.optLong("updateCheckedAt", c.updateCheckedAt);
+        c.updateNewest = o.optString("updateNewest", "");
         c.musicPulse = o.optBoolean("musicPulse", c.musicPulse);
         c.musicWave = o.optBoolean("musicWave", c.musicWave);
         c.wavePos = o.optInt("wavePos", c.wavePos);

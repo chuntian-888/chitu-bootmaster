@@ -111,6 +111,15 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
     /** v1.9.142：最小可见高度，太矮的条在车机上会变成一排虚点 */
     private static final float MIN_BAR_PX = 3.0f;
 
+    /** v1.9.155：波形带的「铺满系数」—— 预览小块里设 1.7 把丝带撑满整块，
+     *  浮在桌面上仍用 1（只占容器下方一半多，不压图标） */
+    private float fillRatio = 1f;
+
+    public void setFillRatio(float f) {
+        fillRatio = (f < 0.4f) ? 0.4f : (f > 2.5f ? 2.5f : f);
+        invalidate();
+    }
+
     /** v1.9.151：常态上限 —— 跟着高度档走（低 0.30 / 中 0.42 / 高 0.55），
      *  不然「高」档只把容器拉到半屏，条本体还停在 30%，看着还是一排矮桩 */
     private static volatile float idleCap = 0.30f;
@@ -134,8 +143,7 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
     }
 
     private final java.util.Random rnd = new java.util.Random();
-    private boolean running = false;
-    private long lastNanos = 0L;
+    private boolean running = false;    private long lastNanos = 0L;
     private float t = 0f;
 
     public MusicWave(Context c) {
@@ -531,57 +539,69 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
             cols = new int[]{
                     blend(palette[0], 0xFF7C93A6, 0.78f),
                     blend(palette[1], 0xFF4FA0D8, 0.86f),
-                    0xFFFFFFFF};
+                    0xE8FFFFFF};
         } else {
-            cols = new int[]{0xFF7C93A6, 0xFF4FA0D8, 0xFFFFFFFF};
+            cols = new int[]{0xFF7C93A6, 0xFF4FA0D8, 0xE8FFFFFF};
         }
         float[] hh = new float[n];
         for (int i = 0; i < n; i++) {
             hh[i] = Math.max(MIN_BAR_PX, h * Math.max(0.004f, hgt[i]));
         }
         // v1.9.152：连着画的时候逐根的随机起伏会变成一排针尖，
-        // 先做两遍「平均值平滑」，顶边才像一条浪，而不是锯齿
-        for (int pass = 0; pass < 2; pass++) {
+        // 先做几遍「平均值平滑」，顶边才像一条浪，而不是锯齿
+        // v1.9.155：两遍改成三遍 —— 原来白色那段太鼓、一颗颗圆包，糊成一片雪
+        for (int pass = 0; pass < 3; pass++) {
             float[] src = hh.clone();
             for (int i = 1; i < n - 1; i++) {
                 hh[i] = src[i] * 0.5f + (src[i - 1] + src[i + 1]) * 0.25f;
             }
         }
         // 从下往上三段，相邻两段共用同一条边界，接缝不会裂
-        segBand(canvas, baseY, hh, 0f, 1f / 3f, cols[0]);
-        segBand(canvas, baseY, hh, 1f / 3f, 2f / 3f, cols[1]);
-        segBand(canvas, baseY, hh, 2f / 3f, 1f, cols[2]);
+        // v1.9.155：不再是「整片实心填到屏幕底」—— 那会糊成一大面白墙、把桌面图标全盖住。
+        // 改成一条贴底的起伏丝带：带厚固定（容器高的 14%），起伏幅度压到容器高的 45%，
+        // 「高」档也只敢到屏幕下半截，像参考图那种细波浪带，不压图标。
+        float amp = h * 0.45f * fillRatio;
+        for (int i = 0; i < n; i++) {
+            float r = hh[i] / h;
+            if (r > 1f) r = 1f;
+            hh[i] = amp * r;
+        }
+        float band = h * 0.14f * fillRatio;
+        if (band < MIN_BAR_PX * 1.5f) band = MIN_BAR_PX * 1.5f;
+        segBand(canvas, baseY, hh, band, 0f, 0.44f, cols[0]);
+        segBand(canvas, baseY, hh, band, 0.44f, 0.78f, cols[1]);
+        segBand(canvas, baseY, hh, band, 0.78f, 1f, cols[2]);
     }
 
-    /** 画一段连续带：下边界 fracDn、上边界 fracUp（相对每根条自身高度） */
-    private void segBand(Canvas canvas, float baseY, float[] hh, float fracDn, float fracUp, int color) {
+    /** 画一段连续带：下边界 fracDn、上边界 fracUp（相对丝带厚度），整条带子随 hh 起伏 */
+    private void segBand(Canvas canvas, float baseY, float[] hh, float band, float fracDn, float fracUp, int color) {
         Path p = new Path();
         float x0 = blockL + 0.5f * pitch;
-        float yd0 = baseY - hh[0] * fracDn;
+        float yd0 = baseY - hh[0] - band * fracDn;
         p.moveTo(blockL, yd0);
         p.lineTo(x0, yd0);
         float px = x0, py = yd0;
         for (int i = 1; i < n; i++) {
             float x = blockL + (i + 0.5f) * pitch;
-            float y = baseY - hh[i] * fracDn;
+            float y = baseY - hh[i] - band * fracDn;
             p.quadTo(px, py, (px + x) * 0.5f, (py + y) * 0.5f);
             px = x;
             py = y;
         }
-        p.quadTo(px, py, blockL + blockW, baseY - hh[n - 1] * fracDn);
+        p.quadTo(px, py, blockL + blockW, baseY - hh[n - 1] - band * fracDn);
 
-        float yu1 = baseY - hh[n - 1] * fracUp;
+        float yu1 = baseY - hh[n - 1] - band * fracUp;
         p.lineTo(blockL + blockW, yu1);
         px = blockL + blockW;
         py = yu1;
         for (int i = n - 2; i >= 0; i--) {
             float x = blockL + (i + 0.5f) * pitch;
-            float y = baseY - hh[i] * fracUp;
+            float y = baseY - hh[i] - band * fracUp;
             p.quadTo(px, py, (px + x) * 0.5f, (py + y) * 0.5f);
             px = x;
             py = y;
         }
-        p.quadTo(px, py, blockL, baseY - hh[0] * fracUp);
+        p.quadTo(px, py, blockL, baseY - hh[0] - band * fracUp);
         p.close();
 
         pBand.setShader(null);

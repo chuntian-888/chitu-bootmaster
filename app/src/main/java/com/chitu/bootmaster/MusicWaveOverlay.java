@@ -22,12 +22,23 @@ public final class MusicWaveOverlay {
     private static WindowManager wm;
     private static WindowManager.LayoutParams lp;
 
+    /** v1.9.155：本应用自己的界面在前台时不要挂浮层，否则会压在设置页文字上 */
+    private static boolean appFront = false;
+
+    public static void setAppFront(boolean front) {
+        appFront = front;
+    }
+
     /** 按配置决定挂上、改参数还是撤掉；幂等 */
     public static void sync(Context c) {
         try {
             Config cfg = Config.load(c);
             MusicWave.setPalette(paletteOf(cfg));   // v1.9.146：先把配色推给条子，再决定挂/改
             if (!cfg.musicWave) {
+                hide();
+                return;
+            }
+            if (appFront) {   // v1.9.155：设置页里调参数时别把浮层重新挂上来挡住自己
                 hide();
                 return;
             }

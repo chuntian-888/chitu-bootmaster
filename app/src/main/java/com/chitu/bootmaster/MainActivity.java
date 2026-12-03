@@ -116,6 +116,8 @@ public class MainActivity extends Activity {
     // v1.9.134：选「律动 / 律动波」自动开音乐律动时，把这个开关的视觉也同步过来，
     // 否则配置文件里已经 true、界面上还是灰的，看着像没开
     private ToggleView swMusicPulse;
+    /** v1.9.155：「律动条」页里的缩小预览，改参数时同步刷新，浮层在本页不显示 */
+    private MusicWave wavePrev;
     /** v1.9.121：氛围灯实时预览的容器，选配色/样式/风格时整块换掉 */
     private FrameLayout glowPreviewBox;
     private FrameLayout contentBox;
@@ -192,6 +194,7 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         // v1.9.132：退到后台再把底部律动条挂回去
+        MusicWaveOverlay.setAppFront(false);   // v1.9.155：退到桌面 / 别处才允许浮层出来
         MusicWaveOverlay.sync(this);
     }
 
@@ -200,6 +203,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         // v1.9.132：自己的界面在前台时先收掉底部律动条 —— 它会正好压在这一页的说明文字上
+        MusicWaveOverlay.setAppFront(true);
         MusicWaveOverlay.hide();
         getWindow().getDecorView().postDelayed(new Runnable() {
             @Override
@@ -1132,6 +1136,15 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+{"1.9.155", "波形带重做：不再是一整面白墙，改成贴底的一条细波浪带。\n"
+                    + "· 原来波形带是「每根条顶连线 + 从条顶一直实心填到屏幕底」，高度开「高」时整块白色铺到半屏，桌面图标全压在底下，看着像一摊雪\n"
+                    + "· 现在改成一条等厚的丝带：带厚固定，只随音量在底部上下起伏；「高」档的起伏幅度也只到屏幕下半截，不盖图标\n"
+                    + "· 三段配色重新分：底段灰蓝更薄、中段亮蓝、顶段只留一道细白边（20%），不再是三层大色块叠在一起\n"
+                    + "· 顶边多做一遍平滑，浪峰不再一颗颗圆鼓包\n"
+                    + "· 顺手修了个遮挡：以前在这个 app 自己的界面里点任何一组外观，底部条都会重新挂回屏幕最上层，正好压在这一页的字上；现在前台一律不收，退到桌面才出来\n"
+                    + "· 怕调完看不见效果，在「律动条」页的卡片里加了一块缩小预览，改哪组这块当场跟着变，高度档位也跟着变\n"
+                    + "· 其余功能一个没动。"},
+
 {"1.9.154", "律动条从高级设置里拎出来，单开一页。\n"
                     + "· 侧栏在「网络存储」下面多了一项「律动条」，图标是一排高低不齐的频谱竖条\n"
                     + "· 新页面最上面是「底部律动条」总开关，开着就是屏幕上那排条，关掉整排消失，和四周氛围灯互不影响\n"
@@ -5185,6 +5198,27 @@ public class MainActivity extends Activity {
         head.addView(valW);
         c2.addView(head);
 
+        // v1.9.155：这一页里内嵌一块缩小预览 —— 真正的浮层在本页会被收起来（不然压在自己的字上），
+        // 改了参数就在这块里看效果，回桌面再看真条。
+        LinearLayout prevBox = new LinearLayout(this);
+        prevBox.setOrientation(LinearLayout.VERTICAL);
+        prevBox.setBackground(Ui.bgStroke(0x0DFFFFFF, 18, 0x26FFFFFF, 1));
+        prevBox.setPadding(Ui.px(12), Ui.px(10), Ui.px(12), Ui.px(8));
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
+        blp.topMargin = Ui.px(18);
+        c2.addView(prevBox, blp);
+
+        final MusicWave mwPrev = new MusicWave(this);
+        mwPrev.setFlip(false);
+        mwPrev.setFillRatio(1.7f);   // v1.9.155：预览里把丝带撑满整块，不留大片空
+        mwPrev.applyLook(cfg.waveDensity, cfg.waveBar);
+        mwPrev.setShape(cfg.waveShape);
+        wavePrev = mwPrev;
+        prevBox.addView(mwPrev, new LinearLayout.LayoutParams(-1, prevH(cfg.waveThick)));
+        TextView prevNote = Ui.text(this, "预览（缩小版）· 真实那排贴在屏幕最下沿，回桌面看", 17, 0xFF8E8E9C, false);
+        Ui.marginTop(prevNote, 4);
+        prevBox.addView(prevNote);
+
         final String[] POS = {"贴底边", "贴顶边"};
         final String[] LEN = {"短 60%", "中 80%", "全宽 100%"};
         final int[] LENV = {60, 80, 100};
@@ -5333,8 +5367,26 @@ public class MainActivity extends Activity {
 
     private void waveApply() {
         save();
+        // v1.9.155：本页预览跟着刷新（浮层在本页是收起来的，只能看这块）
+        if (wavePrev != null) {
+            wavePrev.setFlip(cfg.wavePos == 1);
+            wavePrev.applyLook(cfg.waveDensity, cfg.waveBar);
+            wavePrev.setShape(cfg.waveShape);
+            int ph = prevH(cfg.waveThick);
+            LinearLayout.LayoutParams plp = (LinearLayout.LayoutParams) wavePrev.getLayoutParams();
+            if (plp != null && plp.height != ph) {
+                plp.height = ph;
+                wavePrev.setLayoutParams(plp);
+            }
+        }
         MusicWaveOverlay.sync(this);
         toast("律动条：" + MusicWaveOverlay.desc(cfg));
+    }
+
+    /** v1.9.155：预览高度按三档缩放（低 / 中 / 高），让档位差别在页里也看得出来 */
+    private int prevH(int thick) {
+        int t = Math.max(6, Math.min(55, thick));
+        return Ui.px(24 + (int) (t * 2.2f));
     }
 
 

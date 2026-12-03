@@ -395,6 +395,9 @@ public class MainActivity extends Activity {
         brandCard.addView(brandVer);
         rail.addView(brandCard);
 
+        // v1.9.165：检查更新单独拎出来，挂在身份卡正下面（原来压在高级设置页底部）
+        rail.addView(buildSideUpdateEntry());
+
         // 导航行高是权重分出来的，布局完才量得到：量到之后把高亮胶囊调到同样的高度
         rail.post(new Runnable() {
             @Override
@@ -820,9 +823,7 @@ public class MainActivity extends Activity {
         page.addView(sectionLabel("设备与备份"));
         page.addView(buildAbout());
 
-        // ⑦ 版本与更新（v1.9.162）：页里只留一行入口，内容挪进独立窗口
-        page.addView(sectionLabel("版本与更新"));
-        page.addView(buildUpdateEntry());
+        // ⑦ 版本与更新：v1.9.165 从这一页拎走，挂到侧栏底部「赤兔自启」卡下面
         autoUpdateCheck();   // v1.9.161：进这一页才顺手查一次，12 小时内不重复查
         return page;
     }
@@ -853,48 +854,47 @@ public class MainActivity extends Activity {
         });
     }
 
-    /** v1.9.162：版本与更新收成一行入口 —— 原来一大张卡压在高级设置页底部，太占地方
-     *  v1.9.164：右边那个「打开」改成「检查更新」，点一下就查，不再先开个窗口再点一次 */
-    private LinearLayout buildUpdateEntry() {
-        LinearLayout c0 = Ui.card(this, LinearLayout.HORIZONTAL);
-        updateEntryRow = c0;
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
-        col.addView(Ui.text(this, "版本与更新", 26, Ui.TEXT, true));
+    /** v1.9.165：检查更新从高级设置页底拎出来，单独挂在侧栏「赤兔自启」身份卡下面 ——
+      * 按钮上就是它干的事，点一下开窗并立刻查；查到新版文字变「升级到 vX」 */
+    private TextView sideUpdateBtn;
+
+    private View buildSideUpdateEntry() {
+        final boolean p = Ui.portrait;
         boolean hasHint = cfg.updateNewest != null && !cfg.updateNewest.isEmpty()
                 && Updater.newer(cfg.updateNewest, BuildConfig.VERSION_NAME);
-        TextView d = Ui.text(this, hasHint
-                        ? "当前 v" + BuildConfig.VERSION_NAME + " · 已发现 v" + cfg.updateNewest + "，点右边直接升级"
-                        : "当前 v" + BuildConfig.VERSION_NAME + " · 点右边直接查一次",
-                19, hasHint ? 0xFFE9C46A : 0xFF9A9AAB, false);
-        Ui.marginTop(d, 5);
-        col.addView(d);
-        c0.addView(col);
 
-        TextView go = Ui.text(this, hasHint ? "升级到 v" + cfg.updateNewest : "检查更新",
-                19, hasHint ? 0xFFE7DCFF : 0xFFC9B6FF, true);
-        go.setBackground(Ui.pill(0x1F8B5CF6, 0x598B5CF6));
-        go.setPadding(Ui.px(20), Ui.px(9), Ui.px(18), Ui.px(9));
-        go.setOnClickListener(new View.OnClickListener() {
+        sideUpdateBtn = Ui.text(this, hasHint ? "升级到 v" + cfg.updateNewest : "检查更新",
+                p ? 15 : 17, hasHint ? 0xFF211E14 : 0xFFE7DCFF, true);
+        sideUpdateBtn.setGravity(Gravity.CENTER);
+        sideUpdateBtn.setSingleLine(true);
+        sideUpdateBtn.setBackground(Ui.pill(hasHint ? 0xFFE9C46A : 0x1F8B5CF6,
+                hasHint ? 0x00FFFFFF : 0x598B5CF6));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Ui.px(p ? 38 : 46));
+        lp.topMargin = Ui.px(8);
+        sideUpdateBtn.setLayoutParams(lp);
+        sideUpdateBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 showUpdateWindow(true);
             }
         });
-        c0.addView(go);
-        c0.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                showUpdateWindow(true);
-            }
-        });
-        return c0;
+        return sideUpdateBtn;
+    }
+
+    /** 查完更新后，侧栏那个按钮的文字与配色跟着变，不用重启应用 */
+    private void updateSideUpdateBtn() {
+        if (sideUpdateBtn == null) return;
+        final boolean p = Ui.portrait;
+        boolean hasHint = cfg.updateNewest != null && !cfg.updateNewest.isEmpty()
+                && Updater.newer(cfg.updateNewest, BuildConfig.VERSION_NAME);
+        sideUpdateBtn.setText(hasHint ? "升级到 v" + cfg.updateNewest : "检查更新");
+        sideUpdateBtn.setTextColor(hasHint ? 0xFF211E14 : 0xFFE7DCFF);
+        sideUpdateBtn.setBackground(Ui.pill(hasHint ? 0xFFE9C46A : 0x1F8B5CF6,
+                hasHint ? 0x00FFFFFF : 0x598B5CF6));
     }
 
     private android.app.Dialog updateWin;
     private LinearLayout updateWinBody;
-    private LinearLayout updateEntryRow;   // v1.9.164：入口行实例，查完更新就地替换
 
     /** v1.9.162：版本与更新窗口 —— 当前版本、说明、检查按钮都在里面，查完就地出结果
      *  v1.9.164：autoCheck=true 时窗口一出来就自己查，省掉「打开 → 再点检查更新」那一步 */
@@ -1119,26 +1119,13 @@ public class MainActivity extends Activity {
                 cfg.updateNewest = has ? info.version : "";
                 save();
                 renderUpdateWin(info);
-                // v1.9.164：查完把入口行也刷一遍，免得窗口里已是新版、行上还写着旧的提示
-                refreshUpdateEntry();
+                // v1.9.165：查完把侧栏那个按钮也刷一遍，免得窗口里已是新版、侧栏还写着「检查更新」
+                updateSideUpdateBtn();
             }
         });
     }
 
     /** v1.9.164：入口行现建现换 —— 查完更新后，标签与副文案跟着变 */
-    private void refreshUpdateEntry() {
-        try {
-            final LinearLayout old = updateEntryRow;
-            if (old == null || !(old.getParent() instanceof LinearLayout)) return;
-            final LinearLayout parent = (LinearLayout) old.getParent();
-            final int idx = parent.indexOfChild(old);
-            final android.view.ViewGroup.LayoutParams lp = old.getLayoutParams();
-            parent.removeView(old);
-            LinearLayout row = buildUpdateEntry();
-            parent.addView(row, idx, lp);
-        } catch (Throwable ignored) {
-        }
-    }
 
     // ===================== v1.9.163：应用内下载（不再扔给通知栏） =====================
     private Updater.Info dlInfo;

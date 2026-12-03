@@ -50,7 +50,7 @@
 | 包名 | `com.chitu.bootmaster` |
 | 架构 | x86（32 位车机 / 模拟器） |
 | SDK | minSdk 21 · targetSdk 26 · compileSdk 33 |
-| 当前版本 | **v1.9.164（versionCode 175）** |
+| 当前版本 | **v1.9.165（versionCode 176）** |
 | 签名 | debug 证书（仅车机调试，不上架） |
 | 体积 | 439,904 字节 |
 
@@ -120,7 +120,8 @@
 
 | 文件 | 版本 | 体积 | 说明 |
 |---|---|---|---|
-| [chitu_v1.9.164.apk](https://github.com/chuntian-888/chitu-bootmaster-releases/releases/tag/chitu-v1.9.164) | 1.9.164 (175) | 350,417 字节 | **当前版 · 通用包**，入口行「打开」改「检查更新」：点一下直接开窗并立刻查，「正在检查更新」过场，查完入口行跟着变「升级到 vX」 |
+| [chitu_v1.9.165.apk](https://github.com/chuntian-888/chitu-bootmaster-releases/releases/tag/chitu-v1.9.165) | 1.9.165 (176) | 350,367 字节 | **当前版 · 通用包**，「检查更新」从高级设置页底拎出来，单独挂在侧栏「赤兔自启」身份卡下面：点一下开窗并立刻查，查到新版按钮就地变「升级到 vX」转暖橙 |
+| [chitu_v1.9.164.apk](https://github.com/chuntian-888/chitu-bootmaster-releases/releases/tag/chitu-v1.9.164) | 1.9.164 (175) | 350,417 字节 | 旧版 · 入口行「打开」改「检查更新」：点一下直接开窗并立刻查，查完入口行跟着变「升级到 vX」 |
 | [chitu_v1.9.149_universal.apk](https://github.com/chuntian-888/chitu-bootmaster-releases/releases/tag/chitu-v1.9.149) | 1.9.149 (160) | 327,367 字节 | 上一版 · 通用包，律动条可调密度与条宽（疏/标准/密 × 细/中/粗） |
 | [chitu_v1.9.148_universal.apk](https://github.com/chuntian-888/chitu-bootmaster-releases/releases/tag/chitu-v1.9.148) | 1.9.148 (159) | 326,431 字节 | 上一版 · 通用包，跟着歌换色：切下一首自动重读封面，灯与律动条同步换 |
 | [chitu_v1.9.147_universal.apk](https://github.com/chuntian-888/chitu-bootmaster-releases/releases/tag/chitu-v1.9.147) | 1.9.147 (158) | 323,414 字节 | 上一版 · 通用包，图标换成「白车 + 蓝天」：车在前、天空在后，灰度下轮廓不糊 |
@@ -162,7 +163,7 @@
 | [`dist/chitu_v1.9.106.apk`](dist/chitu_v1.9.106.apk) | 1.9.106 (117) | 439,904 字节 | 上一版，字体改系统自带，包体从 10.29 MB 降到 0.42 MB |
 | [`dist/chitu_v1.9.105_font-embedded.apk`](dist/chitu_v1.9.105_font-embedded.apk) | 1.9.105 (116) | 10,286,755 字节 | 上一版（内置等线字体），留作对照 / 回滚 |
 
-MD5 与历代蓝奏云分享码见 [`docs/版本与安装包清单.md`](docs/版本与安装包清单.md)（当前版 MD5 `1DCCFD7B76F5A9743EF44F33EE461495`）。
+MD5 与历代蓝奏云分享码见 [`docs/版本与安装包清单.md`](docs/版本与安装包清单.md)（当前版 MD5 `8B67D4FE1A920B12282E7EBFD8D4FB7A`）。
 
 ```bash
 adb install -r -t dist/chitu_v1.9.121.apk

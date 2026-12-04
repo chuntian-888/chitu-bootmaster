@@ -48,6 +48,14 @@ public final class AudioPulse {
     public static final int BAND_COUNT = 16;
     public static volatile float[] bands = new float[BAND_COUNT];
 
+    /** v1.9.180：鼓点脉冲 0~1 —— 低频突然抬起来时置 1，随后衰减，给律动条一个「这一下」 */
+    public static volatile float beat = 0f;
+    private static float bassPrev = 0f;
+
+    /** v1.9.180：自适应增益 —— 整体一个参考峰值，限住上限但不抹平段间差别 */
+    private static float globalPeak = 4f;
+    private static float rmsRef = 0.05f;
+
     private static volatile boolean running = false;
     private static AudioManager am;
 
@@ -69,6 +77,8 @@ public final class AudioPulse {
     private static final float[] bandTarget = new float[BAND_COUNT];
     private static final float[] bandEnv = new float[BAND_COUNT];
     private static float synthPhase = 0f;
+    /** 自检日志节流 */
+    private static float logT = 0f;
     /** v1.9.137：isMusicActive 说有歌、但频谱连着 2.5s 一点能量都没有，用来改判「其实没放」 */
     private static float silentT = 0f;
     private static final Handler H = new Handler(Looper.getMainLooper());
@@ -119,9 +129,11 @@ public final class AudioPulse {
             }, Visualizer.getMaxCaptureRate() / 2, true, true);
             vis.setEnabled(true);
             visualizerOk = true;
+            Logger.i("频谱采集已启用：size=" + size + " rate=" + (Visualizer.getMaxCaptureRate() / 2));
         } catch (Throwable t) {
             visualizerOk = false;
             releaseVis();
+            Logger.e("频谱采集不可用，退到合成包络：" + t);
         }
     }
 
@@ -146,17 +158,19 @@ public final class AudioPulse {
     /** 8bit PCM，128 是中点 */
     private static void onWave(byte[] wf) {
         if (wf == null || wf.length == 0) return;
-        float sum = 0f, peak = 0f;
+        float sum = 0f;
         for (int i = 0; i < wf.length; i++) {
             float v = (wf[i] - 128) / 128f;
             sum += v * v;
-            if (v > peak) peak = v;
-            if (-v > peak) peak = -v;
         }
         float rms = (float) Math.sqrt(sum / wf.length);
-        float e = rms * 4.6f;
+        // v1.9.180：不再乘固定 4.6（那样永远打满、看不出强弱）。
+        // 用一个慢落的参考峰值做自适应，歌小声也能摆起来、大声也不顶死。
+        if (rms > rmsRef) rmsRef += (rms - rmsRef) * 0.25f;
+        else rmsRef *= 0.9992f;
+        if (rmsRef < 0.02f) rmsRef = 0.02f;
+        float e = rms / rmsRef;
         if (e > 1f) e = 1f;
-        if (e < peak * 0.85f) e = Math.min(1f, peak * 0.85f);
         targetL = e;
     }
 
@@ -177,6 +191,8 @@ public final class AudioPulse {
         // v1.9.126：按指数分 16 段，给底部频谱柱用。高频补一点增益，免得右边永远贴地
         int total = fft.length / 2;
         if (total > 16) {
+            float[] raw = new float[BAND_COUNT];
+            float mx = 0f;
             for (int s = 0; s < BAND_COUNT; s++) {
                 int from = (int) Math.floor(Math.pow(total, s / (double) BAND_COUNT));
                 int to = (int) Math.ceil(Math.pow(total, (s + 1) / (double) BAND_COUNT));
@@ -190,9 +206,22 @@ public final class AudioPulse {
                     e2 += re * re + im * im;
                     cnt++;
                 }
-                float m = (float) Math.sqrt(e2 / Math.max(1, cnt)) / 96f;
-                m *= 1f + s * 0.09f;
-                bandTarget[s] = m > 1f ? 1f : m;
+                float m = (float) Math.sqrt(e2 / Math.max(1, cnt));
+                raw[s] = m;
+                if (m > mx) mx = m;
+            }
+            // v1.9.180：整体一个参考峰值（不是每段各算一个）。
+            // 每段各算会把这个段「自己的一点点声音」也放大成满格，
+            // 结果十六段全差不多高，看着就是一排等长的短线，跟频谱没关系。
+            if (mx > globalPeak) globalPeak += (mx - globalPeak) * 0.20f;
+            else globalPeak *= 0.9992f;
+            float ref = Math.max(4f, globalPeak * 1.55f);
+            for (int s = 0; s < BAND_COUNT; s++) {
+                float m = raw[s] * (1f + s * 0.035f);   // 高频稍微抬一点，右侧不至于全趴着
+                float v = m / ref;
+                v = (float) Math.pow(v, 0.72);
+                if (raw[s] < 3f) v = 0f;               // 底噪不放大
+                bandTarget[s] = v > 1f ? 1f : v;
             }
         }
     }
@@ -331,6 +360,26 @@ public final class AudioPulse {
             if (!playing) bandEnv[s] *= 0.90f;
             if (bandEnv[s] < 0.003f) bandEnv[s] = 0f;
             bands[s] = bandEnv[s];
+        }
+
+        // v1.9.180：鼓点 —— 低频（前 3 段）突然抬起来就记一次脉冲，随后 0.9^帧 衰减
+        float lowNow = bandEnv[0] * 0.55f + bandEnv[1] * 0.30f + bandEnv[2] * 0.15f;
+        if (playing && lowNow > bassPrev * 1.10f + 0.04f && lowNow > 0.28f) {
+            beat = 1f;
+        }
+        bassPrev = bassPrev * 0.82f + lowNow * 0.18f;
+        beat *= 0.88f;
+        if (beat < 0.01f) beat = 0f;
+
+        // 自检：每 2 秒留一条，真机上能看出「有没有拿到真频谱、能量是不是 0」
+        logT += 0.04f;
+        if (logT >= 2f) {
+            logT = 0f;
+            Logger.i("音频能量 L=" + String.format("%.2f", envL) + " B=" + String.format("%.2f", envB)
+                    + " 段=" + String.format("%.2f/%.2f/%.2f/%.2f/%.2f/%.2f/%.2f/%.2f",
+                    bands[0], bands[1], bands[2], bands[3], bands[4], bands[5], bands[6], bands[7])
+                    + " 拍=" + String.format("%.2f", beat)
+                    + " 频谱=" + (visualizerOk ? "真" : "合成"));
         }
     }
 

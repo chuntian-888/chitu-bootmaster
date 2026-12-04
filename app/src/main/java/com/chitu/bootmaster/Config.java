@@ -15,9 +15,11 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 全部参数模型：一项配置对应 JSON 里一个键，方便整包备份/导入。
@@ -40,6 +42,11 @@ public class Config {
     public String lastSeenVersion = "";
     /** v1.9.170：首次打开是否已经点过「阅读并同意」的免责声明；false 就一直挡住主界面 */
     public boolean agreed = false;
+    // ---- v1.9.172 界面皮肤（卡片 / 按钮，两个卡面开关互斥）----
+    public boolean skinGlass = false;   // 磨砂玻璃卡
+    public boolean skinFrost = false;   // 毛玻璃卡（开了就压过磨砂）
+    public boolean skinGlow = false;    // 主按钮柔光
+    public boolean skinLiquid = false;  // 液态玻璃卡（开了就压过磨砂/毛玻璃）
     /** 开机后等待系统就绪的总延时（秒），车机冷启动较慢，建议 10~20 */
     public int globalDelaySec = 15;
     /** 两个启动项之间的间隔（秒） */
@@ -94,6 +101,8 @@ public class Config {
     public int waveDensity = 1;
     /** v1.9.149：律动条条宽 —— 0 细 20% / 1 中 30% / 2 粗 42%（占节距的比例，缝随之变窄） */
     public int waveBar = 1;
+    /** v1.9.184：音乐频率开关 —— 开=按频谱分频段各跳各的；关=只按整体音量，整排一起起伏 */
+    public boolean waveFreq = true;
     /** 推荐风格（0~3），-1 表示没套用过、配色和样式是手动单独调的 */
     public int glowPreset = -1;
     /** v1.9.131：氛围灯绕行方向 —— 0 顺时针 / 1 逆时针 */
@@ -116,8 +125,21 @@ public class Config {
     public int memCleanDelaySec = 3;
     /** 已废弃：v1.9.28 起内存清理只有普通一种，界面已下线；字段留着兼容老配置 */
     public boolean memCleanDeep = false;
+    /** v1.9.177：累计释放的内存（MB），装到现在一共清出来多少，内存页环形卡展示 */
+    public long memCleanedTotalMb = 0L;
+    /** v1.9.177：累计清理次数与上一次清掉的进程数（这台车机释放量恒为 0，只报次数更实在） */
+    public int memCleanCount = 0;
+    public int memCleanApps = 0;
+    /** v1.9.177：清理白名单（逗号分隔的包名）。全盘扫描后，这里的应用一律不碰 */
+    public String cleanWhite = "";
+    /** 白名单是否已经用「首次安装时的第三方应用」预置过：只预置一次，之后用户自己改 */
+    public boolean cleanWhiteInit = false;
+    /** v1.9.179：白名单里混进来的系统件是否已剔除（只做一次） */
+    public boolean cleanWhitePurge = false;
     /** v1.9.50：快捷应用页绑定的应用包名，逗号分隔（顺序就是卡片顺序） */
     public String quickApps = "";
+    /** v1.9.206：内存清理页「运行中的应用」整卡收起（收起时一个控件都不刷） */
+    public boolean memAppsFolded = false;
 
     /** 任务列表（多套编排方案） */
     public List<Task> tasks = new ArrayList<>();
@@ -474,6 +496,10 @@ public class Config {
         o.put("glowThick", glowThick);
         o.put("glowCustom", glowCustom == null ? "" : glowCustom);
         o.put("agreed", agreed);
+        o.put("skinGlass", skinGlass);
+        o.put("skinFrost", skinFrost);
+        o.put("skinGlow", skinGlow);
+        o.put("skinLiquid", skinLiquid);
         o.put("glowFavs", glowFavs == null ? "" : glowFavs);
         o.put("followCover", followCover);
         o.put("updateCheckedAt", updateCheckedAt);
@@ -486,10 +512,18 @@ public class Config {
         o.put("waveShape", waveShape);
         o.put("waveDensity", waveDensity);
         o.put("waveBar", waveBar);
+        o.put("waveFreq", waveFreq);
             o.put("memCleanOnBoot", memCleanOnBoot);
             o.put("memCleanDelaySec", memCleanDelaySec);
             o.put("memCleanDeep", memCleanDeep);
+            o.put("memCleanedTotalMb", memCleanedTotalMb);
+            o.put("memCleanCount", memCleanCount);
+            o.put("memCleanApps", memCleanApps);
+            o.put("cleanWhite", cleanWhite);
+            o.put("cleanWhiteInit", cleanWhiteInit);
+            o.put("cleanWhitePurge", cleanWhitePurge);
             o.put("quickApps", quickApps);
+            o.put("memAppsFolded", memAppsFolded);
 
             o.put("currentTaskId", currentTaskId);
             JSONArray ta = new JSONArray();
@@ -550,6 +584,10 @@ public class Config {
         c.glowFavs = o.optString("glowFavs", "");
         c.followCover = o.optBoolean("followCover", c.followCover);
         c.agreed = o.optBoolean("agreed", c.agreed);
+        c.skinGlass = o.optBoolean("skinGlass", c.skinGlass);
+        c.skinFrost = o.optBoolean("skinFrost", c.skinFrost);
+        c.skinGlow = o.optBoolean("skinGlow", c.skinGlow);
+        c.skinLiquid = o.optBoolean("skinLiquid", c.skinLiquid);
         c.updateCheckedAt = o.optLong("updateCheckedAt", c.updateCheckedAt);
         c.updateNewest = o.optString("updateNewest", "");
         c.musicPulse = o.optBoolean("musicPulse", c.musicPulse);
@@ -560,10 +598,18 @@ public class Config {
         c.waveShape = o.optInt("waveShape", c.waveShape);
         c.waveDensity = o.optInt("waveDensity", c.waveDensity);
         c.waveBar = o.optInt("waveBar", c.waveBar);
+        c.waveFreq = o.optBoolean("waveFreq", c.waveFreq);
         c.memCleanOnBoot = o.optBoolean("memCleanOnBoot", c.memCleanOnBoot);
         c.memCleanDelaySec = o.optInt("memCleanDelaySec", c.memCleanDelaySec);
         c.memCleanDeep = o.optBoolean("memCleanDeep", c.memCleanDeep);
+        c.memCleanedTotalMb = o.optLong("memCleanedTotalMb", c.memCleanedTotalMb);
+        c.memCleanCount = o.optInt("memCleanCount", c.memCleanCount);
+        c.memCleanApps = o.optInt("memCleanApps", c.memCleanApps);
+        c.cleanWhite = o.optString("cleanWhite", c.cleanWhite);
+        c.cleanWhiteInit = o.optBoolean("cleanWhiteInit", c.cleanWhiteInit);
+        c.cleanWhitePurge = o.optBoolean("cleanWhitePurge", c.cleanWhitePurge);
         c.quickApps = o.optString("quickApps", "");
+        c.memAppsFolded = o.optBoolean("memAppsFolded", false);
 
         // 老版本只有顶层 items：先按单任务读出来
         List<Item> legacy = new ArrayList<>();
@@ -706,6 +752,17 @@ public class Config {
     }
 
     // ---------------- 读写 ----------------
+
+    /** 白名单包名集合 */
+    public Set<String> whiteSet() {
+        Set<String> s = new HashSet<>();
+        if (cleanWhite == null || cleanWhite.length() == 0) return s;
+        for (String p : cleanWhite.split(",")) {
+            String x = p.trim();
+            if (x.length() > 0) s.add(x);
+        }
+        return s;
+    }
 
     public void save(Context ctx) {
         SharedPreferences sp = ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);

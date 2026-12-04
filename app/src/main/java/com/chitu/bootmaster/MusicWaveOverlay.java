@@ -104,9 +104,10 @@ public final class MusicWaveOverlay {
             ((MusicWave) view).setFlip(Config.load(app).wavePos == 1);
             ((MusicWave) view).applyLook(Config.load(app).waveDensity, Config.load(app).waveBar);
             ((MusicWave) view).setShape(Config.load(app).waveShape);
+            MusicWave.setFreq(Config.load(app).waveFreq);   // v1.9.184：音乐频率开关
             lp = build(app, Config.load(app));
             wm.addView(view, lp);
-            AudioPulse.start(app);
+            // v1.9.207：律动条不再读音乐节奏，也就不需要 AudioPulse 那套采集/通知监听了，不启动它
             Logger.i("音乐律动条已挂上（" + desc(Config.load(app)) + "）");
         } catch (Throwable t) {
             view = null;
@@ -128,6 +129,7 @@ public final class MusicWaveOverlay {
                 mw.setFlip(cfg.wavePos == 1);
                 mw.applyLook(cfg.waveDensity, cfg.waveBar);   // v1.9.149：密度/条宽改完当场重算
                 mw.setShape(cfg.waveShape);                   // v1.9.152：柱状 / 波形带当场切换
+                MusicWave.setFreq(cfg.waveFreq);              // v1.9.184：音乐频率开关当场生效
             }
             wm.updateViewLayout(view, lp);
             Logger.i("音乐律动条外观已更新（" + desc(cfg) + "）");
@@ -155,8 +157,10 @@ public final class MusicWaveOverlay {
         int hMax = (int) (screenH * 0.55f);
         if (hPx > hMax) hPx = hMax;
 
-        // v1.9.151：常态上限跟着档位走，低 30% / 中 50% / 高 85% 的容器高
-        MusicWave.setIdleCap(pct <= 20 ? 0.30f : (pct <= 40 ? 0.50f : 0.85f));
+        // v1.9.214：常态上限改成把容器用满 —— 以前低 30% / 中 50% / 高 85% 是留给真实频谱的余量，
+        // 可真实频谱早就不读了，合成节奏又很少贴顶，结果整条只占容器三分之一，远看就是一排矮桩。
+        // 现在三种档位都接近容器顶，档位之间照样差三倍高度（14% / 33% / 50% 屏高），起伏才看得出来
+        MusicWave.setIdleCap(pct <= 20 ? 0.88f : (pct <= 40 ? 0.94f : 0.98f));
 
         // 长度：占屏宽 60% / 80% / 100%，不满宽时居中
         int lenPct = cfg.waveLen;
@@ -214,7 +218,8 @@ public final class MusicWaveOverlay {
         else th = "中";
         String dn = cfg.waveDensity <= 0 ? "稀疏" : (cfg.waveDensity >= 2 ? "密排" : "标准");
         String bn = cfg.waveBar <= 0 ? "细条" : (cfg.waveBar >= 2 ? "粗条" : "中条");
-        String sh = (cfg.waveShape == 1) ? "波形带" : "柱状";
-        return pos + " · " + len + " · " + th + " · " + dn + " · " + bn + " · " + sh;
+        String sh = (cfg.waveShape == 2) ? "峰林" : ((cfg.waveShape == 1) ? "波形带" : "柱状");
+        return pos + " · " + len + " · " + th + " · " + dn + " · " + bn + " · " + sh
+                + (cfg.waveFreq ? " · 频率开" : " · 频率关");
     }
 }

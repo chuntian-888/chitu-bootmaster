@@ -11,6 +11,8 @@
 #include <jni.h>
 #include <cmath>
 #include <cstdint>
+#include <dlfcn.h>
+#include <malloc.h>
 
 namespace {
 

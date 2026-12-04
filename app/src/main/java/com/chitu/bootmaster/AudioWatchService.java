@@ -72,13 +72,17 @@ public class AudioWatchService extends NotificationListenerService {
                 }
             }
             if (bm != null) {
-                boolean changed = notifArt != bm;
+                // v1.9.176：汽水这类播放器给的通知大图可能是 640~1080 边长，整张挂在静态字段里
+                // 就是 1.6~4.6MB；取色只要缩略图，统一收到 256 边（约 0.26MB）
+                bm = shrinkArt(bm, 256);
+                if (notifArt != null && !notifArt.isRecycled() && notifArt.sameAs(bm)) {
+                    notifArtAt = SystemClock.elapsedRealtime();   // 还是同一张图：只刷新时效，不换引用
+                    return;
+                }
                 notifArt = bm;
                 notifArtAt = SystemClock.elapsedRealtime();
                 notifArtPkg = sbn.getPackageName();
-                if (changed) {
-                    Log.i(TAG, "notif art cached from " + notifArtPkg + " " + bm.getWidth() + "x" + bm.getHeight());
-                }
+                Log.i(TAG, "notif art cached from " + notifArtPkg + " " + bm.getWidth() + "x" + bm.getHeight());
             }
         } catch (Throwable ignore) {
         }
@@ -100,7 +104,7 @@ public class AudioWatchService extends NotificationListenerService {
         return false;
     }
 
-    /** 通知大图可能是 Icon 包着的 Drawable，画成 Bitmap 才能算颜色 */
+    /** 通知大图可能是 Icon 包着的 Drawable，画成 Bitmap 才能算颜色；最长边最多 512 */
     private static Bitmap drawableToBitmap(android.graphics.drawable.Drawable d) {
         try {
             if (d == null) return null;
@@ -108,6 +112,12 @@ public class AudioWatchService extends NotificationListenerService {
             int h = d.getIntrinsicHeight();
             if (w <= 0) w = 512;
             if (h <= 0) h = 512;
+            // v1.9.176：按最长边 512 画，通知大图再大也不照原尺寸开内存
+            float s = 512f / (float) Math.max(w, h);
+            if (s < 1f) {
+                w = Math.max(1, (int) (w * s));
+                h = Math.max(1, (int) (h * s));
+            }
             Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
             android.graphics.Canvas cv = new android.graphics.Canvas(b);
             d.setBounds(0, 0, w, h);
@@ -115,6 +125,21 @@ public class AudioWatchService extends NotificationListenerService {
             return b;
         } catch (Throwable ignore) {
             return null;
+        }
+    }
+
+    /** 封面只留 maxSide 边长；本来就小就原样返回，不复制 */
+    private static Bitmap shrinkArt(Bitmap src, int maxSide) {
+        try {
+            int w = src.getWidth(), h = src.getHeight();
+            int m = Math.max(w, h);
+            if (m <= maxSide || m <= 0) return src;
+            float s = maxSide / (float) m;
+            Bitmap out = Bitmap.createScaledBitmap(src,
+                    Math.max(1, (int) (w * s)), Math.max(1, (int) (h * s)), true);
+            return out == null ? src : out;
+        } catch (Throwable t) {
+            return src;
         }
     }
 

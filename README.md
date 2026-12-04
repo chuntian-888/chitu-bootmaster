@@ -16,7 +16,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/platform-Android%20x86%20%7C%208.0-0aa2c0?style=flat-square&logo=android&logoColor=white" alt="platform">
   <img src="https://img.shields.io/badge/client-%E8%BD%A6%E6%9C%BA%2012.3%22-7C3AED?style=flat-square" alt="client">
-  <a href="https://github.com/chuntian-888/chitu-bootmaster-releases/releases/latest"><img src="https://img.shields.io/badge/release-v1.9.169-EC4899?style=flat-square" alt="release"></a>
+  <a href="https://github.com/chuntian-888/chitu-bootmaster-releases/releases/latest"><img src="https://img.shields.io/badge/release-v1.9.170-EC4899?style=flat-square" alt="release"></a>
   <a href="https://github.com/chuntian-888/chitu-bootmaster-releases/releases"><img src="https://img.shields.io/badge/versions-129-brightgreen?style=flat-square" alt="versions"></a>
   <img src="https://img.shields.io/badge/size-0.33%20MB-FFB000?style=flat-square" alt="size">
   <img src="https://img.shields.io/badge/minSdk-21-4B5563?style=flat-square" alt="minSdk">
@@ -50,9 +50,9 @@
 | 包名 | `com.chitu.bootmaster` |
 | 架构 | x86（32 位车机 / 模拟器） |
 | SDK | minSdk 21 · targetSdk 26 · compileSdk 33 |
-| 当前版本 | **v1.9.169（versionCode 180）** |
+| 当前版本 | **v1.9.231（versionCode 242）** |
 | 签名 | debug 证书（仅车机调试，不上架） |
-| 体积 | 354,383 字节 |
+| 体积 | 413,005 字节 |
 
 ## 目录
 
@@ -120,7 +120,9 @@
 
 | 文件 | 版本 | 体积 | 说明 |
 |---|---|---|---|
-| [chitu_v1.9.169.apk](https://github.com/chuntian-888/chitu-bootmaster-releases/releases/tag/chitu-v1.9.169) | 1.9.169 (180) | 354,383 字节 | **当前版 · 通用包**，律动条跟专辑封面换色：整排三色插值、每根分三层，不再是一排白条 |
+| [chitu_v1.9.231.apk](https://github.com/chuntian-888/chitu-bootmaster-releases/releases/tag/chitu-v1.9.231) | 1.9.231 (242) | 413,005 字节 | **当前版 · 通用包**，没点到的板块不预先加载：ADB 按需连接、应用列表就近读、弹层关闭即回收 |
+| [chitu_v1.9.170.apk](https://github.com/chuntian-888/chitu-bootmaster-releases/releases/tag/chitu-v1.9.170) | 1.9.170 (181) | 356,351 字节 | 旧版 · 首次打开先读免责声明 + 二次确认，同意后才进主界面 |
+| [chitu_v1.9.169.apk](https://github.com/chuntian-888/chitu-bootmaster-releases/releases/tag/chitu-v1.9.169) | 1.9.169 (180) | 354,383 字节 | 旧版 · 律动条跟专辑封面换色 |
 | [chitu_v1.9.168.apk](https://github.com/chuntian-888/chitu-bootmaster-releases/releases/tag/chitu-v1.9.168) | 1.9.168 (179) | 353,948 字节 | 旧版 · 通知大图兜底取色 |
 | [chitu_v1.9.167.apk](https://github.com/chuntian-888/chitu-bootmaster-releases/releases/tag/chitu-v1.9.167) | 1.9.167 (178) | 352,448 字节 | 旧版 · 封面取色自查行 +「去开」直达设置 |
 | [chitu_v1.9.166.apk](https://github.com/chuntian-888/chitu-bootmaster-releases/releases/tag/chitu-v1.9.166) | 1.9.166 (177) | 351,033 字节 | 旧版 · 四周氛围灯整块搬进「律动条」页，高级设置页原位只留一行灰字指路 |
@@ -249,6 +251,7 @@ docs/                     实测记录、截图、配置与脚本、原厂清单
 ## 更新日志
 
 见 [`CHANGELOG.md`](CHANGELOG.md)（v1.9.98 → v1.9.150）。
+
 
 
 

@@ -13,6 +13,12 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Matrix;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Build;
@@ -52,6 +58,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * 主界面：左侧导航 + 右侧内容，按 1920x720 设计稿缩放。
@@ -90,6 +97,9 @@ public class MainActivity extends Activity {
     /** 侧栏图标字（单字，不依赖图片资源） */
     private static final String[] NAV_ICON = {"启", "清", "快", "设", "志", "盘", "波"};
     /** 侧栏细线条图标类型（Canvas 绘制，替代汉字字形） */
+    /** 点「连 ADB」后回到界面用的请求码（读全机进程内存） */
+    private static final int REQ_SHIZUKU = 3001;
+
     private static final int[] NAV_ICON_TYPE = {NavIcon.POWER, NavIcon.CLEAN, NavIcon.DASH, NavIcon.GEAR, NavIcon.LOG, NavIcon.INFO, NavIcon.WAVE};
     /** 竖屏侧边栏用短标签，避免 178 宽的侧栏里被截断 */
     private static final String[] NAV_SHORT = {"启动", "清理", "快捷", "设置", "日志", "网盘", "律动"};
@@ -106,7 +116,7 @@ public class MainActivity extends Activity {
             "延时、重试、附加动作、权限自检、设备与备份",
             "每次开机拉起过程的时间线记录",
             "网盘：点「＋ 添加」挑几家，加进来再登录，文件直接下到 Download",
-            "底部那排律动条 + 四周那圈氛围灯：样式、配色、外观、跟音乐全在这一页"};
+            "底部那排律动条 + 四周那圈氛围灯：样式、配色、外观全在这一页"};
 
     private Config cfg;
     /** v1.9.118：高级设置里三行氛围灯的取值文本，套用「风格」后要同步刷新，所以提到字段 */
@@ -149,6 +159,34 @@ public class MainActivity extends Activity {
     private boolean showSystem = true;
     private String searchKey = "";
     private int currentTab = 0;
+    /** 内存页：「应用占用空间」展开才统计（折叠时一个控件都不建、一次 IPC 都不发） */
+    private boolean appStatsOpen = false;
+    private LinearLayout appStatsHost;
+    private TextView appStatToggle;
+    private TextView appStatSub;
+    /** 内存页的两个刷新循环：锁屏就撤掉，亮屏再挂回去 */
+    private Runnable memLoop;
+    private Runnable appLoopR;
+    private boolean screenOff = false;
+
+    /** 锁屏就把内存页的刷新全撤掉，亮屏再挂回去：屏幕黑着还每 3 秒算一遍纯属白耗 */
+    private final android.content.BroadcastReceiver screenRx = new android.content.BroadcastReceiver() {
+        @Override
+        public void onReceive(android.content.Context ctx, android.content.Intent it) {
+            String a = it == null ? null : it.getAction();
+            if (android.content.Intent.ACTION_SCREEN_OFF.equals(a)) {
+                screenOff = true;
+                ui.removeCallbacks(memLoop);
+                ui.removeCallbacks(appLoopR);
+            } else if (android.content.Intent.ACTION_SCREEN_ON.equals(a)) {
+                screenOff = false;
+                if (currentTab == 1) {
+                    if (memLoop != null) ui.postDelayed(memLoop, 30000);
+                    if (appLoopR != null && appStatsOpen) ui.postDelayed(appLoopR, 15000);
+                }
+            }
+        }
+    };
     /** 打开中的弹窗栈，提示气泡要挂到最上面那层，否则会被弹窗盖住看不见 */
     private final List<android.app.Dialog> dialogStack = new ArrayList<>();
 
@@ -165,7 +203,11 @@ public class MainActivity extends Activity {
         Ui.init(this);
         Fonts.init(this);
         Logger.init(this);
+        Shell.init(this);          // 读全机进程内存要用（root 或本机 ADB 自连）
+        // v1.9.231：ADB 不预热了——不点「运行中的应用 / 应用占用空间 / 快捷应用」就不去连 5555，
+        // 省一条常驻连接和它的收发缓冲；第一次点的时候现场连，页面上有进度提示
         cfg = Config.load(this);
+        Skin.apply(cfg);           // v1.9.171：界面皮肤读进静态字段，控件画的时候直接用
         AmbientGlow.setCustomFromHex(cfg.glowCustom);
         // v1.9.125：音乐律动开关跟着配置走，打开就把采样器拉起来（幂等）
         AmbientGlow.pulseEnabled = cfg.musicPulse;
@@ -176,6 +218,15 @@ public class MainActivity extends Activity {
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
                 WindowManager.LayoutParams.FLAG_FULLSCREEN);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+
+        try {
+            android.content.IntentFilter sf = new android.content.IntentFilter();
+            sf.addAction(android.content.Intent.ACTION_SCREEN_OFF);
+            sf.addAction(android.content.Intent.ACTION_SCREEN_ON);
+            registerReceiver(screenRx, sf);
+        } catch (Throwable e) {
+            Logger.e("注册屏幕开关失败: " + e);
+        }
 
         buildShell();
         showTab(0);
@@ -233,6 +284,9 @@ public class MainActivity extends Activity {
             } else {
                 toast("没给录音权限：律动改用合成包络，暂停照样会停");
             }
+        }
+        if (req == REQ_SHIZUKU) {
+            refreshMemApps();
         }
     }
 
@@ -420,9 +474,11 @@ public class MainActivity extends Activity {
         LinearLayout rail = new LinearLayout(this);
         rail.setOrientation(LinearLayout.VERTICAL);
         rail.setGravity(Gravity.CENTER_HORIZONTAL);
-        rail.setBackground(Ui.bgStroke(Ui.SIDE, R_RAIL, Ui.LINE, 1));
+        // 侧栏属于「操作区」：玻璃态也保持 95% 不透明，导航区域不做过度透明（v1.9.173 材质规范）
+        android.graphics.drawable.Drawable railBg = Skin.surface(Skin.KIND_BAR, R_RAIL, false);
+        rail.setBackground(railBg != null ? railBg : Ui.bgStroke(Ui.SIDE, R_RAIL, Ui.LINE, 1));
         rail.setPadding(Ui.px(10), Ui.px(20), Ui.px(10), Ui.px(18));
-        Ui.shadow(rail, 12);
+        Ui.shadow(rail, railBg != null ? Skin.elevation(Skin.KIND_BAR) : 12);
         outer.addView(rail, new LinearLayout.LayoutParams(-1, -1));
 
         // —— 品牌：紫青渐变方块 + 白色细线闪电（线稿更克制，不再是一块实心白） ——
@@ -497,7 +553,8 @@ public class MainActivity extends Activity {
         botSpace.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1f));
         brandCard.addView(botSpace);
 
-        TextView brandVer = Ui.text(this, "v" + BuildConfig.VERSION_NAME + " · x86 / ARM", p ? 9 : 10, 0xFF6E6E80, false);
+        // v1.9.174：版本号要在侧栏一眼看得见 —— 去掉后面「· x86 / ARM」那截，字号 10→14、颜色提亮
+        TextView brandVer = Ui.text(this, "v" + BuildConfig.VERSION_NAME, p ? 13 : 15, 0xFFCFCFDE, false);
         brandVer.setGravity(Gravity.CENTER);
         brandVer.setSingleLine(true);
         brandCard.addView(brandVer);
@@ -736,6 +793,8 @@ public class MainActivity extends Activity {
                 page = buildMemPage();
                 break;
             case 2:
+                // v1.9.231：进快捷应用页才扫全机应用列表
+                if (!appsLoaded) loadApps(null);
                 page = buildQuickApps();
                 break;
             case 3:
@@ -751,6 +810,8 @@ public class MainActivity extends Activity {
                 page = buildWavePage();
                 break;
             default:
+                // v1.9.231：首页要显应用名和图标，第一次进来时才扫全机应用
+                if (!appsLoaded) loadApps(null);
                 page = buildItems();
                 break;
         }
@@ -825,7 +886,7 @@ public class MainActivity extends Activity {
         page.addView(c2);
         c2.addView(Ui.text(this, "权限与自检", 30, Ui.TEXT, true));
         c2.addView(Ui.divider(this));
-        c2.addView(statusRow("开机广播接收", "已注册（BOOT_COMPLETED / QUICKBOOT）", Ui.OK, null));
+        c2.addView(statusRow("开机广播接收", "已注册（普通开机 + 快速开机）", Ui.OK, null));
         c2.addView(statusRow("开机自启白名单", bootAutoStartMarked() ? "已引导过（建议在系统里再核一眼）" : "未确认（系统可能拦后台自启）",
                 bootAutoStartMarked() ? Ui.OK : Ui.WARN, new Runnable() {
                     @Override
@@ -911,6 +972,10 @@ public class MainActivity extends Activity {
         page.addView(sectionLabel("无障碍服务"));
         page.addView(buildA11yTopCard());
 
+        // ①.5 界面皮肤（v1.9.172）：磨砂玻璃 / 毛玻璃 / 主按钮柔光，改完当场生效
+        page.addView(sectionLabel("界面皮肤"));
+        page.addView(buildSkinCard());
+
         // ② 打开软件自动执行（v1.9.63 提到第 2 项）：点开桌面图标就要跑的那一套，比开机参数更常用
         page.addView(sectionLabel("打开软件自动执行"));
         page.addView(buildAppOpenCard());
@@ -934,6 +999,93 @@ public class MainActivity extends Activity {
         // ⑦ 版本与更新：v1.9.165 从这一页拎走，挂到侧栏底部「赤兔自启」卡下面
         autoUpdateCheck();   // v1.9.161：进这一页才顺手查一次，12 小时内不重复查
         return page;
+    }
+
+    /**
+     * v1.9.172：界面皮肤。
+     * 三样：磨砂玻璃卡 / 毛玻璃卡（两者互斥）、主按钮柔光。
+     * 开关形态只留胶囊，另外两种试过就撤了。
+     */
+    private LinearLayout buildSkinCard() {
+        LinearLayout c = Ui.card(this, LinearLayout.VERTICAL);
+        c.addView(Ui.text(this, "卡片 / 主按钮", 28, Ui.TEXT, true));
+        TextView sub = Ui.text(this, "卡片底和主按钮的样式，勾上当场生效。默认还是原来那张不透明深灰卡，三个卡面只能挑一个", 21, 0xFFB9B9C8, false);
+        Ui.marginTop(sub, 6);
+        c.addView(sub);
+
+        c.addView(toggle("磨砂玻璃卡片",
+                "半透深色底 + 顶部一道柔光 + 斜向反光，几乎不带颜色，最贴近原来那张灰卡的观感",
+                cfg.skinGlass, new OnToggle() {
+                    @Override
+                    public void onToggle(boolean v) {
+                        cfg.skinGlass = v;
+                        if (v) { cfg.skinFrost = false; cfg.skinLiquid = false; }   // 三个卡面互斥
+                        save();
+                        Skin.apply(cfg);
+                        rebuildSettings();
+                    }
+                }));
+        c.addView(toggle("毛玻璃卡片",
+                "冷蓝紫雾面 + 两团环境光斑 + 细颗粒 + 冷白亮边，雾感是静态画出来的，不掉帧",
+                cfg.skinFrost, new OnToggle() {
+                    @Override
+                    public void onToggle(boolean v) {
+                        cfg.skinFrost = v;
+                        if (v) { cfg.skinGlass = false; cfg.skinLiquid = false; }
+                        save();
+                        Skin.apply(cfg);
+                        rebuildSettings();
+                    }
+                }));
+        c.addView(toggle("液态玻璃卡片",
+                "卡面像压着一层液体：顶部一道液面高光、两侧各一道折射亮带、底部一层厚度阴影，外亮内暗描边锁边；只作用于卡片，不做流动动效",
+                cfg.skinLiquid, new OnToggle() {
+                    @Override
+                    public void onToggle(boolean v) {
+                        cfg.skinLiquid = v;
+                        if (v) { cfg.skinGlass = false; cfg.skinFrost = false; }
+                        save();
+                        Skin.apply(cfg);
+                        rebuildSettings();
+                    }
+                }));
+
+        c.addView(Ui.divider(this));
+        c.addView(toggle("主按钮柔光",
+                "主按钮外面套两圈紫粉光晕，按钮本体往内收一点；次要按钮不动",
+                cfg.skinGlow, new OnToggle() {
+                    @Override
+                    public void onToggle(boolean v) {
+                        cfg.skinGlow = v;
+                        save();
+                        Skin.apply(cfg);
+                        rebuildSettings();
+                    }
+                }));
+
+        LinearLayout brow = Ui.row(this);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
+        blp.topMargin = Ui.px(16);
+        c.addView(brow, blp);
+        Button pb = Ui.button(this, "主按钮预览", true);
+        pb.setLayoutParams(new LinearLayout.LayoutParams(Ui.px(300), Ui.px(76)));
+        brow.addView(pb);
+        Button sb = Ui.button(this, "次按钮对照", false);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(Ui.px(230), Ui.px(76));
+        slp.leftMargin = Ui.px(16);
+        sb.setLayoutParams(slp);
+        brow.addView(sb);
+        return c;
+    }
+
+    /** 换皮肤后重建高级设置页（要在回调之后发，免得把正在点的控件从树上拆掉） */
+    private void rebuildSettings() {
+        ui.post(new Runnable() {
+            @Override
+            public void run() {
+                showTab(3);
+            }
+        });
     }
 
     /** v1.9.161：打开高级设置时静默查一次更新（12 小时一次），结果记进配置下次显示 */
@@ -1046,7 +1198,7 @@ public class MainActivity extends Activity {
         if (updateWinBody == null) return;
         updateWinBody.removeAllViews();
         updateWinBody.addView(Ui.text(this, "正在检查更新", 30, Ui.TEXT, true));
-        TextView sub = Ui.text(this, "读 GitHub API 上的最新版本；超时或被限速就改读 jsDelivr 的 version.json",
+        TextView sub = Ui.text(this, "先问 GitHub 要最新版本号，取不到就换备用线路",
                 19, 0xFF9A9AAB, false);
         Ui.marginTop(sub, 6);
         updateWinBody.addView(sub);
@@ -1098,7 +1250,7 @@ public class MainActivity extends Activity {
         String sub;
         if (info == null) {
             title = "版本与更新";
-            sub = "赤兔自启 v" + BuildConfig.VERSION_NAME + " · x86 / ARM 通用";
+            sub = "赤兔自启 v" + BuildConfig.VERSION_NAME;
         } else if (failed) {
             title = "检查更新失败";
             sub = info.error;
@@ -1117,8 +1269,8 @@ public class MainActivity extends Activity {
         updateWinBody.addView(subTv);
 
         if (info == null) {
-            TextView desc = Ui.text(this, "发布在 GitHub Releases 与蓝奏云。检查更新只读公开的版本信息，"
-                    + "不需要登录，也不上传任何设备数据；主路走 GitHub API，超时或被限速就改读 jsDelivr 上的 version.json。",
+            TextView desc = Ui.text(this, "发布在 GitHub 与蓝奏云。检查更新只读公开的版本号，"
+                    + "不需要登录，也不上传设备数据；一条线路不通会自动换备用线路。",
                     19, 0xFF9A9AAB, false);
             desc.setLineSpacing(Ui.px(6), 1f);
             LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, -2);
@@ -1957,6 +2109,260 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+{"1.9.231", "没点到的板块，这回是真不干活了。\n"
+                    + "· ADB 不再开机预热：不点「运行中的应用 / 应用占用空间」就不去连 5555，省一条常驻连接和它的收发缓冲；第一次点时现场连\n"
+                    + "· 全机应用列表改成就近读：进「开机启动 / 快捷应用」时才扫，别处不再提前把几十个包和图标全装进来\n"
+                    + "· 内存页、网络存储、律动条本来就只在点进去时构建，切走即拆\n"
+                    + "· 顺手把这 100 来兆拆清楚了：40 个应用的图标约 6 MB（列表要显示图标就跑不掉），系统和公共库 libhwui / libc / ART 约 70 MB（所有 App 都摊）"},
+{"1.9.230", "把 100 来兆这个数拆开看，顺便试了后台省内存。\n"
+                    + "· 试过退到后台就把内存页整页拆掉：拆是拆了，可 View 被系统那边的引用拖着不回收，实测只省 1 MB 上下，还把回前台的逻辑弄复杂了，这条撤了\n"
+                    + "· 这版功能跟 1.9.229 一模一样，没别的改动\n"
+                    + "· 只把话说清楚：本机占用里约 46 MB 是系统共享代码（libhwui / libc / ART，装什么 App 都摊这些），约 26 MB 是系统库，真正自己独占的是卡片上那行「独占」"},
+{"1.9.229", "「运行中的应用」和「应用占用空间」也收进工具菜单了。\n"
+                    + "· 页面上不再摆这两张卡，工具菜单里多了两项：「运行中的应用」看谁在吃内存、「应用占用空间」看谁占盘多\n"
+                    + "· 平时一次都不扫：点开才挂到界面上、才去读一次，关掉就摘下来\n"
+                    + "· 弹层里照样有 ↻ / 全部结束 / 展开，跟原来一样用\n"
+                    + "· 页面只剩：内存占用 → 常用工具 → 内存分析 → 一键清理，一屏能看完"},
+{"1.9.228", "这回是冲着省内存来的：不再一直实时加载，工具也收起来了。\n"
+                    + "· 应用列表不再每 5 秒重读一遍 dumpsys、把十几行 View 拆了重建——这一步最吃内存和 CPU。现在进页面读一次，想更新点右上角 ↻\n"
+                    + "· 环形那几个数字改成 30 秒轻刷一次（只读 /proc/meminfo 和本机 PSS），不再是 5 秒\n"
+                    + "· 「常用工具」六格不再常驻铺一屏，收进一个「打开工具菜单」选择框：深度清理 / 扫描后台 / 本机缓存 / 启动清理 / 清理记录 / 清理设置，点一个执行完自动关\n"
+                    + "· 清理时照旧连自己一起收：清缓存 + 两轮 GC，再重新量一遍本机占用"},
+{"1.9.227", "「内存占用」卡重排了一遍，按钮也回下面去了。\n"
+                    + "· 上面这张只放数据：环形 + 「累计清理 / 本次清理」两列横排居中 + 可用/总量胶囊 + 最右「赤兔自启 · 本机占用」，中间不再空一大块\n"
+                    + "· 「↻」「全部结束」「收起」收回「运行中的应用」标题行右侧，跟列表在一张卡上\n"
+                    + "· 列表里还是只有其他应用，本机不再重复列一行"},
+{"1.9.226", "本机占用那块上提了，清理也会连自己一起收。\n"
+                    + "· 「赤兔自启 / 本机占用」和它那排按钮（↻ / 全部结束 / 收起）一起挪到最上面「内存占用」卡里，下面「运行中的应用」只剩其他应用，不再重复列一遍自己\n"
+                    + "· 「● 实时」那类标签去掉了，卡里就写「每 5 秒自动刷新」——反正都是实时的，不用挨个标\n"
+                    + "· 清理时会顺手把自己也收一收：清两轮自己的缓存、跑两次 GC，再把本机占用重新量一遍\n"
+                    + "· 清理结果那行会写「本机省 xx MB」，能收多少算多少，收不动的部分（已经映射的图形内存）收不掉"},
+{"1.9.225", "卡片最右那块「赤兔自启 / 本机占用」的数字口径统一了。\n"
+                    + "· 之前它读的是进程自己的 quick 统计，跟下面列表里本机那一行差二十来兆，两个数对不上\n"
+                    + "· 现在直接拿列表那一份 PSS，卡片最右写多少、列表本机那行就是多少"},
+{"1.9.224", "「内存占用」卡右边空着的地方用上了。\n"
+                    + "· 环形和累计/本次/可用照旧在左边，卡片最右加了一块「赤兔自启 / 本机占用 / xx MB」\n"
+                    + "· 这个数是赤兔自启自己这一秒吃多少内存，跟下面列表里本机那一行同一个口径（PSS），跟着 5 秒一起刷\n"
+                    + "· 不用再往下滑去找自己占多少了"},
+{"1.9.223", "内存页最上面两张换了个位置。\n"
+                    + "· 第一张改成「内存占用」那个环形总览（42%、已用多少、可用多少、累计/本次清理）\n"
+                    + "· 「常用工具」六格退到第二张，还是点一下直接执行\n"
+                    + "· 再往下才是「内存分析」「运行中的应用」这些，顺序没动"},
+{"1.9.222", "「收起」只收下面的应用列表了。\n"
+                    + "· 之前点收起是整张卡全藏，本机（赤兔自启）那一行也跟着没了，等于收起以后什么也看不见\n"
+                    + "· 现在收起只把「其它应用 · 共 N 个」那一段收走，本机那一框和下面一排按钮（● 实时 / ↻ / 全部结束 / 收起）一直留着\n"
+                    + "· 收起以后按钮变成「展开」，再点一下下面的列表回来，不用再往上找入口"},
+{"1.9.217", "内存页两处挪位。\n"
+                    + "· 「常用工具」六格（深度清理 / 扫描后台 / 本机缓存 / 启动清理 / 清理记录 / 清理设置）提到最上面，进页面第一眼就能点\n"
+                    + "· 「运行中的应用」里，本机（赤兔自启自己）单独拎出来放在列表最上面，用一圈淡紫描边框住、标「本机 · 就是它自己」，下面才是「其他应用」\n"
+                    + "· 本机那一行照旧不给「结束」，只显示「自己」"},
+{"1.9.215", "节奏换成第一版律动条那一套了。\n"
+                    + "第一版是「随机基线 + 两条正弦」：每根条在创建时就分到自己的频率和相位，所以整屏是一根一根各自起伏，不会同起同落。\n"
+                    + "幅度跟着高度档位走，直接铺满容器——低档也能占到十来二十像素到九十多像素，三种形态（柱状 / 波形带 / 峰林）共用这一份信号，一起动。"},
+{"1.9.214", "律动条「看着不动」修好了。\n"
+                    + "原因不是节奏没了，是幅度全被压在容器底下：以前常态上限只给到容器高的三成（低档）、五成（中档），合成节奏又很少贴顶，结果一排条只有十几像素高，远看就是一条贴着底边的细纹，三种形态都一样。\n"
+                    + "现在三档都按容器顶算（88% / 94% / 98%），条高在容器里能拉开一整段；档位之间照样差三倍——低 14%、中 33%、高 50% 屏高。\n"
+                    + "顺带把节奏改成鼓点：0.62 秒一拍，拍头冲顶、拍尾落回，相邻频段错半拍，所以是一根根各自跳，不是整排一起平移。"},
+{"1.9.209", "「形态」那三张图删了，只留纯文字。\n"
+                    + "柱状 / 波形带 / 峰林 现在就是三个写着字的方块，选中的那个描紫边、字变亮，没选的是灰字。\n"
+                    + "位置在「律动条」页和高级设置里的「律动条外观」两处，一起改的。"},
+{"1.9.208", "律动条彻底跟音乐脱钩了，改全自动。\n"
+                    + "代码里对音频信号的那点读取（有没有歌、16 段频谱、鼓点强弱）已经删干净，律动条只剩一个信号源：自己合成的节奏。\n"
+                    + "所以不会再出现「放歌时不动、停歌后突然隐身」这类怪现象，插不插 U 盘、放不放歌都一个样。\n"
+                    + "节奏重做了一遍：一道从左往右推的慢扫，段与段之间错开相位，低频那段起伏最猛，远远看是一排连续的光条在走，而不是一根贴底的细白线。"},
+{"1.9.207", "律动条不再读音乐节奏了。\n"
+                    + "车机上这套信号（通知使用权、播放器上报、系统标记、录音频谱）基本读不出来：读不到就整排隐身，读歪了就按错的拍子跳，后面全是说不清的 bug。\n"
+                    + "现在节奏是自带的——本地合成，不看有没有歌，没放歌也一直在动，不会突然消失。\n"
+                    + "顺带把这几处跟着改了：开关不再申请录音权限、不再启动音频采集；「音乐频率」改名「频谱层次」（开=每根条按位置各有高低，关=整排一起起落）；设置页和高级设置里的说明都改成「只管氛围灯」，不再指着底部条。"},
+{"1.9.206", "「运行中的应用」这张卡能收起来了。\n"
+                    + "标题右边加了「收起」：点一下，下面的四格水位、应用列表、说明全收走，只剩一行标题；按钮变成「展开」，点一下整张卡回来，数据当场重读一遍。\n"
+                    + "收起时「● 实时」「全部结束」「↻」也一起藏起来，卡面干净；收起状态记在配置里，下次进来还是收着的，而且收起时后台不再每 5 秒读一遍，省 CPU。\n"
+                    + "上一版试着给自己那行加了个「收起来」，点了是把自己整个退到桌面，看着就像闪退——那个已经撤掉，自己那行恢复成灰的「自己」。"},
+{"1.9.204", "「直连 ADB」按真车的实际流程重做了一遍。\n"
+                    + "模拟器一开机就带着调试口，车机不是：真车必须先进工程模式把 ADB 打开，App 才连得上自己。\n"
+                    + "所以现在点这张卡连不上时，不再只弹一句「连不上」，而是弹一屏说明：路径（工程模式 → 第 20 页 → ADB Enable/Disable → 启用ADB）和打开后回来怎么点，都写清楚。\n"
+                    + "弹窗右下角有个「去工程模式」按钮，真车上直接跳到工程模式包，不用自己翻菜单；本机没有这个包（模拟器）就退到系统设置，按钮文字也相应变成「去设置看看」。\n"
+                    + "卡片副标题未连时写「未连 · 点一下重连」，连上写成「已连 · 127.0.0.1:端口」。"},
+{"1.9.203", "「快捷应用」里多了个内置的「直连 ADB」。\n"
+                    + "「＋ 绑定应用」弹窗的第一行就是它，不在应用列表里瞎找；点「＋ 绑定」就绑成一张卡片。\n"
+                    + "卡片副标题直接显示「已连 · 127.0.0.1:5555」还是没连上；点一下卡片就重连一次车机 ADB，连上会提示「ADB 连上了」。\n"
+                    + "它不是应用，点它不是开软件，只是把内存页要用的 ADB 通道重新握一次手；不想留着就点右上角 × 解绑。"},
+{"1.9.202", "「内存清理」页的「运行中的应用」补齐了：每个正在跑的应用一行，右边是它此刻实际占多少内存，再右边直接一个「结束」，点了就把它停掉。\n"
+                    + "标题右边加了「全部结束」：只清第三方后台，自己和系统应用跳过，不会把车机界面搞黑。\n"
+                    + "每 5 秒自己刷一遍，右上 ↻ 可以立刻重读，底下能展开看全部；展开时暂停自动刷，省 CPU。\n"
+                    + "读的是系统自己那份内存账，走车机本机的 ADB（工程模式里「启用ADB」那个），不 root、不装任何授权工具；第一次连会弹一次「允许调试」，点允许以后就不用再管。"},
+{"1.9.199", "按「没打开就不算」重做了内存页的开销。\n"
+                    + "· 「应用占用空间」默认折叠：折叠时一个控件都不建、一次应用查询都不发，点「展开」才开始统计，展开着才每 15 秒刷一次\n"
+                    + "· 展开后表头最左边多了一个「↻」，点了立刻重扫；「收起」当场把列表和控件全放掉\n"
+                    + "· 内存页的两个刷新循环加了锁屏暂停：屏幕黑着就撤掉，亮屏回来自己挂回去\n"
+                    + "· 律动条、音频采集本来就是开关不开不启动，这次没动\n"
+                    + "· 上面两个数字（内存占用环、当前内存占用）照旧实时"},
+{"1.9.198", "「本应用占用」这个数改成跟系统对得上的口径。\n"
+                    + "· 之前读的是系统的 getTotalPss，在这台模拟器/部分 ROM 上会虚高（显示 134 MB，实际 105 MB）\n"
+                    + "· 现在直接读内核的 /proc/self/smaps_rollup，跟 dumpsys meminfo 的数一致，老内核没有这个文件就退回逐段汇总 smaps\n"
+                    + "· 读不到才用系统那个数兜底，不会显示 0\n"
+                    + "· 其余功能没动"},
+{"1.9.197", "内存页那行只留本应用自己的数。\n"
+                    + "· 之前后面挂一句「其他应用的内存明细系统不给」，读着像在辩解，现在删掉\n"
+                    + "· 整行就一句「本应用占用 131 MB」，数字亮青加粗放大，跟着 3 秒刷新变\n"
+                    + "· 四格整机水位照旧，功能没动"},
+{"1.9.196", "内存页那行数字标清楚了。\n"
+                    + "· 130 MB 是赤兔自启自己占的 RAM，不是整机已用内存；整机已用看这张卡第一格「已用」\n"
+                    + "· 这行数字换成亮青色、加粗、放大一档，跟旁边的灰字一眼分开\n"
+                    + "· 文案改成「本应用此刻 130 MB · 其他应用的内存明细系统不给」，不会再被当成系统占用\n"
+                    + "· 其他功能没动"},
+{"1.9.195", "界面上的说明文字全部改成看得懂的话，不再写技术黑话。\n"
+                    + "· 「当前内存占用」副标题：整机四个水位 · 直接读 /proc/meminfo → 整机内存水位 · 每 3 秒刷新\n"
+                    + "· 卡片里那行：赤兔自启此刻 130 MB · 其他应用的内存明细系统不给，只列得出自己（去掉了 Android 8+、root 这些词）\n"
+                    + "· 毛玻璃 / 液态玻璃 / 主按钮柔光三张卡的说明，去掉 RenderEffect、API 31、离屏、像素值这些，只留看到的效果\n"
+                    + "· 检查更新：GitHub API、jsDelivr、version.json 改成「先问 GitHub 要版本号，取不到就换备用线路」\n"
+                    + "· 清理明细里的「本机读不到运行状态（Android 8+ 限制）」改成「读不到运行状态」\n"
+                    + "· 开机广播状态：BOOT_COMPLETED / QUICKBOOT 改成「普通开机 + 快速开机」；开机 WiFi 的说明也一并收短\n"
+                    + "· 功能一行没动，只改文字"},
+{"1.9.194", "打包只留 32 位，跟车机对上。\n"
+                    + "· 以前 ndk 里顺手带了 x86_64 和 arm64-v8a，出来四个 ABI 各一份 libglowcore.so，64 位那两份车机根本用不上\n"
+                    + "· 现在只打 x86（车机 Intel 32 位）+ armeabi-v7a（方便手机调试），64 位一律不进包\n"
+                    + "· 少两份 so，包体更小；以后加 native 代码也不会再偷偷带进 64 位\n"
+                    + "· 功能没有任何变化，装上去照常用"},
+{"1.9.193", "「当前内存占用」不再单独摆一行自己，看着别扭的问题解决。\n"
+                    + "· 以前卡里只有「赤兔自启 66 MB」一行加一句解释，容易看成一张没数据坏掉的表\n"
+                    + "· 现在不摆表了，直接用一句话说清：赤兔自启此刻多少 MB，别的应用系统不开放（Android 8+ 限制，要 root）\n"
+                    + "· 四个水位（已用 / 可用 / 缓存 / 交换）照旧，副标题改成「整机四个水位」，一看就知道这张卡管的是整机\n"
+                    + "· 真要是哪天能读到全量（root 后），列表会自动回来，不用改界面"},
+{"1.9.192", "「应用占用空间」里能看见赤兔自启自己了。\n"
+                    + "· 赤兔自启固定排第一行，包名后标「本应用」，不再因为体积小被挤到 15 名之外\n"
+                    + "· 自己这一行也照常跟着排序显示四列数值，参与底部合计\n"
+                    + "· 排序、实时刷新、手动重算的规则不变"},
+{"1.9.191", "「应用占用空间」改成实时加载。\n"
+                    + "· 进页面先算一次，之后每 5 秒静默刷新：装了、删了应用，或某个应用缓存涨了，数字自己会变\n"
+                    + "· 数字没变就不重建列表，不会每隔 5 秒把整张表闪一下\n"
+                    + "· 排序保持你点的那一列，自动刷新不会把顺序打回「总占用」\n"
+                    + "· 手动「重算」还在，随时能立刻重扫一遍\n"
+                    + "· 切到别的页就停，不白耗电"},
+{"1.9.190", "内存页这两张卡定稿，顺手把版本底盘改回原样。\n"
+                    + "· 「当前内存占用」：系统四个水位 + 本应用自己那一行，底下照实写明「这台 ROM 只肯给本应用自己的内存」\n"
+                    + "· 「应用占用空间」：APK / 缓存 / 数据 / 总占用 四列，点表头换排序，右上「重算」重扫\n"
+                    + "· 1.9.188、1.9.189 为了试旧兼容分支把 targetSdk 降到 25，实测没用，现在改回 26，免得车机上出现没必要的旧版兼容行为\n"
+                    + "· 逐应用的内存读数（每台应用各占多少 RAM）受 Android 8+ 系统限制，普通权限读不到别人，这次不做"},
+{"1.9.189", "内存清理页新增「应用占用空间」：每个应用占了多大，四列一眼看全。\n"
+                    + "· 四列：应用（APK 本体）/ 缓存 / 数据 / 总占用，跟系统「应用占用空间」一个口径\n"
+                    + "· 每行带应用图标 + 名字 + 包名；按总占用从大到小排，最多列 15 个，底下写清一共多少个、合计多少\n"
+                    + "· 点表头任意一列就按那列排，再点一次反向；换列只看排序，不重扫，点了就出结果\n"
+                    + "· 右上「重算」重新扫一遍\n"
+                    + "· 数据走系统 StorageStats；Android 8+ 要求「使用情况访问权限」，没开时卡里直接给一个按钮，点了跳到系统那个开关页\n"
+                    + "· 手机/车机上这权限在「设置 → 应用 → 特殊权限 → 使用情况访问」里，开一次以后一直有效"},
+{"1.9.188", "内存清理页新增「当前内存占用」：每个应用此刻吃了多少 RAM。\n"
+                    + "· 第一排四个水位：已用 / 可用 / 缓存 / 交换，直接读 /proc/meminfo，和上面那个环形是两套数，一个是应用侧一个是系统侧\n"
+                    + "· 下面按内存从高到低列应用，最多 12 个，每个带一条占比细条；同一个应用的多个进程会并成一行，标 ×N 个进程\n"
+                    + "· 数值口径：先问系统 getProcessMemoryInfo 的 PSS，读不到再退 /proc/<pid>/statm 的 RSS，两个都拿不到就显示「—」，不编数字\n"
+                    + "· 每 3 秒跟着上面的环形一起刷，切到别的页就停，不白跑\n"
+                    + "· Android 8+ 的 ROM 大多只肯给本应用自己的内存，遇到这种机器，卡片底下会直接写明限制，能读到几个就列几个"},
+{"1.9.187", "柱顶那个白方框去掉了。\n"
+                    + "· 以前柱顶是一块 0.9 柱宽、最高 8px 的实心白方块，正好盖在柱顶上，远看每根柱都顶着一个白色方框\n"
+                    + "· 现在换成一根细胶囊：半柱宽、最多 2px 厚，压在圆角里面\n"
+                    + "· 柱子的圆角半径放到半宽，高柱的顶真正收成半圆，不再是方的"},
+{"1.9.186", "律动条不再挤在左下角。\n"
+                    + "· 车机上高频段的能量天生比低频低四五倍，线性铺开之后右边大半截几乎贴底，远远看整条就像只活在左下角\n"
+                    + "· 现在按横向位置给高频一路抬升，最右端抬到 2 倍左右，整条从左到右都有东西，才是「横贯屏幕」的一条\n"
+                    + "· 三种形态一起生效，柱状/峰林/波形带的右半截都会跟着动起来"},
+{"1.9.185", "把律动条的“节奏”整个重做了一遍，三种形态一起受益。\n"
+                    + "· 以前每根条各有各的随机呼吸、还会随机冒出几根冲刺柱 —— 那是“抖”，听着音乐看着却像乱跳；随机呼吸和冲刺都去掉了\n"
+                    + "· 新增节拍包络：鼓点一到整排一起抬一下，220ms 慢慢落回，这才是跟着拍子走\n"
+                    + "· 起落时间改成 45ms 上 / 300ms 下，并且右边落得比左边慢一点，能量看着是从左往右淌过去的\n"
+                    + "· 加了自动增益：车机上频谱幅值常常只有两三成，以前一排柱子矮得看不出高低；现在按当前最高那根把整排顶到七成，高低差一起被放大\n"
+                    + "· 每根条带一个平滑的个性权重，一排看过去像一根一根，不再是一整块布一起抽\n"
+                    + "· 频谱做了动态压缩（0.65 次幂），弱频段不再塌到 0，整排是一条连续的起伏，不再断成几截\n"
+                    + "· 波形带的曲线加了慢包络托底，段与段之间不会拍扁贴在基线上\n"
+                    + "· 波形带主芯改成固定冷白（原来整条跟专辑色，封面偏暗时线就隐进桌面看不见）"},
+{"1.9.184", "给音乐频率加了个开关，柱状也再抬了一档。\n"
+                    + "· 律动条页「形态」下面新增「音乐频率」开关：开 = 16 段频谱各跳各的，低频那块最猛，看着像仪表\n"
+                    + "· 关 = 不分频段，整排跟着整体音量一起高、一起低，不再随机冲刺出尖柱，看着更安静\n"
+                    + "· 开关当场生效，不用重启，状态也一起记在配置里\n"
+                    + "· 柱状按当前高度档加了增益，常态能到七八成高，不再是一排小牙签；高的才走到黄、红"},
+{"1.9.183", "柱状形态跟着改了一版，形态选择也换成看得见的卡片。\n"
+                    + "· 柱状以前是「底灰蓝 / 中亮蓝 / 顶纯白」三段拼的白条，贴在深色桌面上就是一排死白的柱子，跟旁边的峰林根本不像一套东西\n"
+                    + "· 现在整根柱走同一条竖向色带：底部深青 → 亮青 → 黄绿 → 黄 → 顶红，柱顶压一道细白线，矮条只到青绿、高条才发红\n"
+                    + "· 柱身改成圆角，不再是硬邦邦的方头\n"
+                    + "· 形态选择从三个文字胶囊改成三张卡片，每张直接画出这一形态长什么样，选之前就能看出区别\n"
+                    + "· 选了「跟随专辑封面」时，柱状和峰林都固定用频谱色（封面色经常是浅灰/白，拿来画柱子就是一排白条），专辑色只给波形带那条丝带"},
+{"1.9.182", "律动条多了一种形态：「峰林」，照着 X4 音乐频谱显示器做的。\n"
+                    + "· 一片连着的实心山形峰群，不再是一根根分开的柱；鼓点一起就是一座座尖峰窜上来\n"
+                    + "· 竖向一条频谱色带：底深青 → 亮青 → 绿 → 黄 → 顶红，峰越高越往红走\n"
+                    + "· 顶边压一道亮白线，但每根峰都看得出轮廓\n"
+                    + "· 峰顶上方飘着白色峰值点，冲上去后慢慢往下掉\n"
+                    + "· 基线下面有淡倒影，像放在一块黑玻璃上\n"
+                    + "· 右侧高频自然收低，整排是「一头高一头低」的频谱感，不是等高等高的墙\n"
+                    + "· 这一形态固定用青色灯带，不跟专辑封面走，免得变成一条粉色山"},
+{"1.9.181", "启动编排加了个「全部加入」，调车机拉应用不用一个个点了。\n"
+                    + "· 选择应用弹层里，搜索框下面多了「＋ 全部加入 N」，N 是当前筛选里还没进序列的个数\n"
+                    + "· 点一下就把这 N 个应用一次写进序列，已在序列里的自动跳过，不会重复\n"
+                    + "· 右边胶囊切「含系统应用」后，车机自带的导航、音乐、设置也能一起灌进来\n"
+                    + "· 灌完自动回列表，序列从头到尾就是全部应用，可以直接「试跑一次」看车机撑不撑得住\n"
+                    + "· 每次加完会提示「已加入 N 个应用，序列共 M 步」，数了就能核对。"},
+{"1.9.180", "律动条以前是自己晃，不是跟歌走。这版改成真跟音乐。\n"
+                    + "· 频谱是真的：给了录音权限就从系统音频输出抓 FFT，16 段各管一个频段\n"
+                    + "· 每根条（或波形带上的每个点）的高度直接由那一段的能量决定，不再用随机数 + 正弦凑\n"
+                    + "· 幅度按整体峰值自适应：小声也能摆起来，大声也不会顶成一条直边\n"
+                    + "· 起 30ms、落 240ms —— 鼓点一打就冲上去，落得快才有一下一下的感觉\n"
+                    + "· 低频猛地抬起来时打一个「拍」脉冲，整排跟着抬一下\n"
+                    + "· 有歌的时候，外观点里的预览块和放大窗也走真实频谱，不再用演示信号骗人\n"
+                    + "· 没给录音权限还是老样子：按「有没有在放歌」合成律动，暂停会停，但跟不了节奏。"},
+{"1.9.179", "白名单只列你自己装的应用，系统的一概不显示。\n"
+                    + "· 之前列表里混着一堆 com.android.xxx（备用确认、运营商配置、权限帮助之类），翻起来费劲，现在按「系统预装 / 系统域包名 / 没有显示名」三条滤掉\n"
+                    + "· 已经塞进白名单的系统件会自动清一次，白名单里只剩你装的那几个\n"
+                    + "· 全盘扫描范围没变，系统应用照样在扫描明细里按清单下发清理，只是不再出现在白名单界面\n"
+                    + "· 本机缓存那格不再卡在「计算中…」。"},
+{"1.9.178", "内存清理改成全盘扫描 + 白名单。\n"
+                    + "· 以前只扫「有桌面入口 + 系统预装」，现在把装过的应用全摆出来（纯框架件除外），慢一点但不会漏\n"
+                    + "· 新增「清理白名单」卡：点「管理」进去，一行一个应用，点一下在「保护中 / 可清理」之间切\n"
+                    + "· 白名单里的应用，全盘扫到也不下发清理指令；升级后第一次打开会自动把你已装的第三方应用都放进去，之后自己加减\n"
+                    + "· 车机原厂那套（哈曼 HMI、车辆设置）固定保护，明细里标「跳过 · 车机原厂」\n"
+                    + "· 清理设置那格点了直接滚到本页的开机清理卡，不再跳去高级设置；滑杆进度条也修亮了。"},
+{"1.9.177", "内存清理页照着你给的那套布局重做了：大环形 + 分段数值 + 工具格。\n"
+                    + "· 顶部换成环形进度：紫粉渐变弧 + 弧头亮点，中心是大号百分比，下面一行「已用 x GB」\n"
+                    + "· 右边两笔账：累计清理（装到现在一共清出多少，跨版本累加）、本次清理（这一次释放多少）\n"
+                    + "· 下面挂一条「可用 · 总量」胶囊，不用再在三格里找\n"
+                    + "· 新增「内存分析」三格：已用内存 / 运行进程数 / 可清理数（点可清理那格直接扫）\n"
+                    + "· 新增「常用工具」六格：深度清理（连清两轮 + 清自己缓存）、扫描后台、本机缓存（点击就清）、启动清理开关、清理记录、清理设置\n"
+                    + "· 一键清理、开机自动清理、等待秒数都保留，位置下移\n"
+                    + "· 所有数字都是真读的：没有可清的应用就显示 0，不会凑数。"},
+{"1.9.176", "音乐联动只留缩略图，不再把整张封面挂内存里。\n"
+                    + "· 汽水音乐这类播放器的通知大图常见 640~1080 边长，之前是整张缓存在静态字段里（1.6~4.6MB），现在统一收到 256 边（约 0.26MB），取色调色板完全够用\n"
+                    + "· 同一张封面反复刷新时不再重新分配位图，只刷新时效，避免通知频繁更新带来抖动\n"
+                    + "· 封面取色本来就缩到 48×48 再统计，这次把「存着的那张」也一起收了口径\n"
+                    + "· 其余功能一个没动。"},
+{"1.9.175", "液态玻璃上卡片；顺手按车机芯片（Atom x5-E3940 / HD Graphics 500，12 EU）把渲染重调了一遍。\n"
+                    + "· 新增第三档卡面「液态玻璃卡」：顶部一枚压扁的液面高光、左右侧壁各一道折射亮带、底部一道厚度内阴影，外亮内暗双描边把边界卡死；和磨砂 / 毛玻璃三选一\n"
+                    + "· 液态只上卡片：侧栏和弹窗仍是稳的磨砂参数，不做流动动效、不跑实时模糊\n"
+                    + "· 玻璃底改成离屏烘一次、每帧只贴一张图：原来一张卡叠 6~8 层半透明，三张卡一帧要压约 5.8 GB/s 显存带宽，现在约 0.7 GB/s，在老核显上滚列表和拖滑块不再抢带宽\n"
+                    + "· 液面高光 / 侧壁折射 / 底部阴影改成只在边缘窄条里混合，重建时填充面积降到原来三分之一\n"
+                    + "· 缓存有 40MB 总预算、单块 1.6M 像素上限，超了就退回实时绘制，不会把车机内存和显存吃掉\n"
+                    + "· 侧栏底部「赤兔自启」卡：版本号字号 10→15、颜色从暗灰提到浅灰白，原来那行「· x86 / ARM」去掉，只留 v1.9.175\n"
+                    + "· 检查更新窗口的副标题同步去掉「· x86 / ARM 通用」；平台信息仍在高级设置的「应用版本」里，装机照样能核对\n"
+                    + "· 其余功能一个没动。"},
+{"1.9.173", "界面材质按规范重排，不再一套透明参数套所有地方。\n"
+                    + "· 透明度分层：页面底不透明 → 卡片 88~90% → 侧栏 / 底部栏 95% → 弹窗 98% → 按钮始终不透明。越靠上层越实，文字和图标压在深色页面上也读得清\n"
+                    + "· 颗粒只给卡片：卡片面积小，颗粒让雾面成立；侧栏和弹窗是大面积，加颗粒会显脏，一律不加\n"
+                    + "· 边界：每层都有 1~1.2px 冷白描边 + 分层阴影（卡片 10 / 强调卡 12 / 操作区 8 / 弹窗 14），卡片不再和背景糊在一起\n"
+                    + "· 侧栏、弹窗、卡片各用各的档位，同一类组件永远同一组数值；强调卡保留紫描边区分主次\n"
+                    + "· 按钮不做玻璃：主按钮还是不透明渐变，柔光开关照旧；次按钮实色，点击区一眼能认出\n"
+                    + "· 仍然不跑实时模糊（Android 8.1 没有 RenderEffect），材质全靠画，滚动不掉帧\n"
+                    + "· 其余功能一个没动。"},
+{"1.9.172", "「界面皮肤」收口：开关只留胶囊，卡片多了个真正的毛玻璃。\n"
+                    + "· 开关形态撤回「细杆」「拨块」两种，只保留原来的胶囊 —— 车机上还是胶囊最稳，触控区也最清楚\n"
+                    + "· 新增「毛玻璃卡片」：半透冷蓝底 + 左上冰蓝大反射 + 右上紫调反射 + 细颗粒散射 + 冷白亮边，玻璃的散射感出来了，不再是灰扑扑一片黑白\n"
+                    + "· 「磨砂玻璃卡片」保留原样：半透深底 + 顶部一道柔光 + 斜向反光，几乎不带颜色\n"
+                    + "· 两个卡面开关互斥：开了毛玻璃会自动关掉磨砂，反之亦然；都关就是原来的不透明深灰卡\n"
+                    + "· 主按钮柔光不动，说明文案里的内缩量改成实际值 6 像素\n"
+                    + "· 毛玻璃不用实时背景模糊（Android 8.1 不支持，RenderEffect 要 API 31），全部画出来，不跑离屏\n"
+                    + "· 其余功能一个没动。"},
+{"1.9.171", "加了「界面皮肤」—— 开关、卡片、主按钮三样都能换个样子，默认还是原来的。\n"
+                    + "· 开关形态三选：「胶囊」是原来的；「细杆」是一根细横杆 + 压在上面的圆钮，开了杆子从紫到粉、钮外一圈紫光；「拨块」是小圆角方轨道 + 竖条滑块，开了整条轨道从紫到粉渐变\n"
+                    + "· 「磨砂玻璃卡片」：卡片底换成半透明玻璃，上亮下暗 + 顶部一道高光 + 斜向反光，深色桌面上更贴；纯渐变画出来，不用实时模糊，不额外吃性能\n"
+                    + "· 「主按钮柔光」：主按钮外面套两圈紫粉光晕（Android 8.1 画不到视图外面，这圈光是按钮矩形里让出来的，按钮往内让 9 像素），次要按钮不动\n"
+                    + "· 入口在「高级设置」页第二段「界面皮肤」，卡里就有一排预览：三种开关并排摆着，开/关两态一起看，换完当场生效\n"
+                    + "· 三样各管各的，可以只换一个；全切回默认就是原来的样子。开关形态对所有页面（开机启动 / 律动条 / 高级设置）一起生效\n"
+                    + "· 其余功能一个没动。"},
 {"1.9.170", "第一次打开先读免责声明，同意后才进主界面。\n"
                     + "· 新装或清过数据的，首屏是一张全屏声明卡：标题「免责声明」、五条正文（个性化工具 / 不收集账号不上传数据 / 素材来源 / 按现状提供 / 同意即生效），底下「立即退出」「阅读并同意」两颗按钮\n"
                     + "· 点「阅读并同意」会再弹一次「确认同意此协议开始使用本软件？」，选「确定」才写进配置，之后不再重复提示；选「取消」停在这一页\n"
@@ -4050,7 +4456,16 @@ public class MainActivity extends Activity {
         if (TextUtils.isEmpty(pkg)) return null;
         synchronized (apps) {
             for (AppEntry a : apps) {
-                if (pkg.equals(a.pkg)) return a.icon;
+                if (pkg.equals(a.pkg)) {
+                    if (a.icon == null) {
+                        // v1.9.231：切走时把图标放下过，回到这一页再取一次
+                        try {
+                            a.icon = getPackageManager().getApplicationIcon(a.pkg);
+                        } catch (Throwable ignore) {
+                        }
+                    }
+                    return a.icon;
+                }
             }
         }
         return null;
@@ -4671,10 +5086,53 @@ public class MainActivity extends Activity {
         sysToggle.setGravity(Gravity.CENTER);
         sysToggle.setPadding(Ui.px(14), Ui.px(9), Ui.px(14), Ui.px(9));
         sysToggle.setBackground(Ui.pill(0x1A22D3EE, 0x3322D3EE));
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(-2, -2);
-        tlp.topMargin = Ui.px(12);
-        sysToggle.setLayoutParams(tlp);
-        box.addView(sysToggle);
+        sysToggle.setLayoutParams(new LinearLayout.LayoutParams(-2, -2));
+
+        // v1.9.181：调试用 —— 一键把当前筛选里的应用全加进序列（已在序列里的自动跳过）。
+        // 真车调试要验证「一次性拉起一堆应用」的表现，一个个点太慢。
+        final TextView addAll = Ui.text(this, "＋ 全部加入", 17, 0xFFFFFFFF, true);
+        addAll.setGravity(Gravity.CENTER);
+        addAll.setPadding(Ui.px(18), Ui.px(10), Ui.px(18), Ui.px(10));
+        addAll.setBackground(Ui.gradPill(Ui.GRAD_PRIMARY));
+        addAll.setVisibility(View.GONE);
+        // 两种模式都支持：新建模式直接落库回列表；编辑某一步时也直接落库，然后关掉弹层
+        addAll.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                int n = 0;
+                for (AppEntry a : filteredApps()) {
+                    if (cfg.findItem(a.pkg) != null) continue;
+                    Config.Item it = new Config.Item();
+                    it.type = Config.TYPE_APP;
+                    it.pkg = a.pkg;
+                    it.label = a.label;
+                    it.system = a.system;
+                    it.enabled = true;
+                    it.order = cfg.items.size();
+                    cfg.items.add(it);
+                    n++;
+                }
+                if (n == 0) {
+                    toast("当前列表里的应用都已经在序列里了");
+                    return;
+                }
+                reindex();
+                save();
+                toast("已加入 " + n + " 个应用，序列共 " + cfg.items.size() + " 步");
+                if (pickerCb != null) pickerCb = null;
+                closeAllDialogs();
+                showTab(0);
+            }
+        });
+
+        LinearLayout filterRow = Ui.row(this);
+        LinearLayout.LayoutParams frLp = new LinearLayout.LayoutParams(-1, -2);
+        frLp.topMargin = Ui.px(12);
+        filterRow.setLayoutParams(frLp);
+        filterRow.addView(addAll);
+        filterRow.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        filterRow.addView(sysToggle);
+        box.addView(filterRow);
 
         final ScrollView sv = new ScrollView(this);
         sv.setVerticalScrollBarEnabled(false);
@@ -4721,6 +5179,14 @@ public class MainActivity extends Activity {
                     return;
                 }
                 List<AppEntry> fs = filteredApps();
+                int todo = 0;
+                for (AppEntry a : fs) {
+                    if (cfg.findItem(a.pkg) == null) todo++;
+                }
+                addAll.setText(todo > 0 ? ("＋ 全部加入 " + todo) : "已全部在序列");
+                addAll.setAlpha(todo > 0 ? 1f : 0.45f);
+                addAll.setEnabled(todo > 0);
+                addAll.setVisibility(View.VISIBLE);
                 if (fs.isEmpty()) {
                     rows.addView(Ui.text(MainActivity.this, "没有匹配的应用；车机导航/音乐多为系统应用，点上面的胶囊切到「含系统应用」再找。", 17, Ui.TEXT_SUB, false));
                     return;
@@ -5062,7 +5528,7 @@ public class MainActivity extends Activity {
                 save();
             }
         }));
-        c2.addView(toggle("开机打开 WiFi", "Android 8 车机有效，Android 10+ 会被系统限制", cfg.wifiOn, new OnToggle() {
+        c2.addView(toggle("开机打开 WiFi", "车机上有效；系统版本更高的机型会被拦", cfg.wifiOn, new OnToggle() {
             @Override
             public void onToggle(boolean v) {
                 cfg.wifiOn = v;
@@ -5537,6 +6003,55 @@ public class MainActivity extends Activity {
         return Ui.pill(on ? 0x338B5CF6 : 0x10FFFFFF, on ? 0xCC8B5CF6 : 0x1FFFFFFF);
     }
 
+    /** v1.9.183：形态选择 —— 三张带示意图的卡片，替换原来一行三个文字胶囊 */
+    private void waveShapeGroup(LinearLayout parent, int cur, final Dlg.OnIndex cb) {
+        String[] names = {"柱状", "波形带", "峰林"};
+        String[] subs = {"一根根高矮", "发光丝带", "频谱山"};
+        TextView t = Ui.text(this, "形态", 21, Ui.TEXT_SUB, false);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(-2, -2);
+        tlp.topMargin = Ui.px(16);
+        parent.addView(t, tlp);
+        LinearLayout rowC = new LinearLayout(this);
+        rowC.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
+        rlp.topMargin = Ui.px(10);
+        parent.addView(rowC, rlp);
+        final LinearLayout[] cards = new LinearLayout[3];
+        final TextView[] nms = new TextView[3];
+        for (int i = 0; i < 3; i++) {
+            final int idx = i;
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setGravity(Gravity.CENTER);
+            card.setPadding(Ui.px(8), Ui.px(16), Ui.px(8), Ui.px(16));
+            card.setBackground(waveChipBg(i == cur));
+            TextView nm = Ui.text(this, names[i], 22, i == cur ? 0xFFEDE4FF : Ui.TEXT_SUB, true);
+            nm.setGravity(Gravity.CENTER);
+            card.addView(nm, new LinearLayout.LayoutParams(-1, -2));
+            TextView sb = Ui.text(this, subs[i], 17, 0xFF8E8E9C, false);
+            sb.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, -2);
+            slp.topMargin = Ui.px(3);
+            card.addView(sb, slp);
+            final LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+            if (i > 0) lp.leftMargin = Ui.px(12);
+            card.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    for (int k = 0; k < cards.length; k++) {
+                        cards[k].setBackground(waveChipBg(k == idx));
+                        nms[k].setTextColor(k == idx ? 0xFFEDE4FF : Ui.TEXT_SUB);
+                    }
+                    if (cb != null) cb.on(idx);
+                }
+            });
+            Ui.press(card);
+            rowC.addView(card, lp);
+            cards[i] = card;
+            nms[i] = nm;
+        }
+    }
+
     /** 一组胶囊：小标题 + 一行选项，选中那项描紫；点谁就回调谁的下标 */
     private void waveGroup(LinearLayout parent, String title, String[] labels, int cur, final Dlg.OnIndex cb) {
         TextView t = Ui.text(this, title, 21, Ui.TEXT_SUB, false);
@@ -5583,21 +6098,21 @@ public class MainActivity extends Activity {
         // —— 卡片一：总开关 ——
         LinearLayout c1 = Ui.card(this, LinearLayout.VERTICAL);
         page.addView(c1, new LinearLayout.LayoutParams(-1, -2));
-        c1.addView(toggle("底部律动条", "屏幕最下沿一排光条，跟着音乐高低跳；和四周那圈氛围灯互不影响，单独开关。", cfg.musicWave, new OnToggle() {
+        c1.addView(toggle("底部律动条", "屏幕最下沿一排光条，自己按固定节奏起伏；不再读歌曲信息，所以没放歌也在动，和四周那圈氛围灯互不影响，单独开关。", cfg.musicWave, new OnToggle() {
             @Override
             public void onToggle(boolean v) {
                 cfg.musicWave = v;
                 save();
                 MusicWaveOverlay.sync(MainActivity.this);
                 if (v) {
-                    AudioPulse.start(MainActivity.this);
-                    if (MusicWaveOverlay.shown()) {
-                        toast("音乐律动条已开：底部那排条会跟着音乐摆");
+                    // v1.9.207：律动条不再读音乐，也就不再申请录音权限、不再启动音频采集
+                    if (!MusicWaveOverlay.shown()) {
+                        toast("律动条已开，但缺悬浮窗权限 —— 去「高级设置」自检那段给一下");
                     } else {
-                        toast("音乐律动条已开，但缺悬浮窗权限 —— 去「高级设置」自检那段给一下");
+                        toast("律动条已开：底部那排条会自己按节奏起伏");
                     }
                 } else {
-                    toast("音乐律动条已关");
+                    toast("律动条已关");
                 }
             }
         }));
@@ -5619,7 +6134,7 @@ public class MainActivity extends Activity {
         hbox.setOrientation(LinearLayout.VERTICAL);
         hbox.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
         hbox.addView(Ui.text(this, "律动条外观", 30, Ui.TEXT, true));
-        TextView hsub = Ui.text(this, "六样在这一页：贴哪边 / 多宽 / 多高 / 一排排几根 / 每根多粗 / 柱状还是波形带。颜色自动跟当前歌曲封面走，不用手调", 22, 0xFFB9B9C8, false);
+        TextView hsub = Ui.text(this, "六样在这一页：贴哪边 / 多宽 / 多高 / 一排排几根 / 每根多粗 / 柱状还是波形带。节奏是自带的，不再读歌曲；颜色按「我的配色」或「跟着当前歌曲换色」走", 22, 0xFFB9B9C8, false);
         Ui.marginTop(hsub, 6);
         hbox.addView(hsub);
         head.addView(hbox);
@@ -5650,7 +6165,7 @@ public class MainActivity extends Activity {
 
         // v1.9.158：一行说明右边挂「放大查看」，点开是一个大窗口，按当前档位接近真实比例显示
         LinearLayout prow = Ui.row(this);
-        TextView prevNote = Ui.text(this, "预览 · 用演示信号一直在动，没放歌也能调", 17, 0xFF8E8E9C, false);
+        TextView prevNote = Ui.text(this, "预览 · 这里看到的就是桌面那排的节奏，一直在动", 17, 0xFF8E8E9C, false);
         prevNote.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
         prow.addView(prevNote);
         TextView prevBigBtn = Ui.text(this, "放大查看 ›", 17, 0xFFC9B6FF, true);
@@ -5672,7 +6187,7 @@ public class MainActivity extends Activity {
         final int[] THKV = {14, 33, 50};
         final String[] DEN = {"稀疏 · 缝宽", "标准 · 默认", "密排 · 缝窄"};
         final String[] BAR = {"细", "中", "粗"};
-        final String[] SHP = {"柱状 · 一根根", "波形带 · 发光丝带"};
+        final String[] SHP = {"柱状 · 一根根", "波形带 · 发光丝带", "峰林 · 频谱山"};
 
         waveGroup(c2, "贴哪边", POS, cfg.wavePos == 1 ? 1 : 0, new Dlg.OnIndex() {
             @Override
@@ -5714,7 +6229,7 @@ public class MainActivity extends Activity {
                 valW.setText(MusicWaveOverlay.desc(cfg));
             }
         });
-        waveGroup(c2, "形态（柱状 / 波形带）", SHP, cfg.waveShape == 1 ? 1 : 0, new Dlg.OnIndex() {
+        waveShapeGroup(c2, Math.max(0, Math.min(2, cfg.waveShape)), new Dlg.OnIndex() {
             @Override
             public void on(int k) {
                 cfg.waveShape = k;
@@ -5723,7 +6238,17 @@ public class MainActivity extends Activity {
             }
         });
 
-        TextView note = Ui.text(this, "高度三档：低约一成半、中约三分之一、高正好占屏幕一半。波形带是一束发光的丝带线：横向按三种颜色渐变，线下压一层很淡的雾和细竖纹，不填实心色块。颜色跟着当前这首歌的专辑封面走；关掉「跟随专辑封面」就用「我的配色」，都没设才是默认的紫→品红→青。", 19, 0xFF8E8E9C, false);
+        // v1.9.207：这一项不再是「跟音乐的频率」，而是「一排条的层次」——律动本身已经是自带的
+        c2.addView(toggle("频谱层次", "开：每根条按位置各有高低，低频那段最猛，像仪表上的频谱；关：不分层次，整排一起起落，看着更安静。两种都不读歌曲信息", cfg.waveFreq, new OnToggle() {
+            @Override
+            public void onToggle(boolean v) {
+                cfg.waveFreq = v;
+                waveApply();
+                valW.setText(MusicWaveOverlay.desc(cfg));
+            }
+        }));
+
+        TextView note = Ui.text(this, "高度三档：低约一成半、中约三分之一、高正好占屏幕一半。三种形态：柱状是一根根分开的条，整根走青→绿→黄→红的竖向渐变，柱顶压一道细白线，矮条只到青绿、高条才发红；波形带是一束发光丝带，横向三种颜色渐变，线下压一层淡雾和细竖纹；峰林是照 X4 频谱显示器做的一片山形峰群，顶边一道白线、峰顶飘白点。柱状和峰林固定用频谱色，不跟专辑封面；波形带跟专辑封面走。", 19, 0xFF8E8E9C, false);
         LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(-1, -2);
         nlp.topMargin = Ui.px(18);
         note.setLineSpacing(Ui.px(4), 1f);
@@ -6238,8 +6763,8 @@ public class MainActivity extends Activity {
             LinearLayout boxAud = new LinearLayout(this);
             boxAud.setOrientation(LinearLayout.VERTICAL);
             boxAud.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
-            boxAud.addView(Ui.text(this, "播放状态识别", 24, Ui.TEXT, false));
-            TextView subAud = Ui.text(this, "底部条停不下来、暂停了还在跳？点开看它靠什么判断你在放歌", 17, Ui.TEXT_SUB, false);
+            boxAud.addView(Ui.text(this, "氛围灯跟音乐 · 信号自检", 24, Ui.TEXT, false));
+            TextView subAud = Ui.text(this, "只管四周那圈氛围灯（底部律动条已经不读歌曲了）；点开看它靠什么判断在放歌", 17, Ui.TEXT_SUB, false);
             Ui.marginTop(subAud, 4);
             boxAud.addView(subAud);
             rowAud.addView(boxAud);
@@ -6304,7 +6829,7 @@ public class MainActivity extends Activity {
         final String[] DEN = {"稀疏 · 缝宽", "标准 · 默认", "密排 · 缝窄"};
         final String[] BAR = {"细", "中", "粗"};
         // v1.9.152：形态 —— 柱状是一根根分开；波形带是顶部连成一条起伏的曲线、下面整片填充
-        final String[] SHP = {"柱状 · 一根根", "波形带 · 发光丝带"};
+        final String[] SHP = {"柱状 · 一根根", "波形带 · 发光丝带", "峰林 · 频谱山"};
 
         int posCur = cfg.wavePos == 1 ? 1 : 0;
         int lenCur = cfg.waveLen >= 100 ? 2 : (cfg.waveLen >= 80 ? 1 : 0);
@@ -6353,7 +6878,7 @@ public class MainActivity extends Activity {
                 valW.setText(MusicWaveOverlay.desc(cfg));
             }
         });
-        waveGroup(cv, "形态（柱状 / 波形带）", SHP, cfg.waveShape == 1 ? 1 : 0, new Dlg.OnIndex() {
+        waveShapeGroup(cv, Math.max(0, Math.min(2, cfg.waveShape)), new Dlg.OnIndex() {
             @Override
             public void on(int k) {
                 cfg.waveShape = k;
@@ -6419,7 +6944,7 @@ public class MainActivity extends Activity {
         blp2.topMargin = Ui.px(16);
         wrap.addView(big, blp2);
 
-        TextView tip = Ui.text(this, "按当前档位放大；演示信号驱动，没放歌也一直在动。真实那排是全屏宽、贴在屏幕最下沿", 15, 0xFF8E8E9C, false);
+        TextView tip = Ui.text(this, "按当前档位放大；节奏是自带的，一直在动。真实那排是全屏宽、贴在屏幕最下沿", 15, 0xFF8E8E9C, false);
         Ui.marginTop(tip, 10);
         wrap.addView(tip);
 
@@ -6485,6 +7010,19 @@ public class MainActivity extends Activity {
         return Ui.px(34 + (int) (t * 3.0f));
     }
 
+
+    /** 一次关掉所有还开着的弹层（批量加入这种「一次做完一件事」的场景用，
+     *  不然总览弹层会留在屏幕上挡住刚刷新的列表） */
+    private void closeAllDialogs() {
+        List<android.app.Dialog> copy = new ArrayList<>(dialogStack);
+        for (int i = copy.size() - 1; i >= 0; i--) {
+            try {
+                if (copy.get(i).isShowing()) copy.get(i).dismiss();
+            } catch (Exception ignored) {
+            }
+        }
+        dialogStack.clear();
+    }
 
     private void toast(String s) {
         // 弹窗开着的时候挂到弹窗那层，不然气泡被弹窗盖住，用户以为没提示
@@ -7690,6 +8228,11 @@ public class MainActivity extends Activity {
         d.show();
     }
 
+    /** 内置的「直连 ADB」快捷项，不是应用包名，卡片单独渲染 */
+    private static final String QK_ADB = "@adb";
+    /** 防止「进快捷应用页就补一次 ADB 握手」并发重入 */
+    private static boolean quickAdbSyncing = false;
+
     private LinearLayout buildQuickApps() {
         LinearLayout page = page();
 
@@ -7793,18 +8336,106 @@ public class MainActivity extends Activity {
             }
         }
 
-        TextView tip = Ui.text(this, "点卡片直接启动该应用；点右上角 ✕ 解绑。这一页只是快捷入口，不影响「开机启动」里排的序列。",
+        TextView tip = Ui.text(this, "点卡片直接启动该应用（「直连 ADB」那张是重连车机 ADB，不是开软件）；点右上角 ✕ 解绑。"
+                + "这一页只是快捷入口，不影响「开机启动」里排的序列。",
                 18, 0xFF8A8A9B, false);
         Ui.marginTop(tip, 14);
         tip.setLineSpacing(Ui.px(6), 1f);
         c2.addView(tip);
+
+        // 还没连上就顺手补一次握手，连上后把卡片的副标题刷成「已连 · 端口」
+        if (qs.contains(QK_ADB) && !AdbBridge.isConnected() && !quickAdbSyncing) {
+            final MainActivity self = this;
+            quickAdbSyncing = true;
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    Shell.adbReady(self);
+                    quickAdbSyncing = false;
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (currentTab == 2 && AdbBridge.isConnected()) showTab(2);
+                        }
+                    });
+                }
+            }, "adb-quick-sync").start();
+        }
         return page;
+    }
+
+    /** 结束一个应用（pkg 为空 = 全部第三方）；走 am force-stop，不用 root */
+    private void killRunningApps(final String pkg) {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                if (pkg != null) {
+                    String out = Shell.exec(MainActivity.this, "am force-stop " + pkg);
+                    final String msg = out == null
+                            ? "结束失败：" + Shell.adbError()
+                            : "已结束「" + labelOf(pkg) + "」";
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            toast(msg);
+                            refreshMemApps();
+                        }
+                    });
+                    return;
+                }
+                // 全部结束：只动第三方，跳过自己和系统应用
+                int n = 0;
+                try {
+                    MemApps.Detail d = MemApps.read(MainActivity.this);
+                    List<MemApps.Row> all = d.allRows.isEmpty() ? d.rows : d.allRows;
+                    for (MemApps.Row r : all) {
+                        if (r.self) continue;
+                        if (isSysApp(r.pkg)) continue;
+                        if (r.pssKb < 4096) continue;
+                        if (Shell.exec(MainActivity.this, "am force-stop " + r.pkg) != null) n++;
+                    }
+                } catch (Throwable e) {
+                    Logger.e("全部结束失败: " + e);
+                }
+                final long selfMb = trimSelfMemoryMb();
+                final int c = n;
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        String m = c > 0 ? ("已结束 " + c + " 个后台应用") : "没有可结束的应用，或者 ADB 没连上";
+                        if (selfMb > 0) m = m + " · 本机省 " + selfMb + " MB";
+                        toast(m);
+                        refreshMem();
+                        // v1.9.228：不再立刻重建列表——重建这 15 行会把刚回收的内存又吃回来，想看新数据点 ↻
+                    }
+                });
+            }
+        }, "app-kill").start();
+    }
+
+    private boolean isSysApp(String pkg) {
+        try {
+            return (getPackageManager().getApplicationInfo(pkg, 0).flags
+                    & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0;
+        } catch (Throwable e) {
+            return false;
+        }
+    }
+
+    private String labelOf(String pkg) {
+        try {
+            return String.valueOf(getPackageManager().getApplicationLabel(
+                    getPackageManager().getApplicationInfo(pkg, 0)));
+        } catch (Throwable e) {
+            return pkg;
+        }
     }
 
     /** 一张快捷应用卡：左图标 + 右侧名称/包名 + 右上角解绑 */
     private View quickCard(final String pkg) {
-        AppEntry ent = appByPkg(pkg);
-        final String label = ent != null ? ent.label : pkg;
+        final boolean isAdb = QK_ADB.equals(pkg);
+        AppEntry ent = isAdb ? null : appByPkg(pkg);
+        final String label = isAdb ? "直连 ADB" : (ent != null ? ent.label : pkg);
 
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.HORIZONTAL);
@@ -7816,15 +8447,28 @@ public class MainActivity extends Activity {
         card.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                openAppByPkg(pkg, label);
+                if (isAdb) {
+                    reconnectAdb();
+                } else {
+                    openAppByPkg(pkg, label);
+                }
             }
         });
 
-        ImageView iv = new ImageView(this);
-        if (ent != null && ent.icon != null) iv.setImageDrawable(ent.icon);
-        LinearLayout.LayoutParams ivlp = new LinearLayout.LayoutParams(Ui.px(52), Ui.px(52));
-        ivlp.rightMargin = Ui.px(14);
-        card.addView(iv, ivlp);
+        if (isAdb) {
+            TextView ic = Ui.text(this, "⚡", 30, 0xFFB39DFF, true);
+            ic.setGravity(Gravity.CENTER);
+            ic.setBackground(Ui.pill(0x1AB39DFF, 0x4DB39DFF));
+            LinearLayout.LayoutParams ilp2 = new LinearLayout.LayoutParams(Ui.px(52), Ui.px(52));
+            ilp2.rightMargin = Ui.px(14);
+            card.addView(ic, ilp2);
+        } else {
+            ImageView iv = new ImageView(this);
+            if (ent != null && ent.icon != null) iv.setImageDrawable(ent.icon);
+            LinearLayout.LayoutParams ivlp = new LinearLayout.LayoutParams(Ui.px(52), Ui.px(52));
+            ivlp.rightMargin = Ui.px(14);
+            card.addView(iv, ivlp);
+        }
 
         LinearLayout txt = new LinearLayout(this);
         txt.setOrientation(LinearLayout.VERTICAL);
@@ -7833,7 +8477,13 @@ public class MainActivity extends Activity {
         name.setEllipsize(TextUtils.TruncateAt.END);
         txt.addView(name);
 
-        TextView pk = Ui.text(this, pkg, 13, 0xFF9A9AAB, false);
+        String sub = pkg;
+        if (isAdb) {
+            sub = AdbBridge.isConnected()
+                    ? ("已连 · 127.0.0.1:" + AdbBridge.port(this))
+                    : "未连 · 点一下重连";
+        }
+        TextView pk = Ui.text(this, sub, 13, isAdb ? 0xFF9FD8C8 : 0xFF9A9AAB, false);
         pk.setSingleLine(true);
         pk.setEllipsize(TextUtils.TruncateAt.MIDDLE);
         Ui.marginTop(pk, 5);
@@ -7858,6 +8508,53 @@ public class MainActivity extends Activity {
         });
         card.addView(x);
         return card;
+    }
+
+    /** 「直连 ADB」快捷：重新握一次手，连上就能读全机进程；连不上就把人送到工程模式去开 */
+    private void reconnectAdb() {
+        toast("正在连车机 ADB…");
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                AdbBridge.close();
+                final boolean ok = Shell.adbReady(MainActivity.this);
+                final String err = Shell.adbError();
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (ok) {
+                            toast("ADB 连上了，去「内存清理」就能看全机进程");
+                            if (currentTab == 2) showTab(2);
+                        } else {
+                            askOpenEngAdb(err);
+                        }
+                    }
+                });
+            }
+        }, "adb-quick").start();
+    }
+
+    /** 连不上 ADB 时的引导：真车得先去工程模式把 ADB 打开，这里直接把入口递到手上 */
+    private void askOpenEngAdb(String err) {
+        boolean hasEng = isPkgInstalled(HARMAN_ENG_PKG);
+        final Dlg d = Dlg.make(this, "ADB 还没开",
+                "模拟器一开机就带着调试口，车机不一样：真车必须先去工程模式里把 ADB 打开，App 才连得上自己。");
+        d.note((err != null && err.length() > 0 ? err + "\n\n" : "")
+                + "路径：工程模式 → 一路翻到第 20 页 → 点「ADB Enable/Disable」→ 选「启用ADB」。\n"
+                + "开完回到这里点这张卡，会弹一次「允许调试」，点允许，以后就不用再管了。");
+        d.secondary("知道了", null);
+        d.primary(hasEng ? "去工程模式" : "去设置看看", new Dlg.OnAct() {
+            @Override
+            public void on() {
+                d.dismiss();
+                if (isPkgInstalled(HARMAN_ENG_PKG)) {
+                    openVendorComponent(HARMAN_ENG_PKG, HARMAN_ENG_ACT);
+                } else {
+                    openSystemSettings();
+                }
+            }
+        });
+        d.show();
     }
 
     private AppEntry appByPkg(String pkg) {
@@ -8004,11 +8701,62 @@ public class MainActivity extends Activity {
                     return;
                 }
                 List<AppEntry> fs = filteredApps();
+                List<String> bound0 = quickAppPkgs();
+
+                // 置顶一行内置快捷：直连 ADB（不是应用，单独渲染）
+                String key = searchKey == null ? "" : searchKey.toLowerCase();
+                boolean showAdb = key.length() == 0
+                        || "直连adb".contains(key) || "adb".contains(key) || "连接".contains(key);
+                if (showAdb) {
+                    LinearLayout ar = Ui.row(MainActivity.this);
+                    ar.setPadding(Ui.px(6), Ui.px(11), Ui.px(6), Ui.px(11));
+                    TextView aic = Ui.text(MainActivity.this, "⚡", 28, 0xFFB39DFF, true);
+                    aic.setGravity(Gravity.CENTER);
+                    aic.setBackground(Ui.pill(0x1AB39DFF, 0x4DB39DFF));
+                    ar.addView(aic, new LinearLayout.LayoutParams(Ui.px(52), Ui.px(52)));
+                    LinearLayout anb = new LinearLayout(MainActivity.this);
+                    anb.setOrientation(LinearLayout.VERTICAL);
+                    LinearLayout.LayoutParams anlp = new LinearLayout.LayoutParams(0, -2, 1f);
+                    anlp.leftMargin = Ui.px(14);
+                    anb.setLayoutParams(anlp);
+                    anb.addView(Ui.text(MainActivity.this, "直连 ADB", 22, Ui.TEXT, true));
+                    TextView apv = Ui.text(MainActivity.this,
+                            AdbBridge.isConnected() ? "已连接 · 点卡片可重连" : "内置 · 真车先在工程模式开 ADB",
+                            17, Ui.TEXT_SUB, false);                    Ui.marginTop(apv, 3);
+                    anb.addView(apv);
+                    ar.addView(anb);
+
+                    final boolean aBound = bound0.contains(QK_ADB);
+                    TextView atag = Ui.text(MainActivity.this, aBound ? "已绑定 ✓" : "＋ 绑定", 17,
+                            aBound ? Ui.OK : 0xFFFFFFFF, true);
+                    atag.setPadding(Ui.px(16), Ui.px(9), Ui.px(16), Ui.px(9));
+                    atag.setBackground(aBound ? Ui.pill(0x1A34D399, 0x3334D399)
+                            : Ui.gradPill(Ui.GRAD_PRIMARY));
+                    ar.addView(atag);
+                    ar.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            List<String> qs = quickAppPkgs();
+                            if (qs.contains(QK_ADB)) {
+                                qs.remove(QK_ADB);
+                                toast("已解绑「直连 ADB」");
+                            } else {
+                                qs.add(QK_ADB);
+                                toast("已绑定「直连 ADB」");
+                            }
+                            setQuickApps(qs);
+                            if (quickPickerRefresh != null) quickPickerRefresh.run();
+                        }
+                    });
+                    rows.addView(ar, new LinearLayout.LayoutParams(-1, -2));
+                    rows.addView(thinLine());
+                }
+
                 if (fs.isEmpty()) {
                     rows.addView(Ui.text(MainActivity.this, "没有匹配的应用；车机导航 / 音乐多为系统应用，点上面的胶囊切到「含系统应用」再找。", 17, Ui.TEXT_SUB, false));
                     return;
                 }
-                List<String> bound = quickAppPkgs();
+                List<String> bound = bound0;
                 for (AppEntry a : fs) {
                     final AppEntry cur = a;
                     LinearLayout r = Ui.row(MainActivity.this);
@@ -8095,33 +8843,572 @@ public class MainActivity extends Activity {
     // ═════════ M17 · 内存清理：实时占用 / 扫描 / 一键清 / 结果清单 ═════════
 
     /** 三个大号数值块（已用 / 可用 / 总量），字号放大到一眼能看清 */
-    private final TextView[] memStats = new TextView[3];
-    private TextView memPctTx;
+    // 环形总览 / 内存分析 / 工具网格 的即时引用
+    private MemRing memRing;
+    private TextView memRingPct;
+    private TextView memRingSub;
+    private TextView memTotalTx;
+    private TextView memThisTx;
+    /** v1.9.224：内存占用卡最右那块「赤兔自启 · 本机占用」，读自己进程的 PSS */
+    private TextView memSelfTx;
+    private TextView memSelfSubTx;
+    /** v1.9.229：这两张卡平时不挂在页面上，只在工具菜单里弹出来 */
+    private LinearLayout appsCardRef;
+    private LinearLayout spaceCardRef;
+    /** v1.9.225：本机 PSS 走列表同一个来源，免得卡片右边和列表那一行对不上 */
+    private long memSelfPssKb;
+    private TextView memCapTx;
+    private TextView memUsedCell;
+    private TextView memRunCell;
+    private TextView memCandCell;
+    private TextView memCacheCell;
     private TextView memResultTx;
-    private LinearLayout memBar;
+    private TextView memDetailLink;
+    private ToggleView memBootToggle;
+    /** 「当前内存占用」卡：四个水位值 + 逐应用列表 */
+    private TextView memAppUsed;
+    private TextView memAppAvail;
+    private TextView memAppCached;
+    private TextView memAppSwap;
+    private TextView memAppNote;
+    private LinearLayout memAppList;
+    /** v1.9.222：收起时只藏这一块（其它应用的标题 + 行 + 看全部） */
+    private LinearLayout memOthersBox;
+    /** 「运行中的应用」整卡收起：收起时只留标题行，下面的水位/列表全藏起来 */
+    private LinearLayout memAppBody;
+    private TextView memAppFold;
+    private TextView memAppKillAll;
+    private TextView memAppReread;
+    /** 逐应用读取正在跑，避免 3 秒一刷叠了好几层线程 */
+    private volatile boolean memAppsBusy;
+    /** 内存页「运行中的应用」是否展开了全部进程（默认只列前 15 个） */
+    private boolean memShowAll;
+    /** 「应用占用空间」：排序状态 + 一次读到的全量数据（点表头只重排，不重扫） */
+    private LinearLayout appStatList;
+    private TextView appStatNote;
+    private TextView[] appStatHeadCells;
+    private List<AppStats.App> appStatsCache;
+    private int appSortCol = 3;
+    private boolean appSortDesc = true;
+    private boolean appStatsNoPerm;
+    private volatile boolean appStatsBusy;
+    /** 自身缓存目录大小（字节），-1 = 还没算过 */
+    private long cacheSizeBytes = -1;
     /** 最近一次扫描/清理的明细与统计，供「查看明细」用 */
     private List<MemCleaner.Entry> lastMemDetail;
     private MemCleaner.Result lastMemResult;
-    private TextView memDetailLink;
 
-    private LinearLayout statBlock(String label, int idx, int valueColor) {
+    /** MB 显示：过了 1024 就换 GB，免得车机上出现 3932 MB 这种长数字 */
+    private static String fmtMb(long mb) {
+        if (mb >= 1024) return String.format(Locale.US, "%.1f GB", mb / 1024f);
+        return mb + " MB";
+    }
+
+    /**
+     * 环形内存表：底环 + 紫粉渐变进度弧 + 弧头亮点；中心的百分比数字由外层 TextView 叠上去。
+     * 只画一条弧，比进度条一眼有量，也不吃性能（3 秒才 invalidate 一次）。
+     */
+    static class MemRing extends View {
+        private final Paint pBg = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint pArc = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint pDot = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF oval = new RectF();
+        private Shader sweep;
+        private float pct = 0f;
+
+        MemRing(Context c) {
+            super(c);
+            pBg.setStyle(Paint.Style.STROKE);
+            pBg.setStrokeCap(Paint.Cap.ROUND);
+            pBg.setColor(0x2AFFFFFF);
+            pArc.setStyle(Paint.Style.STROKE);
+            pArc.setStrokeCap(Paint.Cap.ROUND);
+            pDot.setStyle(Paint.Style.FILL);
+        }
+
+        void setPct(float v) {
+            pct = Math.max(0f, Math.min(100f, v));
+            invalidate();
+        }
+
+        @Override
+        protected void onSizeChanged(int w, int h, int ow, int oh) {
+            super.onSizeChanged(w, h, ow, oh);
+            // 斜向线性渐变，不用 SweepGradient：环形首尾相接的地方会留一道色差接缝
+            sweep = new LinearGradient(0, 0, 0, h,
+                    new int[]{0xFF7A5BE0, 0xFFA855F7, 0xFFE070A8}, null, Shader.TileMode.CLAMP);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            float sw = Ui.px(13);
+            float pad = sw / 2f + Ui.px(2);
+            oval.set(pad, pad, getWidth() - pad, getHeight() - pad);
+            pBg.setStrokeWidth(sw);
+            pArc.setStrokeWidth(sw);
+            canvas.drawArc(oval, 0, 360, false, pBg);
+            if (pct <= 0f || sweep == null) return;
+            pArc.setShader(sweep);
+            canvas.drawArc(oval, -90, 360 * pct / 100f, false, pArc);
+            // 弧头亮点：外面一圈淡的做辉光，里面一个实心点
+            double ang = Math.toRadians(-90 + 360 * pct / 100f);
+            float r = oval.width() / 2f;
+            float cx = getWidth() / 2f + (float) (r * Math.cos(ang));
+            float cy = getHeight() / 2f + (float) (r * Math.sin(ang));
+            pDot.setColor(0x33FFFFFF);
+            canvas.drawCircle(cx, cy, sw * 1.35f, pDot);
+            pDot.setColor(0xFFFFFFFF);
+            canvas.drawCircle(cx, cy, sw * 0.5f, pDot);
+        }
+    }
+
+    private LinearLayout.LayoutParams spaced(float w) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, w);
+        p.leftMargin = Ui.px(12);
+        return p;
+    }
+
+    /** 分析三格里的一格 */
+    private LinearLayout anaCell(String label, int idx, int color) {
         LinearLayout b = new LinearLayout(this);
         b.setOrientation(LinearLayout.VERTICAL);
         b.setBackground(Ui.bgStroke(0x14FFFFFF, 16, Ui.LINE, 1));
-        b.setPadding(Ui.px(16), Ui.px(12), Ui.px(16), Ui.px(12));
-        b.addView(Ui.text(this, label, 22, 0xFFB9B9C8, false));
-        // 竖屏三块并排时单块内宽只有 180 左右，36 号会把「1553 MB」挤成两行
-        TextView v = Ui.text(this, "-- MB", Ui.portrait ? 28 : 32, valueColor, true);
-        Ui.marginTop(v, 5);
-        b.addView(v);
-        memStats[idx] = v;
+        b.setPadding(Ui.px(16), Ui.px(14), Ui.px(16), Ui.px(14));
+        b.addView(Ui.text(this, label, 20, Ui.TEXT_SUB, false));
+        TextView v = idx == 2 ? Ui.text(this, "待扫描", 22, Ui.TEXT_SUB, true) : Ui.text(this, "--", 26, color, true);
+        LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(-2, -2);
+        vlp.topMargin = Ui.px(7);
+        b.addView(v, vlp);
+        if (idx == 0) memUsedCell = v;
+        else if (idx == 1) memRunCell = v;
+        else memCandCell = v;
         return b;
+    }
+
+    /** 工具网格里的一格：图标 + 名称 + 一行副标题（副标题打了 tag，方便后面改字） */
+    private LinearLayout toolCell(String icon, String label, String sub, int subColor, View.OnClickListener click) {
+        LinearLayout b = new LinearLayout(this);
+        b.setOrientation(LinearLayout.VERTICAL);
+        b.setGravity(Gravity.CENTER_HORIZONTAL);
+        b.setBackground(Ui.bgStroke(0x14FFFFFF, 18, Ui.LINE, 1));
+        b.setPadding(Ui.px(10), Ui.px(14), Ui.px(10), Ui.px(14));
+        TextView ic = Ui.text(this, icon, 26, 0xFFB39DFF, true);
+        ic.setGravity(Gravity.CENTER);
+        b.addView(ic);
+        TextView lb = Ui.text(this, label, 22, Ui.TEXT, true);
+        lb.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams lblLp = new LinearLayout.LayoutParams(-2, -2);
+        lblLp.topMargin = Ui.px(9);
+        b.addView(lb, lblLp);
+        if (sub != null) {
+            TextView s = Ui.text(this, sub, 18, subColor, false);
+            s.setTag("sub");
+            s.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams toolSubLp = new LinearLayout.LayoutParams(-2, -2);
+            toolSubLp.topMargin = Ui.px(5);
+            b.addView(s, toolSubLp);
+        }
+        if (click != null) {
+            b.setOnClickListener(click);
+            Ui.press(b);
+        }
+        return b;
+    }
+
+    /** v1.9.229：把一张整卡提到弹层里看——平时不建、不挂在页面上，点开才建、才去读 */
+    private void showCardSheet(String title, final boolean apps) {
+        if (overlayHost == null) return;
+        LinearLayout built = apps ? appsCardRef : spaceCardRef;
+        if (built == null) {
+            built = apps ? buildMemAppsCard() : buildAppSpaceCard();
+            if (apps) appsCardRef = built;
+            else spaceCardRef = built;
+        }
+        final LinearLayout card = built;
+        final FrameLayout veil = new FrameLayout(this);
+        veil.setBackgroundColor(0xE6101018);
+        veil.setClickable(true);
+        veil.setFocusable(true);
+
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackground(Ui.bgStroke(Ui.DIALOG, 26, Ui.LINE_PURPLE, 1));
+        box.setPadding(Ui.px(24), Ui.px(18), Ui.px(24), Ui.px(16));
+
+        LinearLayout h = Ui.row(this);
+        h.setGravity(Gravity.CENTER_VERTICAL);
+        h.addView(Ui.text(this, title, 30, Ui.TEXT, true), Ui.lpw(1f, -2));
+        TextView close = Ui.text(this, "关闭", 19, 0xFFB39DFF, true);
+        close.setGravity(Gravity.CENTER);
+        close.setPadding(Ui.px(16), Ui.px(6), Ui.px(16), Ui.px(6));
+        close.setBackground(Ui.pill(0x22B39DFF, 0x55B39DFF));
+        close.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                try {
+                    ((android.view.ViewGroup) card.getParent()).removeView(card);
+                } catch (Throwable ignore) {
+                }
+                try {
+                    overlayHost.removeView(veil);
+                } catch (Throwable ignore) {
+                }
+                // v1.9.229：关掉就把明细行拆了，卡壳留着下次复用，行 View 不再占着
+                try {
+                    if (apps) {
+                        if (memAppList != null) memAppList.removeAllViews();
+                        memOthersBox = null;
+                    } else if (appStatsHost != null) {
+                        appStatsHost.removeAllViews();
+                        appStatList = null;
+                    }
+                } catch (Throwable ignore) {
+                }
+                // v1.9.231：关了就把这轮列表占的堆收回来，不然打开一次弹层会一直挂着十几兆
+                new Thread(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            Thread.sleep(250);
+                            Runtime.getRuntime().gc();
+                            System.runFinalization();
+                        } catch (Throwable ignore) {
+                        }
+                        ui.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                if (currentTab == 1) refreshMem();
+                            }
+                        });
+                    }
+                }, "sheet-gc").start();
+                refreshMem();
+            }
+        });
+        Ui.press(close);
+        h.addView(close);
+        box.addView(h);
+        box.addView(Ui.divider(this));
+
+        ScrollView sv = new ScrollView(this);
+        sv.setVerticalScrollBarEnabled(false);
+        sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
+
+        // 同一张卡只能有一个父容器，先摘下来再挂进弹层
+        try {
+            ((android.view.ViewGroup) card.getParent()).removeView(card);
+        } catch (Throwable ignore) {
+        }
+        card.setBackground(null);
+        card.setPadding(0, Ui.px(10), 0, 0);
+        // 弹层外面已经有标题了，卡里那行标题/收起就别重复
+        View ct = card.findViewWithTag("cardtitle");
+        if (ct != null) ct.setVisibility(View.INVISIBLE);
+        View tg = card.findViewWithTag("toggle");
+        if (tg != null) tg.setVisibility(View.GONE);
+        View fd = card.findViewWithTag("fold");
+        if (fd != null) fd.setVisibility(View.GONE);
+        sv.addView(card, new android.widget.FrameLayout.LayoutParams(-1, -2));
+        box.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        int cw = Math.min(Ui.px(960), (int) (Ui.screenW * 0.88f));
+        int chh = (int) (Ui.screenH * 0.9f);
+        FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(cw, chh);
+        cp.gravity = Gravity.CENTER;
+        veil.addView(box, cp);
+        overlayHost.addView(veil, new FrameLayout.LayoutParams(-1, -1));
+
+        if (apps) {
+            // 弹出来就是要看全的，强制展开
+            cfg.memAppsFolded = false;
+            applyMemAppFold();
+            refreshMem();
+            refreshMemApps();
+        } else {
+            appStatsOpen = true;
+            if (appStatToggle != null) appStatToggle.setText("收起");
+            renderAppStatsBody();
+        }
+    }
+
+    /** v1.9.229：第一次点开工具菜单时才建这张「运行中的应用」卡 */
+    private LinearLayout buildMemAppsCard() {
+        LinearLayout cApps = Ui.card(this, LinearLayout.VERTICAL);
+
+        LinearLayout ah = Ui.row(this);
+        ah.setGravity(Gravity.CENTER_VERTICAL);
+        TextView aTitle = Ui.text(this, "运行中的应用", 26, Ui.TEXT, true);
+        aTitle.setTag("cardtitle");
+        ah.addView(aTitle, Ui.lpw(1f, -2));
+
+        memAppReread = Ui.text(this, "↻", 23, 0xFFB39DFF, true);
+        memAppReread.setGravity(Gravity.CENTER);
+        memAppReread.setPadding(Ui.px(18), Ui.px(2), Ui.px(18), Ui.px(2));
+        memAppReread.setBackground(Ui.pill(0x22B39DFF, 0x55B39DFF));
+        LinearLayout.LayoutParams reLp = new LinearLayout.LayoutParams(-2, -2);
+        reLp.leftMargin = Ui.px(6);
+        memAppReread.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                refreshMem();
+                refreshMemApps();
+            }
+        });
+        Ui.press(memAppReread);
+        ah.addView(memAppReread, reLp);
+
+        memAppKillAll = Ui.text(this, "全部结束", 19, 0xFFF87171, true);
+        memAppKillAll.setGravity(Gravity.CENTER);
+        memAppKillAll.setPadding(Ui.px(14), Ui.px(5), Ui.px(14), Ui.px(5));
+        memAppKillAll.setBackground(Ui.pill(0x1AF87171, 0x3DF87171));
+        LinearLayout.LayoutParams kalp = new LinearLayout.LayoutParams(-2, -2);
+        kalp.leftMargin = Ui.px(8);
+        memAppKillAll.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                killRunningApps(null);
+            }
+        });
+        Ui.press(memAppKillAll);
+        ah.addView(memAppKillAll, kalp);
+
+        memAppFold = Ui.text(this, cfg.memAppsFolded ? "展开" : "收起", 19, 0xFFB39DFF, true);
+        memAppFold.setGravity(Gravity.CENTER);
+        memAppFold.setPadding(Ui.px(14), Ui.px(5), Ui.px(14), Ui.px(5));
+        memAppFold.setBackground(Ui.pill(0x22B39DFF, 0x55B39DFF));
+        memAppFold.setTag("fold");
+        LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(-2, -2);
+        flp.leftMargin = Ui.px(8);
+        memAppFold.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                setMemAppFolded(!cfg.memAppsFolded);
+            }
+        });
+        Ui.press(memAppFold);
+        ah.addView(memAppFold, flp);
+
+        cApps.addView(ah);
+
+        memAppBody = new LinearLayout(this);
+        memAppBody.setOrientation(LinearLayout.VERTICAL);
+        memAppBody.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
+        cApps.addView(memAppBody);
+
+        TextView asub = Ui.text(this, "其他应用此刻各吃多少 · 点 ↻ 重读", 21, Ui.TEXT_SUB, false);
+        Ui.marginTop(asub, 6);
+        memAppBody.addView(asub);
+
+        LinearLayout sumRow = Ui.row(this);
+        LinearLayout.LayoutParams sumLp = new LinearLayout.LayoutParams(-1, -2);
+        sumLp.topMargin = Ui.px(14);
+        sumRow.setLayoutParams(sumLp);
+        LinearLayout s1 = memSumCell("已用", 0xFFF472B6);
+        memAppUsed = (TextView) s1.findViewWithTag("v");
+        sumRow.addView(s1, Ui.lpw(1f, -2));
+        LinearLayout s2 = memSumCell("可用", Ui.OK);
+        memAppAvail = (TextView) s2.findViewWithTag("v");
+        sumRow.addView(s2, spaced(1f));
+        LinearLayout s3 = memSumCell("缓存", 0xFF7DD3FC);
+        memAppCached = (TextView) s3.findViewWithTag("v");
+        sumRow.addView(s3, spaced(1f));
+        LinearLayout s4 = memSumCell("交换", 0xFFB39DFF);
+        memAppSwap = (TextView) s4.findViewWithTag("v");
+        sumRow.addView(s4, spaced(1f));
+        memAppBody.addView(sumRow);
+
+        memAppList = new LinearLayout(this);
+        memAppList.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams listLp = new LinearLayout.LayoutParams(-1, -2);
+        listLp.topMargin = Ui.px(10);
+        memAppList.setLayoutParams(listLp);
+        memAppBody.addView(memAppList);
+
+        memAppNote = Ui.text(this, "正在读…", 19, Ui.TEXT_SUB, false);
+        Ui.marginTop(memAppNote, 8);
+        memAppBody.addView(memAppNote);
+
+        applyMemAppFold();
+        return cApps;
+    }
+
+    /** v1.9.229：第一次点开工具菜单时才建这张「应用占用空间」卡 */
+    private LinearLayout buildAppSpaceCard() {
+        LinearLayout cSpace = Ui.card(this, LinearLayout.VERTICAL);
+
+        LinearLayout ch = Ui.row(this);
+        ch.setGravity(Gravity.CENTER_VERTICAL);
+        TextView spTitle = Ui.text(this, "应用占用空间", 26, Ui.TEXT, true);
+        spTitle.setTag("cardtitle");
+        ch.addView(spTitle, Ui.lpw(1f, -2));
+        appStatToggle = Ui.text(this, appStatsOpen ? "收起" : "展开 ›", 19, 0xFFB39DFF, true);
+        appStatToggle.setBackground(Ui.pill(0x22B39DFF, 0x55B39DFF));
+        appStatToggle.setPadding(Ui.px(14), Ui.px(6), Ui.px(14), Ui.px(6));
+        appStatToggle.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                appStatsOpen = !appStatsOpen;
+                if (appStatsOpen) appStatsCache = null;
+                renderAppStatsBody();
+            }
+        });
+        appStatToggle.setTag("toggle");
+        ch.addView(appStatToggle);
+        cSpace.addView(ch);
+
+        appStatSub = Ui.text(this, "", 21, Ui.TEXT_SUB, false);
+        Ui.marginTop(appStatSub, 6);
+        cSpace.addView(appStatSub);
+
+        appStatsHost = new LinearLayout(this);
+        appStatsHost.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams ahLp = new LinearLayout.LayoutParams(-1, -2);
+        ahLp.topMargin = Ui.px(12);
+        appStatsHost.setLayoutParams(ahLp);
+        cSpace.addView(appStatsHost);
+        renderAppStatsBody();
+        return cSpace;
+    }
+
+    /** v1.9.228：常用工具选择框——选一个执行，点完自动关 */
+    private void showMemTools() {
+        if (overlayHost == null) return;
+        final FrameLayout veil = new FrameLayout(this);
+        veil.setBackgroundColor(0xE6000000);
+        veil.setClickable(true);
+        veil.setFocusable(true);
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(Ui.bgStroke(Ui.DIALOG, 26, Ui.LINE_PURPLE, 1));
+        card.setPadding(Ui.px(28), Ui.px(22), Ui.px(28), Ui.px(18));
+
+        card.addView(Ui.text(this, "常用工具", 32, Ui.TEXT, true));
+        TextView sub = Ui.text(this, "选一个直接执行，点完自动关", 20, Ui.TEXT_SUB, false);
+        Ui.marginTop(sub, 6);
+        card.addView(sub);
+        card.addView(Ui.divider(this));
+
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        card.addView(list);
+
+        list.addView(memToolItem(veil, "▣", "运行中的应用", "谁在吃内存，点开才扫一遍", new Runnable() {
+            @Override
+            public void run() {
+                showCardSheet("运行中的应用", true);
+            }
+        }));
+        list.addView(memToolItem(veil, "◍", "应用占用空间", "哪个 App 占盘多，点开才算", new Runnable() {
+            @Override
+            public void run() {
+                showCardSheet("应用占用空间", false);
+            }
+        }));
+        list.addView(memToolItem(veil, "✧", "深度清理", "连清两轮后台 + 清自己的缓存", new Runnable() {
+            @Override
+            public void run() {
+                runDeepClean();
+            }
+        }));
+        list.addView(memToolItem(veil, "◎", "扫描后台", "只看不清，先摆出来给你看", new Runnable() {
+            @Override
+            public void run() {
+                doScanOnly();
+            }
+        }));
+        list.addView(memToolItem(veil, "▤", "本机缓存",
+                cacheSizeBytes < 0 ? "清掉赤兔自启自己的缓存" : ("当前 " + fmtSize(cacheSizeBytes) + "，点一下清掉"),
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        clearOwnCache();
+                    }
+                }));
+        list.addView(memToolItem(veil, "⏱", "启动清理",
+                cfg.memCleanOnBoot ? "现在开着，点一下关掉" : "现在关着，点一下打开", new Runnable() {
+                    @Override
+                    public void run() {
+                        cfg.memCleanOnBoot = !cfg.memCleanOnBoot;
+                        save();
+                        syncBootCells();
+                        if (memBootToggle != null) memBootToggle.setChecked(cfg.memCleanOnBoot);
+                        toast(cfg.memCleanOnBoot ? "开机自动清理已开启" : "开机自动清理已关闭");
+                    }
+                }));
+        list.addView(memToolItem(veil, "☰", "清理记录", "去运行日志翻历史", new Runnable() {
+            @Override
+            public void run() {
+                showTab(4);
+            }
+        }));
+        list.addView(memToolItem(veil, "⚙", "清理设置", "开机清理 " + cfg.memCleanDelaySec + " 秒", new Runnable() {
+            @Override
+            public void run() {
+                scrollToBootCard();
+            }
+        }));
+
+        Button close = Ui.button(this, "关闭", false);
+        close.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                try {
+                    overlayHost.removeView(veil);
+                } catch (Throwable ignore) {
+                }
+            }
+        });
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-1, -2);
+        cl.topMargin = Ui.px(12);
+        card.addView(close, cl);
+
+        int cw = Math.min(Ui.px(760), (int) (Ui.screenW * 0.68f));
+        FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(cw, -2);
+        cp.gravity = Gravity.CENTER;
+        veil.addView(card, cp);
+        overlayHost.addView(veil, new FrameLayout.LayoutParams(-1, -1));
+    }
+
+    /** 选择框里的一行：图标 + 名称/说明 + › */
+    private View memToolItem(final FrameLayout veil, String icon, String title, String desc, final Runnable action) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(Ui.px(8), Ui.px(15), Ui.px(8), Ui.px(15));
+
+        TextView ic = Ui.text(this, icon, 24, 0xFFB39DFF, true);
+        ic.setGravity(Gravity.CENTER);
+        r.addView(ic, new LinearLayout.LayoutParams(Ui.px(54), -2));
+
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+        col.addView(Ui.text(this, title, 23, Ui.TEXT, false));
+        TextView d = Ui.text(this, desc, 18, Ui.TEXT_SUB, false);
+        Ui.marginTop(d, 3);
+        col.addView(d);
+        r.addView(col);
+        r.addView(Ui.text(this, "›", 26, 0xFF8E8E9C, false));
+
+        r.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                try {
+                    overlayHost.removeView(veil);
+                } catch (Throwable ignore) {
+                }
+                action.run();
+            }
+        });
+        Ui.press(r);
+        return r;
     }
 
     private LinearLayout buildMemPage() {
         LinearLayout page = page();
 
-        // ① 占用卡片：百分比超大号 + 三个数值块 + 渐变进度条
+        // ① 环形总览：左侧进度环，右侧累计/本次/可用
         LinearLayout c1 = Ui.cardAccent(this, LinearLayout.VERTICAL);
         page.addView(c1, new LinearLayout.LayoutParams(-1, -2));
 
@@ -8130,60 +9417,179 @@ public class MainActivity extends Activity {
         hl.setOrientation(LinearLayout.VERTICAL);
         hl.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
         hl.addView(Ui.text(this, "内存占用", 30, Ui.TEXT, true));
-        TextView hsub = Ui.text(this, "实时读取车机内存 · 每 3 秒刷新", 24, Ui.TEXT_SUB, false);
-        Ui.marginTop(hsub, 7);
-        hl.addView(hsub);
+        TextView hsub = Ui.text(this, "每 30 秒轻刷一次 · 点 ↻ 立即重读", 22, Ui.TEXT_SUB, false);
+        LinearLayout.LayoutParams hSubLp = new LinearLayout.LayoutParams(-2, -2);
+        hSubLp.topMargin = Ui.px(6);
+        hl.addView(hsub, hSubLp);
         headRow.addView(hl);
-
-        memPctTx = Ui.text(this, "--", 56, Ui.ACCENT, true);
-        headRow.addView(memPctTx);
         c1.addView(headRow);
 
-        LinearLayout stats = Ui.row(this);
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, -2);
-        slp.topMargin = Ui.px(18);
+        LinearLayout body = Ui.row(this);
+        body.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
+        blp.topMargin = Ui.px(18);
+        body.setLayoutParams(blp);
+
+        int dia = Ui.px(176);
+        FrameLayout ringBox = new FrameLayout(this);
+        body.addView(ringBox, new LinearLayout.LayoutParams(dia, dia));
+        memRing = new MemRing(this);
+        ringBox.addView(memRing, new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout ringTxt = new LinearLayout(this);
+        ringTxt.setOrientation(LinearLayout.VERTICAL);
+        ringTxt.setGravity(Gravity.CENTER);
+        ringBox.addView(ringTxt, new FrameLayout.LayoutParams(-1, -1));
+        memRingPct = Ui.text(this, "--", 52, Ui.TEXT, true);
+        memRingPct.setGravity(Gravity.CENTER);
+        ringTxt.addView(memRingPct, new LinearLayout.LayoutParams(-1, -2));
+        memRingSub = Ui.text(this, "已用", 19, Ui.TEXT_SUB, false);
+        memRingSub.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams ringSubLp = new LinearLayout.LayoutParams(-1, -2);
+        ringSubLp.topMargin = Ui.px(8);
+        ringTxt.addView(memRingSub, ringSubLp);
+
+        // v1.9.227：数字改成两列横排、整体居中，卡片中间不再空一大块
+        LinearLayout stats = new LinearLayout(this);
+        stats.setOrientation(LinearLayout.VERTICAL);
+        stats.setGravity(Gravity.CENTER_HORIZONTAL);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(0, -2, 1f);
+        slp.leftMargin = Ui.px(26);
+        slp.rightMargin = Ui.px(6);
         stats.setLayoutParams(slp);
-        LinearLayout b1 = statBlock("已用", 0, Ui.TEXT);
-        LinearLayout b2 = statBlock("可用", 1, Ui.OK);
-        LinearLayout b3 = statBlock("总量", 2, Ui.TEXT_SUB);
-        stats.addView(b1, new LinearLayout.LayoutParams(0, -2, 1f));
-        LinearLayout.LayoutParams b2p = new LinearLayout.LayoutParams(0, -2, 1f);
-        b2p.leftMargin = Ui.px(12);
-        stats.addView(b2, b2p);
-        LinearLayout.LayoutParams b3p = new LinearLayout.LayoutParams(0, -2, 1f);
-        b3p.leftMargin = Ui.px(12);
-        stats.addView(b3, b3p);
-        c1.addView(stats);
 
-        memBar = new LinearLayout(this);
-        memBar.setOrientation(LinearLayout.HORIZONTAL);
-        memBar.setBackground(Ui.bg(0xFF232330, 999));
-        LinearLayout.LayoutParams mbp = new LinearLayout.LayoutParams(-1, Ui.px(18));
-        mbp.topMargin = Ui.px(18);
-        memBar.setLayoutParams(mbp);
-        c1.addView(memBar);
+        LinearLayout statRow = new LinearLayout(this);
+        statRow.setOrientation(LinearLayout.HORIZONTAL);
+        statRow.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
 
-        // ② 一键清理
+        LinearLayout cTotal = new LinearLayout(this);
+        cTotal.setOrientation(LinearLayout.VERTICAL);
+        cTotal.setGravity(Gravity.CENTER_HORIZONTAL);
+        cTotal.addView(Ui.text(this, "累计清理", 19, Ui.TEXT_SUB, false));
+        memTotalTx = Ui.text(this, "0 次", 30, Ui.TEXT, true);
+        Ui.marginTop(memTotalTx, 4);
+        cTotal.addView(memTotalTx);
+        statRow.addView(cTotal, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        LinearLayout cThis = new LinearLayout(this);
+        cThis.setOrientation(LinearLayout.VERTICAL);
+        cThis.setGravity(Gravity.CENTER_HORIZONTAL);
+        cThis.addView(Ui.text(this, "本次清理", 19, Ui.TEXT_SUB, false));
+        memThisTx = Ui.text(this, "0 个", 30, 0xFFB39DFF, true);
+        Ui.marginTop(memThisTx, 4);
+        cThis.addView(memThisTx);
+        statRow.addView(cThis, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        stats.addView(statRow);
+
+        memCapTx = Ui.text(this, "可用 -- · 总量 --", 19, 0xFFB9B9C8, false);
+        memCapTx.setBackground(Ui.pill(0x14FFFFFF, 0x24FFFFFF));
+        memCapTx.setPadding(Ui.px(16), Ui.px(8), Ui.px(16), Ui.px(8));
+        LinearLayout.LayoutParams capLp = new LinearLayout.LayoutParams(-2, -2);
+        capLp.topMargin = Ui.px(16);
+        stats.addView(memCapTx, capLp);
+
+        body.addView(stats);
+
+        // v1.9.224：右边空着太浪费，把「赤兔自启自己此刻占多少」贴到卡片最右
+        LinearLayout selfCard = new LinearLayout(this);
+        selfCard.setOrientation(LinearLayout.VERTICAL);
+        selfCard.setGravity(Gravity.CENTER_HORIZONTAL);
+        selfCard.setBackground(Ui.bgStroke(0x1AB39DFF, 18, 0x40B39DFF, 1));
+        selfCard.setPadding(Ui.px(18), Ui.px(12), Ui.px(18), Ui.px(12));
+        LinearLayout.LayoutParams selfLp = new LinearLayout.LayoutParams(-2, -2);
+        selfLp.leftMargin = Ui.px(20);
+        selfCard.setLayoutParams(selfLp);
+        selfCard.addView(Ui.text(this, "赤兔自启", 18, 0xFF9A9AA8, false));
+        memSelfTx = Ui.text(this, "-- MB", 30, 0xFFB39DFF, true);
+        Ui.marginTop(memSelfTx, 4);
+        selfCard.addView(memSelfTx);
+        TextView selfSubTx = Ui.text(this, "本机占用", 16, 0xFF7A7A8C, false);
+        memSelfSubTx = selfSubTx;
+        Ui.marginTop(selfSubTx, 2);
+        selfCard.addView(selfSubTx);
+        body.addView(selfCard);
+
+        c1.addView(body);
+
+        // ② 内存分析：已用 / 运行进程 / 可清理
         LinearLayout c2 = Ui.card(this, LinearLayout.VERTICAL);
         LinearLayout.LayoutParams c2lp = new LinearLayout.LayoutParams(-1, -2);
         c2lp.topMargin = Ui.px(16);
         page.addView(c2, c2lp);
 
-        c2.addView(Ui.text(this, "一键清理", 30, Ui.TEXT, true));
+        c2.addView(Ui.text(this, "内存分析", 26, Ui.TEXT, true));
+        LinearLayout ana = Ui.row(this);
+        LinearLayout.LayoutParams alap = new LinearLayout.LayoutParams(-1, -2);
+        alap.topMargin = Ui.px(14);
+        ana.setLayoutParams(alap);
+        ana.addView(anaCell("已用内存", 0, Ui.TEXT), Ui.lpw(1f, -2));
+        ana.addView(anaCell("可用内存", 1, Ui.OK), spaced(1f));
+        LinearLayout candCell = anaCell("可清理", 2, Ui.ACCENT);
+        candCell.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                doScanOnly();
+            }
+        });
+        Ui.press(candCell);
+        ana.addView(candCell, spaced(1f));
+        c2.addView(ana);
+
+        // v1.9.229：「运行中的应用」「应用占用空间」两块都收进工具菜单了，
+        // 第一次点开时才 build（buildMemAppsCard / buildAppSpaceCard），平时一个控件都不建
+
+        // ③ 常用工具：六格，点一下直接干活
+        LinearLayout c3 = Ui.card(this, LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams c3lp = new LinearLayout.LayoutParams(-1, -2);
+        c3lp.topMargin = Ui.px(16);
+        page.addView(c3, c3lp);
+
+        c3.addView(Ui.text(this, "常用工具", 26, Ui.TEXT, true));
+        TextView tsub = Ui.text(this, "六个工具收进一个选择框，要用再点开", 21, Ui.TEXT_SUB, false);
+        LinearLayout.LayoutParams toolTipLp = new LinearLayout.LayoutParams(-2, -2);
+        toolTipLp.topMargin = Ui.px(6);
+        c3.addView(tsub, toolTipLp);
+
+        // v1.9.228：六格不再常驻，收进一个选择框（少铺一堆 View，页面也清爽）
+        Button openTools = Ui.button(this, "打开工具菜单", false);
+        openTools.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showMemTools();
+            }
+        });
+        LinearLayout.LayoutParams otLp = new LinearLayout.LayoutParams(-1, -2);
+        otLp.topMargin = Ui.px(14);
+        c3.addView(openTools, otLp);
+
+        // v1.9.223：顺序改成 ①内存占用（环形） ②常用工具 ③内存分析 ④运行中的应用 …
+        page.removeView(c3);
+        c3lp.topMargin = Ui.px(16);
+        page.addView(c3, 1, c3lp);
+        if (c1.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+            ((LinearLayout.LayoutParams) c1.getLayoutParams()).topMargin = 0;
+        }
+
+        // ④ 一键清理
+        LinearLayout c4 = Ui.card(this, LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams c4lp = new LinearLayout.LayoutParams(-1, -2);
+        c4lp.topMargin = Ui.px(16);
+        page.addView(c4, c4lp);
+
+        c4.addView(Ui.text(this, "一键清理", 26, Ui.TEXT, true));
         TextView tip = Ui.text(this, "清理后台应用进程并回收页缓存；已加入开机任务的应用、桌面、当前前台应用会自动跳过，不会被误杀。",
-                24, 0xFFB9B9C8, false);
-        Ui.marginTop(tip, 12);
-        c2.addView(tip);
+                22, 0xFFB9B9C8, false);
+        LinearLayout.LayoutParams tipLp = new LinearLayout.LayoutParams(-1, -2);
+        tipLp.topMargin = Ui.px(10);
+        c4.addView(tip, tipLp);
 
-        memResultTx = Ui.text(this, "● 尚未清理", 24, Ui.TEXT_SUB, false);
-        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
-        rlp.topMargin = Ui.px(18);
-        memResultTx.setLayoutParams(rlp);
-        c2.addView(memResultTx);
+        memResultTx = Ui.text(this, "● 尚未清理", 22, Ui.TEXT_SUB, false);
+        LinearLayout.LayoutParams resLp = new LinearLayout.LayoutParams(-1, -2);
+        resLp.topMargin = Ui.px(14);
+        c4.addView(memResultTx, resLp);
 
-        // 明细入口：扫完/清完才出现，点开就是逐个应用的状态与原因
-        memDetailLink = Ui.text(this, "查看明细 ›", 23, Ui.CYAN, true);
-        Ui.marginTop(memDetailLink, 12);
+        memDetailLink = Ui.text(this, "查看明细 ›", 22, Ui.CYAN, true);
+
         memDetailLink.setVisibility(View.GONE);
         memDetailLink.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -8191,13 +9597,14 @@ public class MainActivity extends Activity {
                 openMemDetail(lastMemDetail, lastMemResult);
             }
         });
-        c2.addView(memDetailLink);
+        LinearLayout.LayoutParams detLp = new LinearLayout.LayoutParams(-2, -2);
+        detLp.topMargin = Ui.px(10);
+        c4.addView(memDetailLink, detLp);
 
-        LinearLayout btns = Ui.row(this);
-        LinearLayout.LayoutParams b1lp = new LinearLayout.LayoutParams(-1, Ui.px(72));
-        b1lp.topMargin = Ui.px(16);
         Button normalBtn = Ui.button(this, "立即清理后台", true);
-        normalBtn.setLayoutParams(b1lp);
+        LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(-1, Ui.px(72));
+        nlp.topMargin = Ui.px(14);
+        normalBtn.setLayoutParams(nlp);
         normalBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -8205,107 +9612,1106 @@ public class MainActivity extends Activity {
                 runClean();
             }
         });
-        btns.addView(normalBtn);
-        c2.addView(btns);
+        c4.addView(normalBtn);
 
-        // 次入口：居中小胶囊，不跟主按钮抢全宽
         LinearLayout scanWrap = Ui.row(this);
         scanWrap.setGravity(Gravity.CENTER);
-        TextView scanBtn = Ui.text(this, "扫描后台明细（只看不清）", 22, Ui.TEXT_SUB, false);
+        TextView scanBtn = Ui.text(this, "扫描后台明细（只看不清）", 21, Ui.TEXT_SUB, false);
         scanBtn.setBackground(Ui.pill(Ui.CARD_2, Ui.LINE));
         scanBtn.setPadding(Ui.px(28), 0, Ui.px(28), 0);
-        scanBtn.setMinHeight(Ui.px(56));
+        scanBtn.setMinimumHeight(Ui.px(56));
         scanBtn.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams scanLp = new LinearLayout.LayoutParams(-2, Ui.px(56));
         scanLp.topMargin = Ui.px(14);
         scanBtn.setLayoutParams(scanLp);
+        scanWrap.addView(scanBtn);
         scanBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 doScanOnly();
             }
         });
-        scanWrap.addView(scanBtn);
-        c2.addView(scanWrap);
+        c4.addView(scanWrap);
 
-        // ③ 自动清理设置
-        LinearLayout c3 = Ui.card(this, LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams c3lp = new LinearLayout.LayoutParams(-1, -2);
-        c3lp.topMargin = Ui.px(16);
-        page.addView(c3, c3lp);
+        // ⑤ 开机自动清理
+        LinearLayout c5 = Ui.card(this, LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams c5lp = new LinearLayout.LayoutParams(-1, -2);
+        c5lp.topMargin = Ui.px(16);
+        page.addView(c5, c5lp);
+        c5.setTag("bootcard");
 
-        c3.addView(Ui.text(this, "开机自动清理", 30, Ui.TEXT, true));
+        c5.addView(Ui.text(this, "开机自动清理", 26, Ui.TEXT, true));
 
         LinearLayout r1 = Ui.row(this);
         LinearLayout.LayoutParams r1lp = new LinearLayout.LayoutParams(-1, -2);
-        r1lp.topMargin = Ui.px(16);
+        r1lp.topMargin = Ui.px(14);
         r1.setLayoutParams(r1lp);
         LinearLayout t1 = new LinearLayout(this);
         t1.setOrientation(LinearLayout.VERTICAL);
         t1.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
         t1.addView(Ui.text(this, "每次开机自动清理一次", 24, Ui.TEXT, false));
-        TextView d1 = Ui.text(this, "在所有启动项拉起完成后执行，避免把刚启动的导航/音乐清掉", 22, 0xFFB9B9C8, false);
-        Ui.marginTop(d1, 6);
-        t1.addView(d1);
+        TextView d1 = Ui.text(this, "在所有启动项拉起完成后执行，避免把刚启动的导航/音乐清掉", 21, 0xFFB9B9C8, false);
+        LinearLayout.LayoutParams d1Lp = new LinearLayout.LayoutParams(-2, -2);
+        d1Lp.topMargin = Ui.px(6);
+        t1.addView(d1, d1Lp);
         r1.addView(t1);
-        ToggleView sw1 = makeToggle(cfg.memCleanOnBoot);
-        sw1.setOnChecked(new ToggleView.OnChecked() {
+        memBootToggle = makeToggle(cfg.memCleanOnBoot);
+        memBootToggle.setOnChecked(new ToggleView.OnChecked() {
             @Override
             public void onChecked(boolean isChecked) {
                 cfg.memCleanOnBoot = isChecked;
                 save();
+                syncBootCells();
                 toast(isChecked ? "开机自动清理已开启" : "开机自动清理已关闭");
             }
         });
-        r1.addView(sw1);
-        c3.addView(r1);
+        r1.addView(memBootToggle);
+        c5.addView(r1);
 
-        c3.addView(Ui.divider(this));
+        c5.addView(Ui.divider(this));
 
-        c3.addView(sliderRow("清理前等待", "所有启动项拉起完成后，再等这么多秒才开始清理（0 ~ 30 秒）", 0, 30, cfg.memCleanDelaySec, "秒", new OnNum() {
+        c5.addView(sliderRow("清理前等待", "启动项都拉起后，再等这几秒才开始清（0 ~ 30 秒）", 0, 30, cfg.memCleanDelaySec, "秒", new OnNum() {
             @Override
             public void onNum(int v) {
                 cfg.memCleanDelaySec = v;
                 save();
+                // 网格那格的副标题也得跟着变，不然拖完滑杆两处数字对不上
+                View c = content == null ? null : content.findViewWithTag("setcell");
+                if (c instanceof ViewGroup) {
+                    View sb = ((ViewGroup) c).findViewWithTag("sub");
+                    if (sb instanceof TextView) ((TextView) sb).setText("开机清理 " + v + " 秒");
+                }
             }
         }));
 
+        // ⑥ 清理白名单：全盘扫描时点名放过哪些应用
+        LinearLayout c6 = Ui.card(this, LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams c6lp = new LinearLayout.LayoutParams(-1, -2);
+        c6lp.topMargin = Ui.px(16);
+        page.addView(c6, c6lp);
+        c6.addView(Ui.text(this, "清理白名单", 26, Ui.TEXT, true));
+
+        LinearLayout wRow = Ui.row(this);
+        wRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams wRowLp = new LinearLayout.LayoutParams(-1, -2);
+        wRowLp.topMargin = Ui.px(12);
+        wRow.setLayoutParams(wRowLp);
+
+        LinearLayout wCol = new LinearLayout(this);
+        wCol.setOrientation(LinearLayout.VERTICAL);
+        wCol.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+        wCol.addView(Ui.text(this, "全盘扫描到也不会动它们", 23, Ui.TEXT, false));
+        TextView wSub = Ui.text(this, "", 21, 0xFFB9B9C8, false);
+        wSub.setTag("whitesub");
+        LinearLayout.LayoutParams wSubLp = new LinearLayout.LayoutParams(-2, -2);
+        wSubLp.topMargin = Ui.px(6);
+        wCol.addView(wSub, wSubLp);
+        wRow.addView(wCol);
+
+        TextView wBtn = Ui.text(this, "管理", 22, 0xFFE9DDFF, true);
+        wBtn.setGravity(Gravity.CENTER);
+        wBtn.setPadding(Ui.px(24), Ui.px(10), Ui.px(24), Ui.px(10));
+        wBtn.setBackground(Ui.bgStroke(0x2EB39DFF, 999, 0x55B39DFF, 1));
+        wBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showWhiteList();
+            }
+        });
+        Ui.press(wBtn);
+        wRow.addView(wBtn);
+        c6.addView(wRow);
+
         // 首次渲染 + 定时刷新
+        MemCleaner.ensureWhiteInit(this);
+        // 老版本把系统件也塞进了白名单，这里剔一次，白名单只剩真正装上的应用
+        MemCleaner.purgeSystemWhite(this);
+        // ensureWhiteInit 写的是另一份 Config，这里重新读一次，界面上才会立刻显示「已保护 N 个」
+        cfg = Config.load(this);
         refreshMem();
-        final Runnable loop = new Runnable() {
+        refreshMemApps();
+        // 应用占用空间：展开着才定时刷，15 秒一次；折叠时一次都不扫
+        appLoopR = new Runnable() {
             @Override
             public void run() {
-                if (currentTab != 1) return;
-                if (memBar == null || memBar.getParent() == null) return;
-                refreshMem();
-                ui.postDelayed(this, 3000);
+                if (currentTab != 1 || screenOff || !appStatsOpen) return;
+                if (appStatList == null || appStatList.getParent() == null) return;
+                refreshAppStats(true);
+                ui.postDelayed(this, 15000);
             }
         };
-        ui.postDelayed(loop, 3000);
+        if (appStatsOpen) ui.postDelayed(appLoopR, 15000);
+        memLoop = new Runnable() {
+            @Override
+            public void run() {
+                if (currentTab != 1 || screenOff) return;
+                if (memRing == null || memRing.getParent() == null) return;
+                // v1.9.228：只刷几个轻量数字（/proc/meminfo + 自己 PSS），
+                // 应用列表不再每 5 秒重读 dumpsys、重建 15 行 View——那才是内存和 CPU 的大头
+                refreshMem();
+                ui.postDelayed(this, 30000);
+            }
+        };
+        ui.postDelayed(memLoop, 30000);
+
+        // v1.9.228：进页面先自我回收一轮，把刚才建页面堆出来的临时对象吐掉，数字不至于虚高
+        if (memRing != null) {
+            memRing.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    new Thread(new Runnable() {
+                        @Override
+                        public void run() {
+                            try {
+                                Runtime.getRuntime().gc();
+                                System.runFinalization();
+                                Thread.sleep(120);
+                                Runtime.getRuntime().gc();
+                            } catch (Throwable ignore) {
+                            }
+                            ui.post(new Runnable() {
+                                @Override
+                                public void run() {
+                                    if (currentTab == 1) refreshMem();
+                                }
+                            });
+                        }
+                    }, "mem-self-gc").start();
+                }
+            }, 3500);
+        }
 
         return page;
+    }
+
+    /** 清理白名单：全盘应用摆一屏，点一行切换「保护中 / 可清理」 */
+    private void showWhiteList() {
+        if (overlayHost == null) return;
+
+        final FrameLayout veil = new FrameLayout(this);
+        veil.setBackgroundColor(0xE6000000);
+        veil.setClickable(true);
+        veil.setFocusable(true);
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(Ui.bgStroke(Ui.DIALOG, 26, Ui.LINE_PURPLE, 1));
+        card.setPadding(Ui.px(30), Ui.px(24), Ui.px(30), Ui.px(20));
+
+        card.addView(Ui.text(this, "清理白名单", 34, Ui.TEXT, true));
+        TextView sub = Ui.text(this, "点一行切换。这里只列你自己装的应用", 20, Ui.TEXT_SUB, false);
+        Ui.marginTop(sub, 6);
+        card.addView(sub);
+        card.addView(Ui.divider(this));
+
+        ScrollView sv = new ScrollView(this);
+        sv.setVerticalScrollBarEnabled(false);
+        sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        sv.addView(list);
+        card.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        List<MemCleaner.Entry> apps = MemCleaner.allApps(this);
+        Set<String> white = cfg.whiteSet();
+        TextView tip = Ui.text(this, "共 " + apps.size() + " 个应用 · 已保护 " + white.size() + " 个", 19, Ui.TEXT_SUB, false);
+        for (MemCleaner.Entry e : apps) {
+            list.addView(whiteRow(e, white.contains(e.pkg), tip, apps.size()));
+        }
+        if (apps.isEmpty()) list.addView(Ui.text(this, "没有可管理的应用", 22, Ui.TEXT_SUB, false));
+
+        card.addView(Ui.divider(this));
+        Ui.marginTop(tip, 10);
+        card.addView(tip);
+
+        Button ok = Ui.button(this, "完成", true);
+        ok.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                try {
+                    overlayHost.removeView(veil);
+                } catch (Throwable ignore) {
+                }
+                refreshMem();
+            }
+        });
+        LinearLayout.LayoutParams okLp = new LinearLayout.LayoutParams(-1, -2);
+        okLp.topMargin = Ui.px(12);
+        card.addView(ok, okLp);
+
+        int cw = Math.min(Ui.px(880), (int) (Ui.screenW * 0.74f));
+        int ch = Math.min(Ui.px(1040), (int) (Ui.screenH * 0.92f));
+        FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(cw, ch);
+        cp.gravity = Gravity.CENTER;
+        veil.addView(card, cp);
+        overlayHost.addView(veil, new FrameLayout.LayoutParams(-1, -1));
+    }
+
+    /** 白名单里的一行：应用名 + 包名，右侧胶囊显示当前状态，点整行切换 */
+    private View whiteRow(final MemCleaner.Entry e, boolean on, final TextView tip, final int total) {
+        LinearLayout r = Ui.row(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(Ui.px(4), Ui.px(11), Ui.px(4), Ui.px(11));
+
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+        col.addView(Ui.text(this, e.label, 23, Ui.TEXT, false));
+        TextView pk = Ui.text(this, e.pkg + (e.system ? " · 系统" : ""), 18, 0xFF8A8A9B, false);
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-2, -2);
+        plp.topMargin = Ui.px(4);
+        col.addView(pk, plp);
+        r.addView(col);
+
+        final TextView pill = Ui.text(this, on ? "保护中" : "可清理", 19, on ? Ui.OK : Ui.TEXT_SUB, true);
+        pill.setGravity(Gravity.CENTER);
+        pill.setPadding(Ui.px(15), Ui.px(7), Ui.px(15), Ui.px(7));
+        pill.setBackground(Ui.pill(on ? 0x1F34D399 : 0x14FFFFFF, on ? 0x5534D399 : 0x22FFFFFF));
+        r.addView(pill);
+
+        r.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Set<String> w = cfg.whiteSet();
+                boolean nowOn = !w.contains(e.pkg);
+                if (nowOn) w.add(e.pkg);
+                else w.remove(e.pkg);
+                StringBuilder sb = new StringBuilder();
+                for (String s : w) {
+                    if (sb.length() > 0) sb.append((char) 44);
+                    sb.append(s);
+                }
+                cfg.cleanWhite = sb.toString();
+                cfg.cleanWhiteInit = true;
+                save();
+                pill.setText(nowOn ? "保护中" : "可清理");
+                pill.setTextColor(nowOn ? Ui.OK : Ui.TEXT_SUB);
+                pill.setBackground(Ui.pill(nowOn ? 0x1F34D399 : 0x14FFFFFF,
+                        nowOn ? 0x5534D399 : 0x22FFFFFF));
+                // 底部计数和主卡片副标题都得跟着变，否则说的和看到的不一致
+                if (tip != null) tip.setText("共 " + total + " 个应用 · 已保护 " + w.size() + " 个");
+                View ws = content == null ? null : content.findViewWithTag("whitesub");
+                if (ws instanceof TextView) {
+                    ((TextView) ws).setText(w.size() > 0
+                            ? ("已保护 " + w.size() + " 个应用，其余全盘照清")
+                            : "白名单是空的，全盘扫到的都会清");
+                }
+            }
+        });
+        Ui.press(r);
+        return r;
+    }
+
+    /** 「清理设置」格：秒数就在本页下面的开机清理卡里，滚过去而不是跳去高级设置 */
+    private void scrollToBootCard() {
+        if (content == null || contentSv == null) return;
+        final View card = content.findViewWithTag("bootcard");
+        if (card == null) return;
+        contentSv.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                contentSv.smoothScrollTo(0, Math.max(0, offsetInScroll(card) - Ui.px(18)));
+            }
+        }, 60);
+    }
+
+    /** 启动清理那格的副标题跟着开关走，避免网格和下面卡片说的不一样 */
+    private void syncBootCells() {
+        if (content == null) return;
+        View bootCell = content.findViewWithTag("bootcell");
+        if (bootCell instanceof ViewGroup) {
+            View sub = ((ViewGroup) bootCell).findViewWithTag("sub");
+            if (sub instanceof TextView) {
+                ((TextView) sub).setText(cfg.memCleanOnBoot ? "已开启" : "已关闭");
+                ((TextView) sub).setTextColor(cfg.memCleanOnBoot ? 0xFF34D399 : Ui.TEXT_SUB);
+            }
+        }
     }
 
     private void refreshMem() {
         try {
             MemCleaner.Stat s = MemCleaner.stat(this);
-            if (memPctTx != null) memPctTx.setText(s.usedPct + "%");
-            if (memStats[0] != null) memStats[0].setText(s.usedMb() + " MB");
-            if (memStats[1] != null) memStats[1].setText(s.availMb + " MB");
-            if (memStats[2] != null) memStats[2].setText(s.totalMb + " MB");
-            if (memBar == null) return;
-            int used = Math.max(2, Math.min(98, s.usedPct));
-            memBar.removeAllViews();
-            View f = new View(this);
-            // 进度条用紫→粉渐变，和主按钮同色系
-            f.setBackground(Ui.grad(new int[]{0xFF7C3AED, 0xFFEC4899}, 999));
-            memBar.addView(f, new LinearLayout.LayoutParams(0, -1, used));
-            View rest = new View(this);
-            rest.setBackgroundColor(0x00000000);
-            memBar.addView(rest, new LinearLayout.LayoutParams(0, -1, 100 - used));
+            if (memRing != null) memRing.setPct(s.usedPct);
+            if (memRingPct != null) memRingPct.setText(s.usedPct + "%");
+            if (memRingSub != null) memRingSub.setText("已用 " + fmtMb(s.usedMb()));
+            if (memTotalTx != null) memTotalTx.setText(cfg.memCleanCount > 0 ? (cfg.memCleanCount + " 次") : "0 次");
+            if (memThisTx != null) memThisTx.setText(cfg.memCleanApps > 0 ? (cfg.memCleanApps + " 个") : "0 个");
+            View ws = content == null ? null : content.findViewWithTag("whitesub");
+            if (ws instanceof TextView) {
+                int wn = cfg.whiteSet().size();
+                ((TextView) ws).setText(wn > 0 ? ("已保护 " + wn + " 个应用，其余全盘照清")
+                        : "白名单是空的，全盘扫到的都会清");
+            }
+            if (memCapTx != null) memCapTx.setText("可用 " + fmtMb(s.availMb) + " · 总量 " + fmtMb(s.totalMb));
+            // v1.9.224：本机（赤兔自启）自己吃多少——优先用列表同一份 PSS，读不到再用自己进程兜底
+            // v1.9.228：改成实时读自己进程（便宜），不再沿用列表里那份可能过时的 PSS
+            if (memSelfTx != null) {
+                long kb = selfPssKb();
+                if (kb <= 0) kb = memSelfPssKb;
+                memSelfTx.setText(fmtMb(kb / 1024));
+                if (memSelfSubTx != null) {
+                    long pkb = selfPrivateKb();
+                    memSelfSubTx.setText(pkb > 0 ? ("本机占用 · 独占 " + fmtMb(pkb / 1024)) : "本机占用");
+                }
+            }
+            if (memUsedCell != null) memUsedCell.setText(fmtMb(s.usedMb()));
+            if (memRunCell != null) memRunCell.setText(fmtMb(s.availMb));
+            if (memCacheCell != null && cacheSizeBytes < 0) {
+                cacheSizeBytes = dirSize(getCacheDir()) + dirSize(getCodeCacheDir());
+                memCacheCell.setText(fmtSize(cacheSizeBytes));
+            }
         } catch (Exception e) {
             Logger.e("刷新内存信息失败: " + e);
         }
+    }
+
+    /** 「当前内存占用」四个小格之一，数值塞在 tag=v 里，刷新时直接取 */
+    private LinearLayout memSumCell(String cap, int color) {
+        LinearLayout b = new LinearLayout(this);
+        b.setOrientation(LinearLayout.VERTICAL);
+        b.setBackground(Ui.bgStroke(0x12FFFFFF, 16, Ui.LINE, 1));
+        b.setPadding(Ui.px(14), Ui.px(10), Ui.px(14), Ui.px(10));
+        b.addView(Ui.text(this, cap, 19, Ui.TEXT_SUB, false));
+        TextView v = Ui.text(this, "--", 24, color, true);
+        v.setTag("v");
+        LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(-2, -2);
+        vlp.topMargin = Ui.px(4);
+        b.addView(v, vlp);
+        return b;
+    }
+
+    /** 逐应用的一行：图标 + 应用名（+进程数）+ 右侧内存值 + 占比细条 */
+    private View memAppRow(MemApps.Row r, long maxKb) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(0, Ui.px(9), 0, Ui.px(9));
+
+        LinearLayout top = Ui.row(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+
+        android.widget.ImageView ic = new android.widget.ImageView(this);
+        int sz = Ui.px(42);
+        LinearLayout.LayoutParams icLp = new LinearLayout.LayoutParams(sz, sz);
+        icLp.rightMargin = Ui.px(14);
+        try {
+            ic.setImageDrawable(getPackageManager().getApplicationIcon(r.pkg));
+        } catch (Throwable ignore) {
+            // 底层进程（zygote、ql_server 之类）没有图标，给个浅色占位，别留空洞
+            ic.setBackground(Ui.pill(0x1AFFFFFF, 0x2EFFFFFF));
+        }
+        top.addView(ic, icLp);
+
+        boolean sys = false;
+        try {
+            sys = (getPackageManager().getApplicationInfo(r.pkg, 0).flags
+                    & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0;
+        } catch (Throwable ignore) {
+        }
+
+        LinearLayout nameCol = new LinearLayout(this);
+        nameCol.setOrientation(LinearLayout.VERTICAL);
+        nameCol.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+        int nameColor = r.self ? 0xFFE9DDFF : (sys ? 0xFFEBC98A : 0xFF8FD8F2);
+        nameCol.addView(Ui.text(this, r.label, 23, nameColor, true));
+        String sub = r.proc == null ? r.pkg : r.proc;
+        if (r.procs > 1) sub = sub + " · " + r.procs + " 个进程";
+        TextView sb = Ui.text(this, sub, 17, 0xFF8A8A9B, false);
+        LinearLayout.LayoutParams sbLp = new LinearLayout.LayoutParams(-2, -2);
+        sbLp.topMargin = Ui.px(3);
+        nameCol.addView(sb, sbLp);
+        top.addView(nameCol);
+
+        boolean has = r.pssKb > 0;
+        int valColor;
+        if (!has) valColor = 0xFF6E6E80;
+        else if (r.self) valColor = 0xFFE9DDFF;
+        else if (r.pssKb >= 102400) valColor = 0xFFF5A97F;
+        else if (r.pssKb >= 51200) valColor = 0xFFC9B8FF;
+        else valColor = 0xFF7DD3FC;
+
+        TextView val = Ui.text(this, has ? fmtMb(r.pssKb / 1024) : "—", 24, valColor, true);
+        top.addView(val);
+
+        // 右边直接给「结束」：走 am force-stop，自己那一行不给按（杀自己会闪退）
+        boolean mine = r.self || getPackageName().equals(r.pkg);
+        TextView end = Ui.text(this, mine ? "自己" : "结束", 17,
+                mine ? 0xFF6E6E80 : 0xFFF87171, true);
+        end.setGravity(Gravity.CENTER);
+        end.setPadding(Ui.px(13), Ui.px(6), Ui.px(13), Ui.px(6));
+        end.setBackground(mine ? Ui.pill(0x0CFFFFFF, 0x1AFFFFFF) : Ui.pill(0x1AF87171, 0x3DF87171));
+        LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(-2, -2);
+        elp.leftMargin = Ui.px(12);
+        if (!mine) {
+            end.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    killRunningApps(r.pkg);
+                }
+            });
+            Ui.press(end);
+        }
+        top.addView(end, elp);
+        box.addView(top);
+
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setBackground(Ui.pill(0x12FFFFFF, 0));
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, Ui.px(6));
+        blp.topMargin = Ui.px(7);
+        blp.leftMargin = Ui.px(56);
+        bar.setLayoutParams(blp);
+        float share = (maxKb <= 0 || !has) ? 0f : Math.max(0.03f, r.pssKb / (float) maxKb);
+        if (share > 1f) share = 1f;
+        if (share > 0f) {
+            View fill = new View(this);
+            fill.setBackground(Ui.pill(r.self ? 0xFFE9DDFF : 0xFF7C5CFF, 0));
+            bar.addView(fill, new LinearLayout.LayoutParams(0, -1, share));
+        }
+        View rest = new View(this);
+        bar.addView(rest, new LinearLayout.LayoutParams(0, -1, Math.max(0.0001f, 1f - share)));
+        box.addView(bar);
+        return box;
+    }
+
+    private boolean adbKicking = false;
+
+    /** 后台连一次本机 ADB，连上就自动重读全机进程（不打扰用户） */
+    private void kickAdb() {
+        if (adbKicking || Shell.channel() != Shell.NONE) return;
+        adbKicking = true;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final boolean ok = Shell.adbReady(MainActivity.this);
+                adbKicking = false;
+                if (ok) {
+                    ui.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            refreshMemApps();
+                        }
+                    });
+                }
+            }
+        }, "adb-kick").start();
+    }
+
+    /** 逐应用内存：后台读一次再回主线程铺行；读不到就照实标「—」，不编数字 */
+    /** 「运行中的应用」收起 / 展开：收起时连「全部结束」「↻」也一起藏掉，只留一行标题 */
+    private void setMemAppFolded(boolean f) {
+        cfg.memAppsFolded = f;
+        save();
+        applyMemAppFold();
+        if (!f) refreshMemApps();
+    }
+
+    private void applyMemAppFold() {
+        boolean f = cfg.memAppsFolded;
+        // v1.9.222：收起只收「其它应用」那一段；本机（赤兔自启）和它下面那排按钮一直留着
+        if (memOthersBox != null) memOthersBox.setVisibility(f ? View.GONE : View.VISIBLE);
+        if (memAppFold != null) memAppFold.setText(f ? "展开" : "收起");
+    }
+
+    private void refreshMemApps() {        if (memAppList == null || memAppList.getParent() == null) return;
+        // 收起状态下不跟着刷，但首次进页面还得读一次，不然本机那框和「展开」都没东西可挂
+        if (cfg.memAppsFolded && memOthersBox != null) return;
+        if (memAppsBusy) return;
+        memAppsBusy = true;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                MemApps.Detail d;
+                try {
+                    d = MemApps.read(MainActivity.this);
+                } catch (Throwable e) {
+                    Logger.e("读逐应用内存失败: " + e);
+                    d = null;
+                }
+                final MemApps.Detail fd = d;
+                ui.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        memAppsBusy = false;
+                        if (fd == null) return;
+                        if (memAppList == null || memAppList.getParent() == null) return;
+                        if (memAppUsed != null) memAppUsed.setText(fmtMb(fd.usedMb));
+                        if (memAppAvail != null) memAppAvail.setText(fmtMb(fd.availMb));
+                        if (memAppCached != null) memAppCached.setText(fmtMb(fd.cachedMb));
+                        if (memAppSwap != null) memAppSwap.setText(fd.swapTotalMb > 0 ? fmtMb(fd.swapUsedMb) : "无");
+
+                        memAppList.removeAllViews();
+                        if (!fd.listed) {
+                            // 只读得到自己：数字单独上色加粗标出来，其余照实说明
+                            long selfKb = 0;
+                            for (MemApps.Row r : fd.rows) if (r.self) selfKb = r.pssKb;
+                            if (memAppNote != null) {
+                                memAppNote.setVisibility(View.VISIBLE);
+                                String v = fmtMb(selfKb / 1024);
+                                String all = "本应用占用 " + v;
+                                android.text.SpannableString ss = new android.text.SpannableString(all);
+                                int st = all.indexOf(v);
+                                if (st >= 0) {
+                                    int en = st + v.length();
+                                    ss.setSpan(new android.text.style.ForegroundColorSpan(0xFF7DD3FC), st, en,
+                                            android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                                    ss.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), st, en,
+                                            android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                                    ss.setSpan(new android.text.style.RelativeSizeSpan(1.18f), st, en,
+                                            android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                                }
+                                memAppNote.setText(ss);
+                            }
+                            // 读不到全机清单：后台自己连本机 ADB，连上就自动重读
+                            boolean connected = Shell.channel() != Shell.NONE;
+                            if (!connected) kickAdb();
+                            TextView b = Ui.text(MainActivity.this,
+                                    connected ? "重连 ADB · 再读一次" : "正在连本机 ADB …", 21, 0xFFE9DDFF, true);
+                            b.setGravity(Gravity.CENTER);
+                            b.setPadding(Ui.px(26), Ui.px(13), Ui.px(26), Ui.px(13));
+                            b.setBackground(Ui.bgStroke(0x2EB39DFF, 999, 0x55B39DFF, 1));
+                            final TextView btn = b;
+                            b.setOnClickListener(new View.OnClickListener() {
+                                @Override
+                                public void onClick(View v) {
+                                    btn.setText("正在连 127.0.0.1:" + AdbBridge.port(MainActivity.this) + " …");
+                                    btn.setEnabled(false);
+                                    AdbBridge.close();
+                                    new Thread(new Runnable() {
+                                        @Override
+                                        public void run() {
+                                            final boolean ok = Shell.adbReady(MainActivity.this);
+                                            final String err = Shell.adbError();
+                                            runOnUiThread(new Runnable() {
+                                                @Override
+                                                public void run() {
+                                                    btn.setEnabled(true);
+                                                    btn.setText("重连 ADB · 再读一次");
+                                                    if (ok) {
+                                                        toast("连上了，开始读全机进程");
+                                                        refreshMemApps();
+                                                    } else {
+                                                        toast(err.length() > 0 ? err : "连不上这台机器的 ADB");
+                                                    }                                                }
+                                            });
+                                        }
+                                    }, "adb-manual").start();
+                                }
+                            });
+                            Ui.press(b);
+                            LinearLayout.LayoutParams blp2 = new LinearLayout.LayoutParams(-2, -2);
+                            blp2.topMargin = Ui.px(14);
+                            memAppList.addView(b, blp2);
+                            {
+                                TextView tip = Ui.text(MainActivity.this,
+                                        "先到车机工程模式里把 ADB 打开。第一次连会弹一次「允许调试」，点允许以后就不用管了。",
+                                        19, Ui.TEXT_SUB, false);
+                                Ui.marginTop(tip, 12);
+                                memAppList.addView(tip);
+                            }
+                            return;
+                        }
+                        if (memAppNote != null) memAppNote.setVisibility(View.VISIBLE);
+                        List<MemApps.Row> show = (memShowAll && fd.allRows.size() > 0) ? fd.allRows : fd.rows;
+                        long maxKb = 0;
+                        for (MemApps.Row r : show) if (r.pssKb > maxKb) maxKb = r.pssKb;
+                        // v1.9.226：本机那行不再在列表里重复，数字只在上面的「内存占用」卡里出现
+                        MemApps.Row selfRow = null;
+                        ArrayList<MemApps.Row> others = new ArrayList<MemApps.Row>();
+                        for (MemApps.Row r : show) {
+                            if (r.self) selfRow = r;
+                            else others.add(r);
+                        }
+                        if (selfRow != null) {
+                            memSelfPssKb = selfRow.pssKb;
+                            if (memSelfTx != null) memSelfTx.setText(fmtMb(selfRow.pssKb / 1024));
+                        }
+                        // 「其它应用」整段装进一个容器，收起时只藏这一块
+                        memOthersBox = new LinearLayout(MainActivity.this);
+                        memOthersBox.setOrientation(LinearLayout.VERTICAL);
+                        if (others.isEmpty() && selfRow == null) {
+                            memOthersBox.addView(Ui.text(MainActivity.this, "没读到正在运行的应用", 21, Ui.TEXT_SUB, false));
+                        } else {
+                            for (MemApps.Row r : others) {
+                                memOthersBox.addView(memAppRow(r, maxKb));
+                                memOthersBox.addView(Ui.divider(MainActivity.this));
+                            }
+                            // 前 15 个之后还有：给一个看全部的入口
+                            if (!memShowAll && fd.allRows.size() > fd.rows.size()) {
+                                TextView more = Ui.text(MainActivity.this,
+                                        "看全部 " + fd.procCount + " 个 ›", 20, 0xFFB39DFF, true);
+                                more.setGravity(Gravity.CENTER);
+                                more.setPadding(0, Ui.px(16), 0, Ui.px(10));
+                                more.setOnClickListener(new View.OnClickListener() {
+                                    @Override
+                                    public void onClick(View v) {
+                                        memShowAll = true;
+                                        refreshMemApps();
+                                    }
+                                });
+                                Ui.press(more);
+                                memOthersBox.addView(more);
+                            }
+                        }
+                        memAppList.addView(memOthersBox);
+                        applyMemAppFold();
+                        if (memAppNote != null) {
+                            if (!fd.listed) {
+                                memAppNote.setText("这台机器只让读本应用自己的内存，其他应用只看得到在不在跑");
+                            } else if (fd.pssSumKb <= 0) {
+                                memAppNote.setText("读到 " + fd.procCount + " 个进程，但读不到各自的内存数值");
+                            } else {
+                                String src = fd.channel == null || fd.channel.length() == 0
+                                        ? "" : " · 走 " + fd.channel;
+                                long totalKb = 0;
+                                for (MemApps.Row r : show) totalKb += r.pssKb;
+                                if (memShowAll) src = src + " · 展开时不自动刷，点 ↻ 重读";
+                                memAppNote.setText("共 " + fd.procCount + " 个进程 · 已列 " + show.size()
+                                        + " 个 = " + fmtMb(totalKb / 1024) + src);
+                            }
+                        }
+                    }
+                });
+            }
+        }, "mem-apps").start();
+    }
+
+    private LinearLayout.LayoutParams colLp() {
+        return new LinearLayout.LayoutParams(Ui.px(150), -2);
+    }
+
+    private TextView appNum(long b, int color) {
+        TextView v = Ui.text(this, fmtSize(b), 18, color, false);
+        v.setGravity(Gravity.END);
+        v.setSingleLine(true);
+        return v;
+    }
+
+    /** 「应用占用空间」的一行：图标 + 名字 + APK/缓存/数据/总占用 四列 */
+    private View appStatRow(AppStats.App a) {
+        return appStatRow(a, false);
+    }
+
+    private View appStatRow(AppStats.App a, boolean self) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, Ui.px(8), 0, Ui.px(8));
+
+        android.widget.ImageView ic = new android.widget.ImageView(this);
+        try {
+            ic.setImageDrawable(getPackageManager().getApplicationIcon(a.pkg));
+        } catch (Throwable ignore) {
+        }
+        row.addView(ic, new LinearLayout.LayoutParams(Ui.px(40), Ui.px(40)));
+
+        LinearLayout nameCol = new LinearLayout(this);
+        nameCol.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(0, -2, 1f);
+        nlp.leftMargin = Ui.px(12);
+        nameCol.setLayoutParams(nlp);
+        TextView nm = Ui.text(this, a.label, 22, Ui.TEXT, false);
+        nm.setSingleLine(true);
+        nm.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        nameCol.addView(nm);
+        TextView pk = Ui.text(this, a.pkg + (a.system ? " · 系统" : "") + (self ? " · 本应用" : ""), 16,
+                self ? 0xFFB39DFF : 0xFF7A7A8C, false);
+        pk.setSingleLine(true);
+        pk.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-2, -2);
+        plp.topMargin = Ui.px(2);
+        nameCol.addView(pk, plp);
+        row.addView(nameCol);
+
+        row.addView(appNum(a.apkBytes, 0xFF7DD3FC), colLp());
+        row.addView(appNum(a.cacheBytes, 0xFFB39DFF), colLp());
+        row.addView(appNum(a.dataBytes, 0xFFF0A868), colLp());
+        row.addView(appNum(a.total(), 0xFFE9DDFF), colLp());
+        return row;
+    }
+
+    private long appStatValue(AppStats.App a) {
+        switch (appSortCol) {
+            case 0:
+                return a.apkBytes;
+            case 1:
+                return a.cacheBytes;
+            case 2:
+                return a.dataBytes;
+            default:
+                return a.total();
+        }
+    }
+
+    /** 空间卡内容：折叠时一个控件都不建（也就不会触发统计），展开时才建表头 + 列表 + 合计 */
+    private void renderAppStatsBody() {
+        if (appStatsHost == null) return;
+        appStatsHost.removeAllViews();
+        appStatHeadCells = null;
+        appStatList = null;
+        appStatNote = null;
+        if (appStatToggle != null) appStatToggle.setText(appStatsOpen ? "收起" : "展开 ›");
+        if (!appStatsOpen) {
+            if (appStatSub != null) appStatSub.setText("点「展开」才统计：平时不算、不扫、不占控件");
+            appStatsCache = null;
+            return;
+        }
+        if (appStatSub != null) appStatSub.setText("APK + 缓存 + 数据 · 点表头换排序 · 15 秒自动刷");
+
+        LinearLayout head = Ui.row(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView rerun = Ui.text(this, "↻", 22, 0xFFB39DFF, true);
+        rerun.setGravity(Gravity.CENTER);
+        rerun.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                appStatsCache = null;
+                refreshAppStats(false);
+            }
+        });
+        head.addView(rerun, new LinearLayout.LayoutParams(Ui.px(52), Ui.px(44)));
+        head.addView(new View(this), Ui.lpw(1f, -2));
+        String[] cols = {"应用", "缓存", "数据", "总占用"};
+        appStatHeadCells = new TextView[4];
+        for (int i = 0; i < 4; i++) {
+            final int col = i;
+            TextView h = Ui.text(this, cols[i], 19, Ui.TEXT_SUB, true);
+            h.setGravity(Gravity.END);
+            h.setPadding(0, Ui.px(4), 0, Ui.px(4));
+            h.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (appSortCol == col) {
+                        appSortDesc = !appSortDesc;
+                    } else {
+                        appSortCol = col;
+                        appSortDesc = true;
+                    }
+                    renderAppStats();
+                }
+            });
+            appStatHeadCells[i] = h;
+            head.addView(h, colLp());
+        }
+        appStatsHost.addView(head);
+
+        appStatList = new LinearLayout(this);
+        appStatList.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams asLp = new LinearLayout.LayoutParams(-1, -2);
+        asLp.topMargin = Ui.px(6);
+        appStatList.setLayoutParams(asLp);
+        appStatsHost.addView(appStatList);
+
+        appStatNote = Ui.text(this, "正在统计…", 19, Ui.TEXT_SUB, false);
+        Ui.marginTop(appStatNote, 8);
+        appStatsHost.addView(appStatNote);
+
+        refreshAppStats(false);
+    }
+
+    private void renderAppStats() {
+        if (appStatList == null) return;
+        if (appStatHeadCells != null) {
+            String[] cols = {"应用", "缓存", "数据", "总占用"};
+            for (int i = 0; i < appStatHeadCells.length; i++) {
+                boolean on = appSortCol == i;
+                appStatHeadCells[i].setText(cols[i] + (on ? (appSortDesc ? " ▼" : " ▲") : ""));
+                appStatHeadCells[i].setTextColor(on ? 0xFFE9DDFF : Ui.TEXT_SUB);
+            }
+        }
+        appStatList.removeAllViews();
+
+        if (appStatsNoPerm) {
+            TextView warn = Ui.text(this, "还没开「使用情况访问权限」，读不到各应用的大小。\nAndroid 8+ 规定只有拿到这个权限，才能查别的应用占了多少空间。",
+                    21, 0xFFB9B9C8, false);
+            appStatList.addView(warn);
+            TextView go = Ui.text(this, "去打开使用情况访问权限 ›", 22, 0xFFE9DDFF, true);
+            go.setBackground(Ui.bgStroke(0x2EB39DFF, 999, 0x55B39DFF, 1));
+            go.setGravity(Gravity.CENTER);
+            go.setPadding(Ui.px(24), Ui.px(12), Ui.px(24), Ui.px(12));
+            LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(-1, -2);
+            glp.topMargin = Ui.px(12);
+            go.setLayoutParams(glp);
+            go.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    try {
+                        startActivity(new android.content.Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS));
+                        toast("找到「赤兔自启」把开关打开");
+                    } catch (Throwable e) {
+                        toast("这台车机没有这个系统页面，可用 adb 授权");
+                    }
+                }
+            });
+            appStatList.addView(go);
+            if (appStatNote != null) appStatNote.setText("权限是一个开关，开一次以后都能读");
+            return;
+        }
+
+        if (appStatsCache == null) {
+            if (appStatNote != null) appStatNote.setText("正在统计各应用占用…");
+            return;
+        }
+
+        java.util.List<AppStats.App> src = new java.util.ArrayList<>();
+        for (AppStats.App a : appStatsCache) if (a.total() > 0) src.add(a);
+        final boolean desc = appSortDesc;
+        java.util.Collections.sort(src, new java.util.Comparator<AppStats.App>() {
+            @Override
+            public int compare(AppStats.App x, AppStats.App y) {
+                long vx = appStatValue(x), vy = appStatValue(y);
+                if (vx == vy) return x.label.compareTo(y.label);
+                if (desc) return vy > vx ? 1 : -1;
+                return vx > vy ? 1 : -1;
+            }
+        });
+        int n = Math.min(15, src.size());
+        // 自己（赤兔自启）固定排第一行，免得体积小一路排到 15 名之外，翻半天找不到
+        AppStats.App self = null;
+        for (AppStats.App a : src) {
+            if (getPackageName().equals(a.pkg)) {
+                self = a;
+                break;
+            }
+        }
+        int shown = 0;
+        if (self != null) {
+            appStatList.addView(appStatRow(self, true));
+            appStatList.addView(Ui.divider(this));
+            shown = 1;
+        }
+        for (int i = 0; i < src.size() && shown < n; i++) {
+            AppStats.App a = src.get(i);
+            if (self != null && a == self) continue;
+            appStatList.addView(appStatRow(a, false));
+            appStatList.addView(Ui.divider(this));
+            shown++;
+        }
+        if (appStatNote != null) {
+            long sum = 0;
+            for (AppStats.App a : src) sum += a.total();
+            appStatNote.setText("共 " + src.size() + " 个应用在占空间 · 合计 " + fmtSize(sum)
+                    + (src.size() > n ? " · 只列前 " + n + " 个" : ""));
+        }
+    }
+
+    /** 应用占用空间：后台扫一遍（很轻），点表头只重排不重扫；silent=true 时是定时静默刷新，不闪「正在统计」 */
+    private void refreshAppStats(final boolean silent) {
+        if (appStatList == null || appStatList.getParent() == null) return;
+        if (appStatsBusy) return;
+        appStatsBusy = true;
+        if (!silent && appStatNote != null) appStatNote.setText("正在统计各应用占用…");
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                boolean acc = AppStats.hasAccess(MainActivity.this);
+                java.util.List<AppStats.App> ls = acc
+                        ? AppStats.list(MainActivity.this)
+                        : new java.util.ArrayList<AppStats.App>();
+                final boolean fa = acc;
+                final java.util.List<AppStats.App> fl = ls;
+                ui.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        appStatsBusy = false;
+                        boolean same = fa == !appStatsNoPerm && sameAppStats(fl, appStatsCache);
+                        appStatsNoPerm = !fa;
+                        appStatsCache = fl;
+                        if (silent && same) return; // 数字没变就不重建，免得列表每 5 秒闪一下
+                        if (silent) keepScroll(new Runnable() {
+                            @Override
+                            public void run() {
+                                renderAppStats();
+                            }
+                        });
+                        else renderAppStats();
+                    }
+                });
+            }
+        }, "app-stats").start();
+    }
+
+    /** 重建列表时把外层滚动位置留住，别把正在看的人弹回顶部 */
+    private void keepScroll(final Runnable r) {
+        int y = 0;
+        View v = appStatList;
+        while (v != null) {
+            if (v instanceof ScrollView) {
+                y = v.getScrollY();
+                break;
+            }
+            if (!(v.getParent() instanceof View)) {
+                v = null;
+                break;
+            }
+            v = (View) v.getParent();
+        }
+        final int fy = y;
+        final View sc = v;
+        r.run();
+        if (sc != null) {
+            sc.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    sc.scrollTo(0, fy);
+                }
+            }, 60);
+        }
+    }
+
+    /** 两次扫的结果是否一模一样（包名 + 三个数值） */
+    private boolean sameAppStats(java.util.List<AppStats.App> a, java.util.List<AppStats.App> b) {
+        if (a == null || b == null) return false;
+        if (a.size() != b.size()) return false;
+        for (int i = 0; i < a.size(); i++) {
+            AppStats.App x = a.get(i);
+            AppStats.App y = b.get(i);
+            if (x == null || y == null) return false;
+            if (!x.pkg.equals(y.pkg)) return false;
+            if (x.apkBytes != y.apkBytes || x.cacheBytes != y.cacheBytes || x.dataBytes != y.dataBytes) return false;
+        }
+        return true;
+    }
+
+    /** 清空目录内容（保留目录本身），返回放掉的字节数 */
+    private long wipeChildren(File dir) {
+        if (dir == null || !dir.exists()) return 0;
+        File[] cs = dir.listFiles();
+        if (cs == null) return 0;
+        long s = 0;
+        for (File c : cs) {
+            long len = dirSize(c);
+            if (wipeTree(c)) s += len;
+        }
+        return s;
+    }
+
+    /** 单格「本机缓存」：只动我们自己的缓存目录，不碰别人的数据 */
+    private void clearOwnCache() {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final long b = wipeChildren(getCacheDir()) + wipeChildren(getCodeCacheDir());
+                ui.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        cacheSizeBytes = -1;
+                        refreshMem();
+                        toast(b > 0 ? "已清 " + fmtSize(b) + " 缓存" : "缓存已经是空的");
+                        if (memThisTx != null && b > 0) memThisTx.setText(fmtSize(b));
+                        Logger.i("清本机缓存：" + fmtSize(b));
+                    }
+                });
+            }
+        }, "mem-cache").start();
+    }
+
+    /** v1.9.226：清理时把自己那部分也收一收——GC 两轮 + 清自己的缓存目录，PSS 能掉一截 */
+    private long trimSelfMemoryMb() {
+        long beforeKb = selfPssKb();
+        try {
+            wipeChildren(getCacheDir());
+            wipeChildren(getCodeCacheDir());
+        } catch (Throwable ignore) {
+        }
+        for (int i = 0; i < 2; i++) {
+            try {
+                Runtime.getRuntime().gc();
+                System.runFinalization();
+            } catch (Throwable ignore) {
+            }
+            try {
+                Thread.sleep(150);
+            } catch (InterruptedException ignore) {
+            }
+        }
+        long afterKb = selfPssKb();
+        if (afterKb > 0) memSelfPssKb = afterKb;
+        cacheSizeBytes = -1;
+        if (beforeKb <= 0 || afterKb <= 0) return 0;
+        long d = (beforeKb - afterKb) / 1024;
+        return d > 0 ? d : 0;
+    }
+
+    /** 只读自己这一个进程的 PSS，便宜，不用走 adb */
+    private long selfPssKb() {
+        try {
+            android.os.Debug.MemoryInfo mi = new android.os.Debug.MemoryInfo();
+            android.os.Debug.getMemoryInfo(mi);
+            return mi.getTotalPss();
+        } catch (Throwable e) {
+            return 0;
+        }
+    }
+
+    /** v1.9.228：自己独占的那部分（私有脏页 + 私有干净页），不含系统共享库 */
+    private long selfPrivateKb() {
+        try {
+            android.os.Debug.MemoryInfo mi = new android.os.Debug.MemoryInfo();
+            android.os.Debug.getMemoryInfo(mi);
+            long a = mi.getTotalPrivateDirty();
+            long b = mi.getTotalPrivateClean();
+            return a + b;
+        } catch (Throwable e) {
+            return 0;
+        }
+    }
+
+    /** 深度清理：连清两轮后台 + 顺手清掉自己的缓存目录 */
+    private void runDeepClean() {
+        if (memResultTx != null) memResultTx.setText("深度清理：第一轮…");
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                MemCleaner.Result r1 = null, r2 = null;
+                try {
+                    r1 = MemCleaner.clean(MainActivity.this, cfg.activeItems());
+                } catch (Exception e) {
+                    Logger.e("深度清理第一轮失败: " + e);
+                }
+                try {
+                    Thread.sleep(900);
+                } catch (InterruptedException ignore) {
+                }
+                final long cbF = wipeChildren(getCacheDir()) + wipeChildren(getCodeCacheDir());
+                try {
+                    r2 = MemCleaner.clean(MainActivity.this, cfg.activeItems());
+                } catch (Exception e) {
+                    Logger.e("深度清理第二轮失败: " + e);
+                }
+                // v1.9.226：本机自己也收一收
+                final long selfMb = trimSelfMemoryMb();
+                final MemCleaner.Result r = r2 != null ? r2 : r1;
+                ui.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        int freed = r == null ? 0 : r.freedMb();
+                        int killed = r == null ? 0 : r.killed;
+                        StringBuilder sb = new StringBuilder("深度清理完成：清掉 ").append(killed).append(" 个");
+                        if (freed > 0) sb.append(" · 释放 ").append(freed).append(" MB");
+                        if (cbF > 0) sb.append(" · 缓存 ").append(fmtSize(cbF));
+                        if (selfMb > 0) sb.append(" · 本机省 ").append(selfMb).append(" MB");
+                        if (memResultTx != null) memResultTx.setText(sb.toString());
+                        Logger.i("深度清理：" + sb);
+                        if (freed > 0) cfg.memCleanedTotalMb += freed;
+                        if (killed > 0) {
+                            cfg.memCleanCount++;
+                            cfg.memCleanApps = killed;
+                        }
+                        if (freed > 0 || killed > 0) save();
+                        cacheSizeBytes = -1;
+                        lastMemDetail = r == null ? null : r.details;
+                        lastMemResult = r;
+                        if (r != null && r.details != null && !r.details.isEmpty() && memDetailLink != null) {
+                            memDetailLink.setText("查看明细：清掉 " + r.killed + " 个 · 跳过 " + r.skipped() + " 个 ›");
+                            memDetailLink.setVisibility(View.VISIBLE);
+                        }
+                        refreshMem();
+                        if (memThisTx != null) memThisTx.setText(killed > 0 ? (killed + " 个") : (freed > 0 ? (freed + " MB") : "0 个"));
+                        if (r != null) showCleanResult(r, r.details);
+                    }
+                });
+            }
+        }, "mem-deep").start();
     }
 
     private void runClean() {
@@ -8315,8 +10721,7 @@ public class MainActivity extends Activity {
                 final MemCleaner.Result r;
                 try {
                     r = MemCleaner.clean(MainActivity.this, cfg.activeItems());
-                } catch (Exception e) {
-                    ui.post(new Runnable() {
+                } catch (Exception e) {                    ui.post(new Runnable() {
                         @Override
                         public void run() {
                             if (memResultTx != null) memResultTx.setText("清理失败：" + e);
@@ -8324,6 +10729,8 @@ public class MainActivity extends Activity {
                     });
                     return;
                 }
+                // v1.9.226：清完别人顺手把自己也收一收
+                final long selfMb = trimSelfMemoryMb();
                 ui.post(new Runnable() {
                     @Override
                     public void run() {
@@ -8335,9 +10742,17 @@ public class MainActivity extends Activity {
                         if (freed >= 1) sb.append(" · 释放 ").append(freed).append(" MB");
                         else if (r.killed > 0) sb.append(" · 释放不明显");
                         else sb.append(" · 没有可清理的后台应用");
+                        if (selfMb > 0) sb.append(" · 本机省 ").append(selfMb).append(" MB");
                         sb.append(" · 可用 ").append(r.availAfterMb).append(" / ").append(r.totalMb).append(" MB");
                         if (memResultTx != null) memResultTx.setText(sb.toString());
-                        Logger.i("内存清理：" + sb + (r.listLimited ? "｜本机读不到运行状态（Android 8+ 限制），按已安装应用下发" : "")
+                        if (freed > 0) cfg.memCleanedTotalMb += freed;
+                        if (r.killed > 0) {
+                            cfg.memCleanCount++;
+                            cfg.memCleanApps = r.killed;
+                        }
+                        if (freed > 0 || r.killed > 0) save();
+                        if (memThisTx != null) memThisTx.setText(r.killed > 0 ? (r.killed + " 个") : (freed > 0 ? (freed + " MB") : "0 个"));
+                        Logger.i("内存清理：" + sb + (r.listLimited ? "｜读不到运行状态，按已安装应用下发" : "")
                                 + (r.note != null && r.note.length() > 0 ? "｜" + r.note : ""));
                         lastMemDetail = r.details;
                         lastMemResult = r;
@@ -8387,8 +10802,9 @@ public class MainActivity extends Activity {
                         lastMemResult = null;
                         if (memResultTx != null) {
                             memResultTx.setText("扫描完成：共 " + list.size() + " 条，可清理 " + cand + " 个，跳过 " + skip + " 个"
-                                    + (limited ? "｜本机读不到运行状态（Android 8+ 限制），按已安装应用估算" : ""));
+                                    + (limited ? "｜读不到运行状态，按已安装应用估算" : ""));
                         }
+                        if (memCandCell != null) memCandCell.setText(cand + " 个");
                         if (memDetailLink != null) {
                             memDetailLink.setText("查看扫描明细（" + list.size() + "）›");
                             memDetailLink.setVisibility(View.VISIBLE);
@@ -9581,5 +11997,7 @@ public class MainActivity extends Activity {
         return sb.toString();
     }
 }
+
+
 
 

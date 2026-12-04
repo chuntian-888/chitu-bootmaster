@@ -39,15 +39,17 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
     private static volatile float pitchTarget = 17f;
     private static volatile float barRatio = 0.30f;
 
-    /** attack：30ms，一冲就到顶 */
-    private static final float TAU_ATTACK = 0.030f;
-    /** release：420ms，慢慢淌下来 */
-    private static final float TAU_RELEASE = 0.420f;
+    /** attack：v1.9.185 从 30ms 放到 45ms，起的时候不那么硬，像被推上去而不是弹上去 */
+    private static final float TAU_ATTACK = 0.045f;
+    /** release：v1.9.185 从 240ms 放到 300ms —— 落得慢半拍，条与条之间才有连贯的余音；
+     *  鼓点的冲击交给 beatEnv 那个包络去给，不再靠硬落 */
+    private static final float TAU_RELEASE = 0.300f;
     /** 光晕追得更慢：时间常数是实条的 3 倍，永远是实条的余晖 */
     private static final float GLOW_LAG = 3.0f;
 
-    /** 同时冲刺上限 */
-    private static final int MAX_SPRINT = 3;
+    /** 同时冲刺上限 —— v1.9.185 直接关掉（0）：随机尖柱是节奏感的头号破坏者，
+     *  一排里忽然冒一根跟音乐无关的高柱，看着就是「乱跳」而不是「跟拍」 */
+    private static final int MAX_SPRINT = 0;
 
     /** 条身渐变：顶端略带透明的白 → 冷白 → 淡蓝 → 半透明蓝灰 */
     private static final int[] BAR_COLORS = {0xFFFFFFFF, 0xFFFFFFFF, 0xFFF7FCFF, 0xFFFFFFFF};
@@ -85,15 +87,27 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
     // —— 每根条的状态（全部在同一个循环里推进）——
     private final float[] baseH = new float[MAX_BARS];
     private final float[] amp = new float[MAX_BARS];
+    /** v1.9.185：每根条的固定个性权重（0.78~1.0）—— 同一段能量在不同条上略高略低，
+     *  一排看过去才像一根一根，而不是整块布一起抽 */
+    private final float[] wgt = new float[MAX_BARS];
+    /** v1.9.185：节拍包络 —— 每来一下鼓点冲到 1，再按 220ms 落回，整排跟着心跳一样起落 */
+    private float beatEnv = 0f;
+    /** v1.9.185：自动增益 —— 车机上真实频谱的幅值常在 0.15~0.3，不放大整排就只有两三成高，
+     *  高低差也跟着被压扁，看着平。这里按当前最高条把整排顶到八成，慢跟随不会带出抖动 */
+    private float agc = 1f;
     private final float[] f1 = new float[MAX_BARS];
     private final float[] f2 = new float[MAX_BARS];
     private final float[] ph1 = new float[MAX_BARS];
     private final float[] ph2 = new float[MAX_BARS];
     private final float[] hgt = new float[MAX_BARS];
+    /** v1.9.180：波形带专用的「瞬态」高度 —— 起 25ms、落 90ms，鼓点一打就冲上去，马上收回来 */
+    private final float[] fast = new float[MAX_BARS];
     private final float[] glow = new float[MAX_BARS];
     private final float[] target = new float[MAX_BARS];
     private final float[] peak = new float[MAX_BARS];
     private final float[] peakHold = new float[MAX_BARS];
+    /** v1.9.182：峰林的峰值点高度（峰顶上方那些慢慢往下掉的白点） */
+    private final float[] mtPeak = new float[MAX_BARS];
     private final float[] nb = new float[MAX_BARS];
     private final float[] hold = new float[MAX_BARS];
     private final float[] cool = new float[MAX_BARS];
@@ -127,8 +141,14 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
     /** v1.9.151：整体填充增益 —— 高档把常态条整体拔高，不然只有零星几根够得着半屏 */
     private static volatile float fillGain = 1f;
 
-    /** v1.9.152：形态 —— 0 柱状（一根根分开）/ 1 波形带（顶部连成一条起伏曲线） */
+    /** v1.9.152：形态 —— 0 柱状（一根根分开）/ 1 波形带（顶部连成一条起伏曲线）/ 2 峰林 */
     private static volatile int shape = 0;
+    /** v1.9.184：音乐频率开关 —— true 按 16 段频谱各跳各的；false 只按整体音量整排起伏 */
+    private static volatile boolean freqOn = true;
+
+    public static void setFreq(boolean on) {
+        freqOn = on;
+    }
 
     /** 波形带的竖向渐变缓存 */
     private Shader bandShader;
@@ -147,6 +167,31 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
     /** 波形带的填充画笔 */
     private final Paint pBand = new Paint(Paint.ANTI_ALIAS_FLAG);
 
+    /* ---------------- v1.9.182：峰林（照 YW9000-X4 那种频谱显示器） ----------------
+     * 画法：连成一片的实心山形峰群（不分离成一根根柱）＋ 竖向频谱色带（底深青 → 亮青
+     * → 绿 → 黄 → 顶红）＋ 顶边一道亮白线 ＋ 峰顶上方飘着的白色小点 ＋ 基线下的淡倒影。
+     * 这一形态的颜色是固定的「频谱色」，不跟专辑封面走 —— 跟过去就变成一条粉色山，
+     * 跟 X4 那种仪表感完全不是一回事。
+     */
+    private final Paint pMt = new Paint(Paint.ANTI_ALIAS_FLAG) {{
+        setStyle(Paint.Style.FILL);
+    }};
+    private final Paint pMtTop = new Paint(Paint.ANTI_ALIAS_FLAG) {{
+        setStyle(Paint.Style.STROKE);
+        setStrokeJoin(Paint.Join.ROUND);
+        setStrokeCap(Paint.Cap.ROUND);
+    }};
+    private final Paint pDot = new Paint(Paint.ANTI_ALIAS_FLAG) {{
+        setStyle(Paint.Style.FILL);
+    }};
+    private Shader shMt, shBaseCyan;
+    /** v1.9.183：柱状每根条用的竖向色带（青→绿→黄→红；跟专辑色时换成专辑色带） */
+    private Shader shBarVert;
+    private static final int[] MT_COLORS = {
+            0xFF084C66, 0xFF0EA5C6, 0xFF22D3EE, 0xFF7DD87A,
+            0xFFFDE047, 0xFFFB923C, 0xFFF43F5E};
+    private static final float[] MT_STOPS = {0f, 0.20f, 0.36f, 0.58f, 0.76f, 0.90f, 1f};
+
     public static void setIdleCap(float v) {
         idleCap = (v < 0.25f) ? 0.25f : (v > 0.90f ? 0.90f : v);
         fillGain = idleCap / 0.30f;
@@ -157,8 +202,8 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
     private final java.util.Random rnd = new java.util.Random();
     private boolean running = false;    private long lastNanos = 0L;
     private float t = 0f;
-    /** v1.9.159：演示信号 —— 预览块与放大窗用它代替真实频谱，没放歌也能看到律动 */
-    private boolean demo = false;
+    /** v1.9.208：自动节奏的段数 —— 从低频到高频铺满一整排，不再问系统要频谱 */
+    private static final int BANDS = 16;
     private float demoBeat = 0f;
 
     public MusicWave(Context c) {
@@ -166,6 +211,8 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
         for (int i = 0; i < MAX_BARS; i++) {
             baseH[i] = 0.040f + rnd.nextFloat() * 0.105f;
             amp[i] = 0.060f + rnd.nextFloat() * 0.130f;
+            wgt[i] = 0.80f + 0.20f * (0.5f + 0.5f * (float) Math.sin(i * 0.19f + 1.3f))
+                    + rnd.nextFloat() * 0.04f;
             f1[i] = 0.58f + rnd.nextFloat() * 0.22f;
             f2[i] = 1.85f + rnd.nextFloat() * 0.35f;
             ph1[i] = i * 0.42f + rnd.nextFloat() * 0.12f;
@@ -216,27 +263,43 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
         invalidate();
     }
 
-    /** v1.9.159：调试用的演示信号开关。预览块/放大窗打开它，没放歌也一直有起伏可看。 */
+    /** v1.9.208：节奏全自动了，不再需要「演示信号」开关；方法留着兼容旧调用，什么都不做。 */
     public void setDemo(boolean on) {
-        demo = on;
-        if (on) quietT = 0f;
         invalidate();
     }
 
-    /** 演示频谱：16 段，低频高、高频低，外面套一层约 2.4 秒一拍的能量包络 */
+    /**
+     * v1.9.211：律动条自带节奏 —— 拍子驱动，起伏拉到最大。
+     * 上一版是三层正弦叠加，均值只有两三成，做成贴底细带就还是一根平线（用户原话「波动都是很大的」）。
+     * 现在改成「鼓点逻辑」：
+     * ① 0.62 秒一拍；拍头瞬间满格，随后按平方快速落回，光看就知道在打拍子；
+     * ② 高频段比低频段晚 75ms，整排是从左往右被推过去的，不是一起抬一起落；
+     * ③ 谷底不归零（留一两成）并带段内小颤，拍与拍之间不会僵成一条直线。
+     * 幅度范围约 12% ~ 100%，峰谷差足够大，低档高度也看得出明显起伏。
+     */
     private float demoBand(int b) {
-        int cnt = AudioPulse.BAND_COUNT;
+        int cnt = BANDS;
         float u = cnt <= 1 ? 0f : b / (float) (cnt - 1);
-        float env = 0.52f + 0.48f * (float) Math.sin(t * 2.4f) * (float) Math.sin(t * 2.4f);
-        float a = 0.52f * (float) Math.sin(t * 2.9f + b * 0.62f)
-                + 0.31f * (float) Math.sin(t * 5.1f + b * 1.17f)
-                + 0.17f * (float) Math.sin(t * 0.9f - b * 0.28f);
-        float e = (0.58f + 0.42f * a) * (0.36f + 0.64f * env) * (0.92f - 0.34f * u);
+        // ① 拍子：奇数段自己也会错开半个拍子，整排不是一根整条在上下，而是一根根各自跳
+        float period = 0.62f;
+        float ph = (t - u * 0.12f + b * 0.19f) / period;
+        ph = ph - (float) Math.floor(ph);
+        float punch = (float) Math.pow(1f - ph, 1.5f);   // 拍头 1 → 拍尾 0
+        // ② 段内小颤：16 段不完全同相，高低错落
+        float wob = 0.5f + 0.5f * (float) Math.sin(t * 7.3f + b * 2.4f)
+                + 0.35f * (float) Math.sin(t * 3.1f + b * 1.1f);
+        if (wob < 0f) wob = 0f;
+        if (wob > 1f) wob = 1f;
+        float floor = 0.10f + 0.22f * wob;
+        // ③ 低频略高、高频略低
+        float tilt = 1.00f - 0.22f * u;
+        float e = (floor + punch * 0.76f) * tilt;
         return e < 0f ? 0f : (e > 1f ? 1f : e);
     }
 
-    /** v1.9.152：形态切换 —— 0 柱状 / 1 波形带 */    public void setShape(int s) {
-        shape = (s == 1) ? 1 : 0;
+    /** v1.9.152：形态切换 —— 0 柱状 / 1 波形带 / 2 峰林（v1.9.182） */
+    public void setShape(int s) {
+        shape = (s == 2) ? 2 : ((s == 1) ? 1 : 0);
         buildShaders();
         invalidate();
     }
@@ -255,6 +318,17 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
     }
 
     private void buildShaders() {
+        // v1.9.182：峰林的色带与青色基线 —— 放在最前面，不吃下面 palette 分支的 return
+        if (h > 0 && blockW > 0) {
+            shMt = new LinearGradient(0, h, 0, h * 0.45f,
+                    MT_COLORS, MT_STOPS, Shader.TileMode.CLAMP);
+            shBaseCyan = new LinearGradient(0, 0, blockW, 0,
+                    new int[]{0x000FF1FF, 0xCC22D3EE, 0xFF67E8F9, 0xCC22D3EE, 0x000FF1FF},
+                    new float[]{0f, 0.06f, 0.5f, 0.94f, 1f}, Shader.TileMode.CLAMP);
+            // 柱状默认也走频谱色带，但色带压得更扁（柱一般没峰林高，压扁才走得到黄红）
+            shBarVert = new LinearGradient(0, h, 0, h * 0.55f,
+                    MT_COLORS, MT_STOPS, Shader.TileMode.CLAMP);
+        }
         // v1.9.157：波形带的两个渐变 —— 线是横向三色（跟随「我的配色」；开了跟随专辑封面时
         // 这三色就是当前歌曲封面取出来的色），雾是竖向从线下往上淡出。
         // 封面色常常偏暗偏灰，直接拿来画丝带会发闷，所以三色都先过一遍 glowUp 拉到发光亮度。
@@ -273,12 +347,15 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
 
         int[] pal = palette;
         if (pal != null && pal.length >= 3) {
-            // —— 彩色态：条身不再用垂直渐变，每根条按横向位置取三色之一 ——
+            // —— 彩色态：每根条按横向位置取三色之一 ——
             shBar = null;
             for (int i = 0; i < MAX_BARS; i++) {
                 float pos = (n <= 1) ? 0.5f : i / (float) (n - 1);
                 barCol[i] = lerp3(pal, pos);
             }
+            // v1.9.183：柱状固定用频谱色带（跟峰林一致），不再按专辑色——
+            // 封面色经常是浅灰/白，拿来画柱子就是一整排白条，跟旁边完全不是一套。
+            // 专辑色只留给波形带那条丝带。
             // 基线跟着配色走，但掺一点白保住那条「亮芯」，不然整条会显得发闷
             int e0 = blend(pal[0], 0xFFFFFFFF, 0.42f);
             int e1 = blend(pal[1], 0xFFFFFFFF, 0.42f);
@@ -386,15 +463,15 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
     /** 全幅统一推进：所有条、光晕、冷却、限流都在这一个函数里 */
     private void step(float dt) {
         t += dt;
-        boolean playing = AudioPulse.musicPlaying || demo;
+        // v1.9.207：律动条不再读音乐节奏。
+        // 车机上这套信号（通知使用权 / 播放器上报 / 系统标记 / 录音频谱）大概率读不出来，
+        // 读不出来就整排隐身、或按错的拍子乱跳，反而是一堆说不清的 bug。
+        // 现在改成自带节奏：全部走本地合成信号，不判断有没有歌，一直可见、一直起落。
+        boolean playing = true;
 
-        // 没歌就整块隐身。放歌 → 立刻可见；没歌连续 0.30s → 可见度降到 0
-        if (playing) {
-            quietT = 0f;
-        } else {
-            quietT += dt;
-        }
-        boolean gate = playing || quietT < 0.30f;
+        // v1.9.207：不再判断「有没有歌」，律动条一直可见（quietT 那套隐身逻辑留着不走）
+        quietT = 0f;
+        boolean gate = playing;
         float visT = gate ? 1f : 0f;
         float kV = 1f - (float) Math.exp(-dt / (visT > vis ? 0.14f : 0.16f));
         vis += (visT - vis) * kV;
@@ -407,12 +484,30 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
 
         // 整体能量（16 段平均），做慢跟随，给基线和底光一点呼吸
         float sum = 0f;
-        for (int b = 0; b < AudioPulse.BAND_COUNT; b++) {
-            float e = demo ? demoBand(b) : AudioPulse.bands[b];
+        for (int b = 0; b < BANDS; b++) {
+            float e = demoBand(b);
             sum += (e > 1f ? 1f : (e < 0f ? 0f : e));
         }
-        float avg = sum / AudioPulse.BAND_COUNT;
+        float avg = sum / BANDS;
         avgEn += (avg - avgEn) * (1f - (float) Math.exp(-dt / 0.18f));
+        // v1.9.185：节拍包络 —— 鼓点一到冲到顶，再按 220ms 落回。整排跟着这个包络一起起落，
+        // 才是「打拍子」；以前是每条各自抽一下，看着就是乱
+        // v1.9.207：自动节奏没有真鼓点，就拿低频段的突跳顶替，照样有拍子
+        float d0 = demoBand(0);
+        demoBeat = d0 > 0.60f ? Math.min(1f, (d0 - 0.60f) * 2.2f) : 0f;
+        float bt = demoBeat;
+        beatEnv -= dt / 0.22f;
+        if (beatEnv < 0f) beatEnv = 0f;
+        if (bt > beatEnv) beatEnv = bt;
+
+        // v1.9.185：自动增益 —— 拿当前最高的那根做参考，把整排顶到八成长。
+        // 250ms 的慢跟随：只跟段落的整体响度，不跟着单根条的瞬间起落抖
+        float top = 0.02f;
+        for (int i = 0; i < n; i++) if (hgt[i] > top) top = hgt[i];
+        float agcT = 0.72f / top;
+        if (agcT < 1f) agcT = 1f;
+        if (agcT > 2.80f) agcT = 2.80f;
+        agc += (agcT - agc) * (1f - (float) Math.exp(-dt / 0.25f));
         // 邻条次峰按 0.28s 的时间常数退下去
         float nbK = (float) Math.exp(-dt / 0.28f);
         for (int i = 0; i < n; i++) nb[i] *= nbK;
@@ -427,15 +522,17 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
         float pScale = 80f / (float) n;
 
         for (int i = 0; i < n; i++) {
+            // v1.9.215：按用户要求，节奏套回第一版律动条那一套 ——「随机基线 + 两条正弦」，
+            // 每根条各有自己的频率和相位（f1/f2/ph1/ph2 在构造里就随机分配好了），
+            // 所以整屏是满铺的、一根一根各自起伏，而不是一整排同起同落。
+            // fillGain 跟着高度档位走（idleCap/0.30），幅度直接铺满容器。
             float en = energyFor(i);
-
-            // —— 常态：两条不同频率的正弦叠出来的呼吸 ——
             float br = amp[i] * (0.62f * (float) Math.sin(t * f1[i] * 6.283f + ph1[i])
                     + 0.38f * (float) Math.sin(t * f2[i] * 6.283f + ph2[i]));
             float idle = (baseH[i] + br) * fillGain;
             if (nb[i] * fillGain > idle) idle = nb[i] * fillGain;
-            if (idle < 0.012f * fillGain) idle = 0.012f * fillGain;
-            if (idle > idleCap) idle = idleCap;
+            if (idle < 0.012f) idle = 0.012f;
+            if (idle > idleCap * 1.12f) idle = idleCap * 1.12f;
             if (!gate) idle = 0f;
 
             if (sprint[i]) {
@@ -455,13 +552,14 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
             } else {
                 target[i] = idle;
                 if (cool[i] > 0f) cool[i] -= dt;
-                if (playing && cool[i] <= 0f && active < MAX_SPRINT && hgt[i] < idleCap) {
-                    float p = (0.0015f + en * 0.0055f) * pScale * dt * 60f;
+                // v1.9.180：冲刺收得很紧 —— 只有这一段的能量确实很足时才偶发一次，
+                // 免得一排随机尖柱盖掉真正的节奏
+                if (freqOn && playing && en > 0.62f && cool[i] <= 0f && active < MAX_SPRINT && hgt[i] < idleCap) {
+                    float p = (en - 0.62f) * 0.06f * pScale * dt * 60f;
                     if (rnd.nextFloat() < p) {
                         sprint[i] = true;
                         locked[i] = false;
-                        // v1.9.151：冲刺要比常态高一截，否则高档常态已经 0.85，冲上去看不出来
-                        peak[i] = idleCap + 0.12f + rnd.nextFloat() * (0.99f - idleCap - 0.12f);
+                        peak[i] = Math.min(0.99f, idleCap + 0.10f + en * 0.30f);
                         active++;
                         if (i > 0) nb[i - 1] = Math.max(nb[i - 1], peak[i] * 0.42f);
                         if (i < n - 1) nb[i + 1] = Math.max(nb[i + 1], peak[i] * 0.42f);
@@ -471,10 +569,19 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
 
             // —— 一阶跟随：上升 30ms、下落 420ms ——
             boolean rise = target[i] > hgt[i];
-            float tau = rise ? TAU_ATTACK : TAU_RELEASE;
+            // v1.9.185：右边落得比左边慢一点（0.82~1.27 倍）—— 能量看着是从左往右淌过去的，
+            // 不再整排同一瞬间一起塌下来
+            float pos = (n > 1) ? i / (float) (n - 1) : 0f;
+            float tau = rise ? TAU_ATTACK : TAU_RELEASE * (0.82f + 0.45f * pos);
             float k = 1f - (float) Math.exp(-dt / tau);
             hgt[i] += (target[i] - hgt[i]) * k;
             if (hgt[i] < 0.010f) hgt[i] = 0.010f;
+
+            // v1.9.180：波形带的瞬态 —— 落得快才看得出「一下一下」的节奏
+            // v1.9.185：落的时间常数从 85ms 放到 120ms，丝带不再抖成锯齿，起伏连成一条线
+            float tauF = en > fast[i] ? 0.028f : 0.120f;
+            fast[i] += (en - fast[i]) * (1f - (float) Math.exp(-dt / tauF));
+            if (!gate) fast[i] *= 0.86f;
 
             // —— 光晕：落后实条半个拍子 ——
             float tauG = tau * GLOW_LAG;
@@ -488,16 +595,50 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
                 peakHold[i] -= dt * 0.42f;
                 if (peakHold[i] < hgt[i]) peakHold[i] = hgt[i];
             }
+
+            // v1.9.182：峰林的峰值点 —— 掉得比残影慢，看着像一颗颗慢慢飘下来
+            if (mtPeak[i] < hgt[i]) {
+                mtPeak[i] = hgt[i];
+            } else {
+                mtPeak[i] -= dt * 0.16f;
+                if (mtPeak[i] < hgt[i]) mtPeak[i] = hgt[i];
+            }
         }
     }
 
     /** 第 i 根条对应的能量：16 段按对数铺开，两者对数域同构，直接按比例取 */
     private float energyFor(int i) {
         float pos = i / (float) Math.max(1, n - 1);
-        int band = Math.round(pos * (AudioPulse.BAND_COUNT - 1));
-        if (band < 0) band = 0;
-        if (band >= AudioPulse.BAND_COUNT) band = AudioPulse.BAND_COUNT - 1;
-        float e = demo ? demoBand(band) : AudioPulse.bands[band];
+        float fp = pos * (BANDS - 1);
+        int b0 = (int) Math.floor(fp);
+        if (b0 < 0) b0 = 0;
+        if (b0 > BANDS - 1) b0 = BANDS - 1;
+        int b1 = Math.min(BANDS - 1, b0 + 1);
+        float f = fp - b0;
+        if (f < 0f) f = 0f;
+        if (f > 1f) f = 1f;
+        float e0 = bandAt(b0), e1 = bandAt(b1);
+        // v1.9.180：条比段多得多，段与段之间做插值，不然一排条会走出 16 级台阶
+        float e = e0 + (e1 - e0) * f;
+        // v1.9.211：信号是自造的，不再需要「压动态」那一层（以前压 0.72 是为了把真实频谱的弱段提亮，
+        // 代价是把谷底抬到三成，拍子就看不出起落了）。这里保持近似线性，峰谷差原样送到条高上
+        float v = Math.max(0f, e);
+        // v1.9.186：右侧轻微补偿，免得高频段永远贴底；从 2.05 倍降到 1.35 倍，
+        // 不然右半边整片顶格，跟「从左往右推」的拍子观感打架
+        v *= 1f + 0.18f * (float) Math.pow(pos, 1.3);
+        if (v > 1f) v = 1f;
+        return v;
+    }
+
+    private float bandAt(int b) {
+        float e;
+        if (!freqOn) {
+            // v1.9.184：音乐频率关掉 —— 不再分频段，整排都跟同一个整体能量走。
+            // 看上去就是一起高一起低，像跟着音量呼吸，而不是各跳各的
+            e = demoBand(0) * 1.30f;
+        } else {
+            e = demoBand(b);
+        }
         return e > 1f ? 1f : (e < 0f ? 0f : e);
     }
 
@@ -533,39 +674,47 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
             canvas.scale(1f, -1f);
         }
 
-        if (shape == 1) {
+        if (shape == 2) {
+            drawMountain(canvas, baseY);
+        } else if (shape == 1) {
             drawWaveBand(canvas, baseY);
         } else {
-        if (shBar != null) pBar.setShader(shBar);
+        // v1.9.183：柱状也跟着峰林改了一版 —— 以前是「底灰蓝 / 中亮蓝 / 顶纯白」三段拼起来的白条，
+        // 贴在深色桌面上就是一排死白柱子，跟旁边的峰林完全不像一个东西。
+        // 现在整根柱走同一条竖向色带（青 → 绿 → 黄 → 红），柱顶压一道细白线，
+        // 矮柱只到青绿、高柱才发红，一排看过去是有层次的，不是一堵白墙。
+        if (shBarVert != null) pBar.setShader(shBarVert);
+        // v1.9.185：barGain 退场 —— 之前按档位做静态放大，再叠上 agc 就双重放大，
+        // 结果整片柱子顶到天花板被切平，红顶连成一条直线。现在只由 agc 一个说了算
         for (int i = 0; i < n; i++) {
             float s = hgt[i];
             if (s <= 0.004f) continue;
             float cx = blockL + (i + 0.5f) * pitch;
             float ex = envelope(i);
-            float hh = h * s;
+            float hh = h * Math.min(0.96f, s * agc);
             if (hh < MIN_BAR_PX) hh = MIN_BAR_PX;
             float halfW = barW * 0.5f;
+            // 注意：这里不能用 canvas.translate 再画 —— 渐变是绑在控件坐标上的，
+            // 一平移每根柱子就会从同一个点重新采样，整排会变成一样的颜色。
+            // 直接用绝对坐标画，渐变才会按「离底多高」逐根上色。
+            pBar.setAlpha((int) (255f * ex * vis));
+            // v1.9.187：圆角半径放到半宽 —— 柱顶真正收成半圆；以前是 hh*0.30，
+            // 高柱也只圆一点点，加上顶线一盖就是方头
+            float rad = Math.min(halfW, Math.max(2f, hh * 0.5f));
+            r.set(cx - halfW, baseY - hh, cx + halfW, baseY);
+            canvas.drawRoundRect(r, rad, rad, pBar);
+            // 柱顶那道白：v1.9.187 改成一根细胶囊，宽度收到半宽、厚度最多 2px，
+            // 而且整体压在圆角里面 —— 原来是 0.9 柱宽 + 最高 8px 的实心白方块盖住柱顶，
+            // 远看就是每根柱上面顶了一个白色方框
             pBar.setShader(null);
-            canvas.save();
-            canvas.translate(cx, baseY);
-            // v1.9.151：一根条从底到顶分三段 —— 底段压暗、中段本色、顶段纯白。
-            // 参考那种「一眼看得出三层」的效果，矮条也能靠颜色分段拉开层次。
-            float seg = hh / 3f;
-            for (int k = 0; k < 3; k++) {
-                float yTop = -seg * (k + 1);
-                float yBot = -seg * k;
-                pBar.setColor(segColor(i, k));
-                pBar.setAlpha((int) (255f * ex * vis));
-                if (k == 2) {
-                    float rad = Math.min(halfW, seg * 0.5f);
-                    r.set(-halfW, yTop, halfW, yBot);
-                    canvas.drawRoundRect(r, rad, rad, pBar);
-                } else {
-                    r.set(-halfW, yTop, halfW, yBot);
-                    canvas.drawRect(r, pBar);
-                }
-            }
-            canvas.restore();
+            pBar.setColor(0xFFFFFFFF);
+            pBar.setAlpha((int) (0xB8 * ex * vis));
+            float lw = halfW * 0.55f;
+            float lh = Math.min(2.0f, Math.max(1.2f, hh * 0.018f));
+            float ly = baseY - hh + lh;
+            r.set(cx - lw, ly, cx + lw, ly + lh);
+            canvas.drawRoundRect(r, lh * 0.5f, lh * 0.5f, pBar);
+            if (shBarVert != null) pBar.setShader(shBarVert);
         }
         }
         canvas.restore();
@@ -586,22 +735,33 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
         if (n < 2 || blockW <= 0) return;
         float[] hh = new float[n];
         for (int i = 0; i < n; i++) {
-            hh[i] = Math.max(MIN_BAR_PX, h * Math.max(0.004f, hgt[i]));
+            // v1.9.185：给丝带留个托底 —— 以前完全跟 fast（瞬态）走，段与段之间的空隙里
+            // fast 会掉到 0，整条曲线拍扁贴在基线上，看着像断了。现在至少留住慢包络的 62%
+            float v = Math.max(fast[i], hgt[i] * 0.62f);
+            hh[i] = Math.max(MIN_BAR_PX, h * Math.max(0.004f, v));
         }
-        // 连着画时逐根的随机起伏会变成一排针尖，先做几遍「平均值平滑」
-        for (int pass = 0; pass < 3; pass++) {
+        // 连着画时逐根的随机起伏会变成一排针尖，只做一遍平滑就够 ——
+        // 做三遍会把鼓点的尖峰抹平，看着就不跟节奏了
+        {
             float[] src = hh.clone();
             for (int i = 1; i < n - 1; i++) {
-                hh[i] = src[i] * 0.5f + (src[i - 1] + src[i + 1]) * 0.25f;
+                hh[i] = src[i] * 0.6f + (src[i - 1] + src[i + 1]) * 0.2f;
             }
         }
         // v1.9.156：不再涂成实心色块 —— 改成参考图那种「发光波形线」：
         // 横向紫→品红→青的渐变细线，几条叠出辉光，线下压一层很淡的雾，
         // 再补一层细竖梳纹，整体半透明，压在桌面上像一层光，不像一块板。
-        float amp = h * 0.58f * fillRatio;
+        // v1.9.180：按当前高度档归一化，能量满时铺到整个容器 —— 以前「低」档只到 17%，
+        // 波形贴成一条线，看着像没在动
+        float capRef = Math.max(0.26f, idleCap);
+        float amp = h * 0.90f * fillRatio;
+        // v1.9.185：跟着柱状用同一个自动增益，真实幅值偏小时丝带也能铺开；
+        // 上限压到 1.7 倍，免得一下就顶成一条平顶
+        float wg = Math.min(agc, 1.7f);
         for (int i = 0; i < n; i++) {
-            float r = hh[i] / h;
+            float r = hh[i] / h / capRef * wg;
             if (r > 1f) r = 1f;
+            if (r < 0f) r = 0f;
             hh[i] = amp * r;
         }
 
@@ -611,7 +771,9 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
         fog.lineTo(blockL, baseY + 2f);
         fog.close();
         pFill.setShader(shFill);
-        pFill.setAlpha((int) (255f * vis));
+        // v1.9.185：雾不再全不透明 —— 曲线抬起来之后这块面积变大，255 就糊成一块板，
+        // 压到 190 让底下桌面透一点，看着才是「光」不是「布」
+        pFill.setAlpha((int) (190f * vis));
         canvas.drawPath(fog, pFill);
 
         // ② 细竖梳纹（参考图里那道细密竖线）：只在线下方，极淡
@@ -632,9 +794,15 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
         drawBandLine(canvas, hh, 0f, baseY, 28f, 0x14);
         drawBandLine(canvas, hh, 0f, baseY, 16f, 0x28);
         drawBandLine(canvas, hh, 0f, baseY, 8.0f, 0x58);
-        drawBandLine(canvas, hh, 0f, baseY, 3.0f, 0xFF);
+        // ④ 主芯：v1.9.185 固定冷白 —— 波形带原本整条跟着专辑颜色走，
+        // 封面一旦是暗色（很多封面都是深底），这条线就隐进桌面里什么也看不见，现在芯永远亮
+        pLine.setShader(null);
+        pLine.setColor(0xFFEDE7FF);
+        pLine.setStrokeWidth(3.0f);
+        pLine.setAlpha((int) (0xFF * vis));
+        canvas.drawPath(curvePath(hh, 0f, baseY), pLine);
 
-        // ④ 两条错位的副线：让整体看起来是「一束」而不是一根
+        // ⑤ 两条错位的副线：让整体看起来是「一束」而不是一根
         drawBandLine(canvas, shiftBy(hh, 11), -7f, baseY, 2.4f, 0x74);
         drawBandLine(canvas, shiftBy(hh, -9), -13f, baseY, 1.8f, 0x4D);
 
@@ -650,6 +818,162 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
                 pSpark.setAlpha((int) (0x55 * vis));
                 canvas.drawCircle(x, y, rad, pSpark);
             }
+        }
+    }
+
+    /**
+     * v1.9.182：峰林 —— 照 YW9000-X4 音乐频谱显示器那种效果做的：
+     * 一片连着的实心山形峰群（不是一根根分开的柱），竖向青→绿→黄→红，
+     * 顶边压一道亮白线，峰顶上方飘着白色峰值点，基线下面一层很淡的倒影。
+     */
+    private void drawMountain(Canvas canvas, float baseY) {
+        if (n < 2 || blockW <= 0 || shMt == null) return;
+        float capRef = Math.max(0.26f, idleCap);
+        float amp = Math.min(h * 0.90f, h * 0.86f * fillRatio);
+
+        float[] hh = new float[n];
+        float maxR = 0.0001f;
+        for (int i = 0; i < n; i++) {
+            float pos = i / (float) (n - 1);
+            float e = fast[i] > hgt[i] * 0.88f ? fast[i] : hgt[i] * 0.88f;
+            float r0 = e / capRef;
+            if (r0 > 1f) r0 = 1f;
+            if (r0 < 0f) r0 = 0f;
+            // 真实频谱越往右（高频）能量越低，再压一道斜度，右侧自然收下去
+            float slope = 1f - 0.42f * (float) Math.pow(pos, 0.70);
+            // v1.9.182：真实频谱只有 16 段，插值完是一条平滑的坡，看着像沙丘。
+            // 这里给每根叠一层「按位置定死」的细节图案（不随时间乱跳），
+            // 相邻根高低错开，才有 X4 那种一片尖峰林的观感
+            float hsh = (float) (Math.sin(i * 12.9898f) * 43758.5453f);
+            hsh -= (float) Math.floor(hsh);
+            float detail = 0.26f + 1.30f * hsh;          // 0.26 ~ 1.56，拉出大落差
+            if ((i & 1) == 1) detail *= 0.70f;           // 奇偶交替，出细齿
+            if ((i % 9) == 4) detail *= 0.34f;           // 每隔几根留一道谷，别连成一堵墙
+            float r1 = r0 * slope * detail;
+            if (r1 > maxR) maxR = r1;
+            hh[i] = r1;
+        }
+        // 归一化：整排最高那一峰顶到九成高，不然安静段整片贴地，看着像没动
+        float norm = 0.92f / Math.max(0.34f, Math.min(1f, maxR));
+        if (norm > 2.2f) norm = 2.2f;
+        if (norm < 1f) norm = 1f;
+        for (int i = 0; i < n; i++) {
+            hh[i] = amp * hh[i] * norm;
+            if (hh[i] < 1.6f) hh[i] = 1.6f;
+            if (hh[i] > amp) hh[i] = amp;
+        }
+        // 轻平滑：只揉一点点接缝，尖峰必须留着（揉多了就成一片棉花山）
+        {
+            float[] src = hh.clone();
+            for (int i = 1; i < n - 1; i++) {
+                hh[i] = src[i] * 0.94f + (src[i - 1] + src[i + 1]) * 0.03f;
+            }
+        }
+
+        // v1.9.182：密度再翻一倍 —— X4 那片频谱是「一层细针」，一根 7px 宽的柱子画出来
+        // 只会是一座座圆山头。这里按原条数插值加密，再给每个细点叠一层定死的小抖动
+        int n2 = Math.min(420, n * 3);
+        if (n2 < 2) n2 = 2;
+        float pitch2 = blockW / (float) (n2 - 1);
+        float[] h2 = new float[n2];
+        for (int k = 0; k < n2; k++) {
+            float fx = (n <= 1) ? 0f : (k * (n - 1) / (float) (n2 - 1));
+            int i0 = (int) fx;
+            if (i0 > n - 2) i0 = n - 2;
+            if (i0 < 0) i0 = 0;
+            int i1 = i0 + 1;
+            float fr = fx - i0;
+            float base = hh[i0] + (hh[i1] - hh[i0]) * fr;
+            float hs2 = (float) (Math.sin(k * 78.233f) * 43758.5453f);
+            hs2 -= (float) Math.floor(hs2);
+            // 幂律：大多数点矮、少数点特别高 —— 这才是一片「针」，而不是一排等高的齿
+            float det2 = 0.30f + 1.85f * hs2 * hs2 * hs2;
+            if ((k & 3) == 1) det2 *= 0.62f;
+            float v = base * det2;
+            // 底部留一条平整的底座（视频里那层连着的高光带），别做成锯齿
+            if (v < amp * 0.105f) v = amp * 0.105f;
+            if (v < 1.6f) v = 1.6f;
+            if (v > amp) v = amp;
+            h2[k] = v;
+        }
+
+        Path top = new Path();
+        top.moveTo(blockL, baseY - h2[0]);
+        for (int k = 1; k < n2; k++) {
+            top.lineTo(blockL + k * pitch2, baseY - h2[k]);
+        }
+        Path fill = new Path(top);
+        fill.lineTo(blockL + blockW, baseY + 2f);
+        fill.lineTo(blockL, baseY + 2f);
+        fill.close();
+
+        // ① 倒影：关于基线镜像、压扁到 0.55，很淡
+        canvas.save();
+        canvas.translate(0, baseY);
+        canvas.scale(1f, -0.55f);
+        canvas.translate(0, -baseY);
+        pMt.setShader(shMt);
+        pMt.setAlpha((int) (0x4C * vis));
+        canvas.drawPath(fill, pMt);
+        canvas.restore();
+
+        // ② 主体
+        pMt.setShader(shMt);
+        pMt.setAlpha((int) (255f * vis));
+        canvas.drawPath(fill, pMt);
+
+        // ②' 峰身竖纹：视频里那片频谱能看出一根根细柱拼起来的质感，
+        // 光靠一块色是糊的；这里在填充里叠一层极淡的 1px 竖线
+        canvas.save();
+        canvas.clipPath(fill);
+        pHatch.setShader(null);
+        pHatch.setColor(0xFFFFFFFF);
+        pHatch.setAlpha((int) (0x14 * vis));
+        pHatch.setStrokeWidth(1f);
+        for (int k = 0; k < n2; k++) {
+            float x = blockL + k * pitch2;
+            canvas.drawLine(x, baseY, x, baseY - h2[k], pHatch);
+        }
+        canvas.restore();
+
+        // ③ 顶边亮线：细才是频谱的轮廓；粗了像给山峰描了一圈贴纸
+        pMtTop.setShader(null);
+        pMtTop.setStrokeWidth(Math.max(3.4f, pitch2 * 1.1f));
+        pMtTop.setColor(0xFF67E8F9);
+        pMtTop.setAlpha((int) (0x26 * vis));
+        canvas.drawPath(top, pMtTop);
+        pMtTop.setStrokeWidth(Math.max(1.6f, pitch2 * 0.45f));
+        pMtTop.setColor(0xFFE0FBFF);
+        pMtTop.setAlpha((int) (0x6A * vis));
+        canvas.drawPath(top, pMtTop);
+        pMtTop.setStrokeWidth(1.2f);
+        pMtTop.setColor(0xFFFFFFFF);
+        pMtTop.setAlpha((int) (0xE0 * vis));
+        canvas.drawPath(top, pMtTop);
+
+        // ④ 峰值点：峰顶上方飘着的白点，慢慢往下掉
+        pDot.setColor(0xFFFFFFFF);
+        for (int i = 1; i < n - 1; i += 2) {
+            float pos = i / (float) (n - 1);
+            float slope = 1f - 0.42f * (float) Math.pow(pos, 0.70);
+            float ph = amp * (mtPeak[i] / capRef) * slope * norm;
+            if (ph > amp) ph = amp;
+            if (ph < hh[i] + 3f) continue;      // 只在明显高于当前峰时才画，不然糊成一层
+            float x = blockL + (i + 0.5f) * pitch;
+            pDot.setAlpha((int) (0xB0 * vis));
+            canvas.drawCircle(x, baseY - ph - 3f, 1.4f, pDot);
+        }
+
+        // ⑤ 基线压一条亮青芯（X4 那条灯带）
+        if (shBaseCyan != null) {
+            pBase.setShader(shBaseCyan);
+            pBase.setAlpha((int) (0x40 * vis));
+            r.set(blockL, baseY - 3.2f, blockL + blockW, baseY + 3.2f);
+            canvas.drawRect(r, pBase);
+            pBase.setAlpha((int) (0xD8 * vis));
+            r.set(blockL, baseY - 1.1f, blockL + blockW, baseY + 1.1f);
+            canvas.drawRect(r, pBase);
+            pBase.setAlpha(255);
         }
     }
 
@@ -725,6 +1049,15 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
     }
 
     private void drawBaselineCore(Canvas canvas, float y) {
+        // v1.9.182：峰林走固定的青色灯带，别被专辑色的粉紫基线破坏仪表感
+        if (shape == 2 && shBaseCyan != null) {
+            pBase.setShader(shBaseCyan);
+            pBase.setAlpha((int) (0xBE * vis));
+            r.set(0, y - 0.9f, blockW, y + 0.9f);
+            canvas.drawRect(r, pBase);
+            pBase.setAlpha(255);
+            return;
+        }
         pBase.setShader(shBaseH);
         pBase.setAlpha((int) (150 * vis));
         r.set(0, y - 0.7f, blockW, y + 0.7f);

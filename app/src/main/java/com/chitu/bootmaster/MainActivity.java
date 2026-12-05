@@ -138,12 +138,6 @@ public class MainActivity extends Activity {
     private FrameLayout overlayHost;
     /** 最外层容器：弹层、拖动浮行都挂在这层，切页重建也不受影响 */
     private FrameLayout shellRoot;
-    private LinearLayout brightBar;
-    /** 三指调亮度的起手状态 */
-    private boolean tripleOn = false;
-    private float tripleStartY = 0f;
-    private float tripleStartBri = 0.5f;
-    private View brightVeil;
     /** 启动序列的行容器 + 行视图（拖动排序不走重建，只挪这些 view） */
     private LinearLayout stepRowsBox;
     private final List<View> stepRows = new ArrayList<>();
@@ -351,20 +345,12 @@ public class MainActivity extends Activity {
         Fonts.apply(root);
     }
 
-    // ═════════ M01c · 三指调亮度（v1.9.240） ═════════
+    // ═════════ M01c · 轻量偏好（界面开关的历史值存这里） ═════════
 
     private static final String UI_PREF = "chitu_ui";
 
     private android.content.SharedPreferences uiPref() {
         return getSharedPreferences(UI_PREF, MODE_PRIVATE);
-    }
-
-    private boolean prefBool(String k, boolean d) {
-        return uiPref().getBoolean(k, d);
-    }
-
-    private void putBool(String k, boolean v) {
-        uiPref().edit().putBoolean(k, v).apply();
     }
 
     private int prefInt(String k, int d) {
@@ -373,156 +359,6 @@ public class MainActivity extends Activity {
 
     private void putInt(String k, int v) {
         uiPref().edit().putInt(k, v).apply();
-    }
-
-    /** 窗口亮度：只改本 App 这一层，不用系统权限；拿到 WRITE_SETTINGS 时顺带改系统亮度 */
-    private void setWindowBright(float b) {
-        try {
-            if (android.provider.Settings.System.canWrite(this)) {
-                android.provider.Settings.System.putInt(getContentResolver(),
-                        android.provider.Settings.System.SCREEN_BRIGHTNESS_MODE,
-                        android.provider.Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL);
-                android.provider.Settings.System.putInt(getContentResolver(),
-                        android.provider.Settings.System.SCREEN_BRIGHTNESS,
-                        Math.max(13, Math.min(255, Math.round(b * 255))));
-            }
-        } catch (Throwable ignore) {
-        }
-        try {
-            WindowManager.LayoutParams lp = getWindow().getAttributes();
-            lp.screenBrightness = Math.max(0.05f, Math.min(1f, b));
-            getWindow().setAttributes(lp);
-        } catch (Throwable ignore) {
-        }
-    }
-
-    private float windowBright() {
-        try {
-            float b = getWindow().getAttributes().screenBrightness;
-            return b < 0f ? 0.6f : b;
-        } catch (Throwable e) {
-            return 0.6f;
-        }
-    }
-
-    private void adjustBright(float d) {
-        float b = Math.max(0.05f, Math.min(1f, windowBright() + d));
-        setWindowBright(b);
-        showBrightBar(Math.round(b * 100));
-        hideBrightBarLater();
-    }
-
-    /** 亮度浮条：屏幕中间一根 260dp 的条 + 百分比 */
-    private void showBrightBar(int pct) {
-        if (overlayHost == null) return;
-        if (brightBar == null || brightBar.getParent() == null) {
-            LinearLayout bar = new LinearLayout(this);
-            bar.setOrientation(LinearLayout.VERTICAL);
-            bar.setGravity(Gravity.CENTER_HORIZONTAL);
-            GradientDrawable bg = new GradientDrawable();
-            bg.setCornerRadius(Ui.px(22));
-            bg.setColor(0xE61B1B24);
-            bg.setStroke(Ui.px(1), 0x55A855F7);
-            bar.setBackground(bg);
-            bar.setPadding(Ui.px(24), Ui.px(18), Ui.px(24), Ui.px(18));
-
-            TextView tv = Ui.text(this, "亮度 60%", 28, Ui.TEXT, true);
-            tv.setTag("t");
-            tv.setGravity(Gravity.CENTER);
-            bar.addView(tv);
-
-            FrameLayout track = new FrameLayout(this);
-            GradientDrawable tb = new GradientDrawable();
-            tb.setCornerRadius(Ui.px(6));
-            tb.setColor(0x33FFFFFF);
-            track.setBackground(tb);
-            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(Ui.px(460), Ui.px(12));
-            tlp.topMargin = Ui.px(12);
-            bar.addView(track, tlp);
-
-            View fill = new View(this);
-            GradientDrawable fb = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                    new int[]{0xFF7A5BE0, 0xFFE070A8});
-            fb.setCornerRadius(Ui.px(6));
-            fill.setBackground(fb);
-            fill.setTag("f");
-            track.addView(fill, new FrameLayout.LayoutParams(Ui.px(156), -1));
-
-            brightBar = bar;
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2);
-            lp.gravity = Gravity.CENTER;
-            overlayHost.addView(bar, lp);
-        }
-        TextView tv = (TextView) brightBar.findViewWithTag("t");
-        if (tv != null) tv.setText("亮度 " + pct + "%");
-        View fill = brightBar.findViewWithTag("f");
-        if (fill != null) {
-            float ratio = Math.max(0.02f, Math.min(1f, pct / 100f));
-            fill.setLayoutParams(new FrameLayout.LayoutParams((int) (Ui.px(460) * ratio), -1));
-        }
-        brightBar.setVisibility(View.VISIBLE);
-    }
-
-    private void hideBrightBarLater() {
-        if (brightBar == null) return;
-        brightBar.removeCallbacks(hideBrightR);
-        brightBar.postDelayed(hideBrightR, 1600);
-    }
-
-    private final Runnable hideBrightR = new Runnable() {
-        @Override
-        public void run() {
-            if (brightBar != null) brightBar.setVisibility(View.GONE);
-        }
-    };
-
-    private float avgTouchY(MotionEvent e) {
-        float s = 0;
-        int n = e.getPointerCount();
-        for (int i = 0; i < n; i++) s += e.getY(i);
-        return n > 0 ? s / n : 0;
-    }
-
-    @Override
-    public boolean dispatchTouchEvent(MotionEvent ev) {
-        int act = ev.getActionMasked();
-        int pc = ev.getPointerCount();
-        if (prefBool("tripleBright", true)) {
-            if (!tripleOn && act == MotionEvent.ACTION_POINTER_DOWN && pc == 3) {
-                tripleOn = true;
-                tripleStartY = avgTouchY(ev);
-                tripleStartBri = windowBright();
-                showBrightBar(Math.round(tripleStartBri * 100));
-                hideBrightBarLater();
-                // 告诉下面的控件：这次按压作废，别顺手触发点击
-                try {
-                    MotionEvent c = MotionEvent.obtain(ev);
-                    c.setAction(MotionEvent.ACTION_CANCEL);
-                    super.dispatchTouchEvent(c);
-                    c.recycle();
-                } catch (Throwable ignore) {
-                }
-                return true;
-            }
-            if (tripleOn) {
-                if (act == MotionEvent.ACTION_MOVE) {
-                    float dy = avgTouchY(ev) - tripleStartY;
-                    float b = tripleStartBri - dy / (Math.max(1, Ui.screenH) * 0.55f);
-                    b = Math.max(0.05f, Math.min(1f, b));
-                    setWindowBright(b);
-                    showBrightBar(Math.round(b * 100));
-                    hideBrightBarLater();
-                    return true;
-                }
-                if (act == MotionEvent.ACTION_POINTER_UP) return true;
-                if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
-                    tripleOn = false;
-                    hideBrightBarLater();
-                    return true;
-                }
-            }
-        }
-        return super.dispatchTouchEvent(ev);
     }
 
     // ═════════ M01b · 首次使用的免责声明（v1.9.170） ═════════
@@ -1018,11 +854,8 @@ public class MainActivity extends Activity {
     // ═════════ M02 · 总控台：试跑 / 选任务 / 更新提示 ═════════
 
     /** 高级设置里的「自检与调试」一段：手动触发 + 权限自检 + 实际执行序列预览 */
-    private LinearLayout buildDebugAndCheck() {
-        LinearLayout page = page();
-
+    private LinearLayout buildManualCard() {
         LinearLayout c1 = Ui.card(this, LinearLayout.VERTICAL);
-        page.addView(c1, new LinearLayout.LayoutParams(-1, -2));
         c1.addView(Ui.text(this, "手动触发一次", titleSize(), Ui.TEXT, true));
         TextView dd = Ui.text(this, "两个按钮跑的是同一套服务，只是触发来源不同，用来马上验证开机流程对不对。", 22, 0xFFB9B9C8, false);
         Ui.marginTop(dd, 8);
@@ -1060,13 +893,12 @@ public class MainActivity extends Activity {
         });
         btns.addView(real);
         c1.addView(btns);
+        return c1;
+    }
 
-        // 状态卡片
+    /** 状态卡片：一行一项，能修的右边给「去设置」 */
+    private LinearLayout buildPermCard() {
         LinearLayout c2 = Ui.card(this, LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams c2lp = new LinearLayout.LayoutParams(-1, -2);
-        c2lp.topMargin = Ui.px(18);
-        c2.setLayoutParams(c2lp);
-        page.addView(c2);
         c2.addView(Ui.text(this, "权限与自检", titleSize(), Ui.TEXT, true));
         c2.addView(Ui.divider(this));
         c2.addView(statusRow("开机广播接收", "已注册（普通开机 + 快速开机）", Ui.OK, null));
@@ -1108,13 +940,12 @@ public class MainActivity extends Activity {
                 }));
 
         // 无障碍服务已挪到本页最上面（v1.9.55），这里不再重复放
+        return c2;
+    }
 
-        // 已选启动项摘要
+    /** 已选启动项摘要：按当前任务的编排列一遍，末尾给个预计总时长 */
+    private LinearLayout buildPlanCard() {
         LinearLayout c3 = Ui.card(this, LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams c3lp = new LinearLayout.LayoutParams(-1, -2);
-        c3lp.topMargin = Ui.px(18);
-        c3.setLayoutParams(c3lp);
-        page.addView(c3);
         List<Config.Item> plan = cfg.activePlan();
         c3.addView(Ui.text(this, "开机实际执行的序列（共 " + plan.size() + " 项）", titleSize(), Ui.TEXT, true));
         c3.addView(Ui.divider(this));
@@ -1144,62 +975,139 @@ public class MainActivity extends Activity {
             c3.addView(Ui.text(this, "预计最后一步执行时间：开机后约 "
                     + (cfg.globalDelaySec + t + cfg.launchGapSec * Math.max(0, appSteps - 1)) + " 秒", 17, Ui.TEXT_SUB, false));
         }
-        return page;
+        return c3;
     }
 
-    /** 高级设置：原来分散在总控台 / 内存清理 / 关于页的东西，按组全部收进这一页 */
+    /**
+     * 高级设置：顶部一条横向选项卡（照参考图里「红绿灯 / 小白点 / 开机动画」那排的做法），
+     * 点哪个看哪块，内容区不再拉成一长条。
+     * v1.9.243 起改成选项卡分块。
+     */
     private LinearLayout buildSettings() {
         LinearLayout page = page();
 
-        // v1.9.240：整页一分为二 —— 左一列、右一列，各堆自己的卡
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        page.addView(bar, new LinearLayout.LayoutParams(-1, -2));
+
+        settingsTabs.clear();
+        for (int i = 0; i < SETTINGS_TABS.length; i++) {
+            final int idx = i;
+            final TextView chip = Ui.text(this, SETTINGS_TABS[i],
+                    Ui.portrait ? 19 : 21,
+                    i == settingsTab ? 0xFFEDE4FF : Ui.TEXT_SUB,
+                    i == settingsTab);
+            chip.setGravity(Gravity.CENTER);
+            chip.setSingleLine(true);
+            chip.setPadding(0, Ui.px(16), 0, Ui.px(16));
+            chip.setBackground(settingsTabBg(i == settingsTab));
+            chip.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (settingsTab == idx) return;
+                    settingsTab = idx;
+                    refreshSettingsTabs();
+                    renderSettingsBody();
+                }
+            });
+            Ui.press(chip);
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, -2, 1f);
+            if (i > 0) clp.leftMargin = Ui.px(10);
+            bar.addView(chip, clp);
+            settingsTabs.add(chip);
+        }
+
+        settingsBody = new LinearLayout(this);
+        settingsBody.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
+        blp.topMargin = Ui.px(16);
+        page.addView(settingsBody, blp);
+
+        renderSettingsBody();
+
+        // ⑦ 版本与更新：v1.9.165 从这一页拎走，挂到侧栏底部「赤兔自启」卡下面
+        autoUpdateCheck();   // v1.9.161：进这一页才顺手查一次，12 小时内不重复查
+        return page;
+    }
+
+    private GradientDrawable settingsTabBg(boolean on) {
+        return Ui.pill(on ? 0x338B5CF6 : 0x10FFFFFF, on ? 0xCC8B5CF6 : 0x1FFFFFFF);
+    }
+
+    private void refreshSettingsTabs() {
+        for (int i = 0; i < settingsTabs.size(); i++) {
+            TextView t = settingsTabs.get(i);
+            boolean on = i == settingsTab;
+            t.setTextColor(on ? 0xFFEDE4FF : Ui.TEXT_SUB);
+            t.setTypeface(Fonts.regular(), on ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+            t.setBackground(settingsTabBg(on));
+        }
+    }
+
+    /** 按当前选项卡重建内容区 */
+    private void renderSettingsBody() {
+        if (settingsBody == null) return;
+        LinearLayout keep = content;   // 下面几个 build* 内部会调 page()，别把主内容引用换掉
+        settingsBody.removeAllViews();
+        twoColumn = true;
+        try {
+            switch (settingsTab) {
+                case 0:   // 开机与执行
+                    twoCols(vStack(buildAppOpenCard(), buildPlanCard()), buildAdvanced());
+                    break;
+                case 1:   // 权限与自检
+                    twoCols(vStack(buildA11yTopCard(), buildManualCard()), buildPermCard());
+                    break;
+                case 2:   // 界面皮肤
+                    twoColumn = false;
+                    addColumn(settingsBody, buildSkinCard());
+                    break;
+                case 3:   // 车机入口
+                    twoColumn = false;
+                    buildVendorPage(settingsBody);
+                    break;
+                case 4:   // 自启白名单
+                    twoColumn = false;
+                    addColumn(settingsBody, buildWhitelistCard());
+                    break;
+                default:  // 设备与备份
+                    twoCols(buildDeviceCard(), buildBackupAndEula());
+                    break;
+            }
+        } finally {
+            twoColumn = false;
+            content = keep;
+        }
+    }
+
+    /** 参数备份 + 用户协议，竖着摞成一栏 */
+    private LinearLayout buildBackupAndEula() {
+        return vStack(buildBackupCard(), buildEulaCard());
+    }
+
+    /** 几张卡竖着摞成一个 View，好塞进某一列 */
+    private LinearLayout vStack(View... cards) {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        for (int i = 0; i < cards.length; i++) addColumn(col, cards[i]);
+        return col;
+    }
+
+    /** 两张卡左右各一边；卡只有半宽，行内控件按窄版排 */
+    private void twoCols(View leftCard, View rightCard) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
-
         LinearLayout left = new LinearLayout(this);
         left.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(0, -2, 1f);
         llp.rightMargin = Ui.px(12);
         row.addView(left, llp);
-
         LinearLayout right = new LinearLayout(this);
         right.setOrientation(LinearLayout.VERTICAL);
-        right.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
-        row.addView(right);
-
-        page.addView(row);
-
-        // v1.9.241：这两列里的卡片只有半宽，行内控件按窄版排（标题说明不再和滑块/开关挤一行）
-        twoColumn = true;
-        try {
-            // 左列：手势 / 无障碍 / 界面皮肤 / 自检 / 厂商入口
-            left.addView(sectionLabel("手势"));
-            addColumn(left, buildGestureCard());
-            left.addView(sectionLabel("无障碍服务"));
-            addColumn(left, buildA11yTopCard());
-            left.addView(sectionLabel("界面皮肤"));
-            addColumn(left, buildSkinCard());
-            left.addView(sectionLabel("自检与调试"));
-            addColumn(left, buildDebugAndCheck());
-            left.addView(sectionLabel("车机厂商入口"));
-            buildVendorPage(left);
-            left.addView(sectionLabel("自启白名单"));
-            addColumn(left, buildWhitelistCard());
-
-            // 右列：打开软件自动执行 / 开机自启与延时 / 设备与备份
-            right.addView(sectionLabel("打开软件自动执行"));
-            addColumn(right, buildAppOpenCard());
-            right.addView(sectionLabel("开机自启与延时"));
-            addColumn(right, buildAdvanced());
-            right.addView(sectionLabel("设备与备份"));
-            addColumn(right, buildAbout());
-        } finally {
-            twoColumn = false;
-        }
-
-        // ⑦ 版本与更新：v1.9.165 从这一页拎走，挂到侧栏底部「赤兔自启」卡下面
-        autoUpdateCheck();   // v1.9.161：进这一页才顺手查一次，12 小时内不重复查
-        return page;
+        row.addView(right, new LinearLayout.LayoutParams(0, -2, 1f));
+        addColumn(left, leftCard);
+        addColumn(right, rightCard);
+        settingsBody.addView(row);
     }
 
     /** 往左/右某一栏塞一张整宽卡片，卡与卡之间留 14dp */
@@ -2317,6 +2225,12 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+        {"1.9.243", "高级设置顶上改成一条横向选项卡，点哪个看哪块。\n"
+                + "· 六个入口：开机与执行 / 权限与自检 / 界面皮肤 / 车机入口 / 自启白名单 / 设备与备份\n"
+                + "· 不再把七八张卡拉成一长条往下滚，切一下就到\n"
+                + "· 「三指调亮度」整块删掉（车机上用不上）：浮条、手势判定、系统亮度授权一起撤\n"
+                + "· 竖屏支持整块去掉，只做横屏车机：界面锁横屏，不再有竖屏排版分支\n"
+                + "· 车机入口那两个按钮不再撑满一行，限宽居中"},
         {"1.9.242", "把最底下那一屏的两列拉齐了。\n"
                 + "· 左列末尾「自启白名单怎么加」原来是 5 条压在一起、字又小又密，还多一段重复的尾注，跟右边的大按钮卡完全不搭\n"
                 + "· 现在改成一句引言 + 4 条短步骤，字号跟别的说明统一，行距放开，不再贴到卡底\n"
@@ -3322,7 +3236,9 @@ public class MainActivity extends Activity {
         LinearLayout ocRow = Ui.row(this);
         LinearLayout ocCol = new LinearLayout(this);
         ocCol.setOrientation(LinearLayout.VERTICAL);
-        ocCol.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout.LayoutParams occlp = new LinearLayout.LayoutParams(0, -2, 1f);
+        occlp.rightMargin = Ui.px(20);   // v1.9.243：给右边开关留出位置，说明文字不再压到开关上
+        ocCol.setLayoutParams(occlp);
         ocCol.addView(Ui.text(this, "打开软件自动跑一次", titleSize(), Ui.TEXT, true));
         final int selId = openRunTaskId();
         String selName = curOpenTaskName();
@@ -3356,7 +3272,7 @@ public class MainActivity extends Activity {
                 }, 300);
             }
         });
-        ocRow.addView(swOpen);
+        ocRow.addView(swOpen, new LinearLayout.LayoutParams(Ui.px(96), Ui.px(52)));
         c0.addView(ocRow);
         c0.addView(Ui.divider(this));
 
@@ -3552,6 +3468,14 @@ public class MainActivity extends Activity {
 
     /** v1.9.241：高级设置左右两列时卡片只有半宽，行内排版按窄屏处理 */
     private boolean twoColumn = false;
+
+    /** v1.9.243：高级设置顶部选项卡 —— 当前选中、选项卡条、内容区 */
+    private int settingsTab = 0;
+    private final List<TextView> settingsTabs = new ArrayList<>();
+    private LinearLayout settingsBody;
+    private static final String[] SETTINGS_TABS = {
+            "开机与执行", "权限与自检", "界面皮肤", "车机入口", "自启白名单", "设备与备份"
+    };
 
     /** 竖屏或半宽列：标题说明与控件不在同一行挤着 */
     private boolean narrowRow() {
@@ -5703,76 +5627,6 @@ public class MainActivity extends Activity {
         return chip;
     }
 
-    /** v1.9.239：快捷手势卡 —— 可拖小白点 + 三指上下滑调亮度（对齐参考视频里的两项设置） */
-    private LinearLayout buildGestureCard() {
-        // v1.9.240：只留三指调亮度（小白点已按用户要求整块拿掉）
-        LinearLayout cDot = Ui.card(this, LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams cDotLp = new LinearLayout.LayoutParams(-1, -2);
-        cDotLp.bottomMargin = Ui.px(16);
-        cDot.setLayoutParams(cDotLp);
-        cDot.addView(Ui.text(this, "三指调亮度", 28, Ui.TEXT, true));
-        TextView dotD = Ui.text(this, "任意页面三根指头上下滑，亮度 5% ~ 100%，屏幕中间冒一条百分比", 20, 0xFFB9B9C8, false);
-        Ui.marginTop(dotD, 6);
-        cDot.addView(dotD);
-        cDot.addView(Ui.divider(this));
-
-        LinearLayout rTri = Ui.row(this);
-        LinearLayout colTri = new LinearLayout(this);
-        colTri.setOrientation(LinearLayout.VERTICAL);
-        colTri.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
-        colTri.addView(Ui.text(this, "开启", 26, Ui.TEXT, false));
-        TextView sTri = Ui.text(this, "关掉之后三指不再响应，手势原样交给车机", 20, 0xFFB9B9C8, false);
-        Ui.marginTop(sTri, 5);
-        colTri.addView(sTri);
-        rTri.addView(colTri);
-        ToggleView tTri = makeToggle(prefBool("tripleBright", true));
-        tTri.setOnChecked(new ToggleView.OnChecked() {
-            @Override
-            public void onChecked(boolean c) {
-                putBool("tripleBright", c);
-                toast(c ? "三指调亮度已开启" : "三指调亮度已关闭");
-            }
-        });
-        rTri.addView(tTri);
-        cDot.addView(rTri);
-        cDot.addView(Ui.divider(this));
-
-        LinearLayout rPerm = Ui.row(this);
-        LinearLayout colPerm = new LinearLayout(this);
-        colPerm.setOrientation(LinearLayout.VERTICAL);
-        colPerm.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
-        colPerm.addView(Ui.text(this, "改系统亮度（可选）", 24, Ui.TEXT, false));
-        TextView sPerm = Ui.text(this, "允许后三指调的亮度回桌面也保持；不允许就只影响本 App 画面", 20, 0xFFB9B9C8, false);
-        Ui.marginTop(sPerm, 5);
-        colPerm.addView(sPerm);
-        rPerm.addView(colPerm);
-        boolean canW = android.provider.Settings.System.canWrite(this);
-        TextView permBtn = Ui.text(this, canW ? "已允许" : "去允许", 24, canW ? 0xFF5EE0B4 : Ui.ACCENT, true);
-        permBtn.setPadding(Ui.px(14), Ui.px(10), Ui.px(14), Ui.px(10));
-        permBtn.setClickable(true);
-        permBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (android.provider.Settings.System.canWrite(MainActivity.this)) {
-                    toast("已经允许了");
-                    return;
-                }
-                try {
-                    android.content.Intent i = new android.content.Intent(
-                            android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS);
-                    i.setData(android.net.Uri.parse("package:" + getPackageName()));
-                    startActivity(i);
-                    toast("在那一页把「允许修改系统设置」打开");
-                } catch (Throwable t) {
-                    toast("这台车机没有这个开关，三指改亮度只影响本 App");
-                }
-            }
-        });
-        rPerm.addView(permBtn);
-        cDot.addView(rPerm);
-        return cDot;
-    }
-
     private LinearLayout buildAdvanced() {
         LinearLayout page = page();
 
@@ -6224,11 +6078,8 @@ public class MainActivity extends Activity {
         return card;
     }
 
-    private LinearLayout buildAbout() {
-        LinearLayout page = page();
-
+    private LinearLayout buildDeviceCard() {
         LinearLayout c1 = Ui.card(this, LinearLayout.VERTICAL);
-        page.addView(c1, new LinearLayout.LayoutParams(-1, -2));
         c1.addView(Ui.text(this, "设备与环境", titleSize(), Ui.TEXT, true));
         c1.addView(Ui.divider(this));
         c1.addView(kv("机型", Build.MANUFACTURER + " " + Build.MODEL));
@@ -6240,11 +6091,11 @@ public class MainActivity extends Activity {
         c1.addView(kv("应用版本", BuildConfig.VERSION_NAME + "（x86 / ARM 通用 · 横竖屏自适应）"));
 
 
+        return c1;
+    }
+
+    private LinearLayout buildBackupCard() {
         LinearLayout c3 = Ui.card(this, LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams c3lp = new LinearLayout.LayoutParams(-1, -2);
-        c3lp.topMargin = Ui.px(18);
-        c3.setLayoutParams(c3lp);
-        page.addView(c3);
         c3.addView(Ui.text(this, "参数备份 / 恢复", titleSize(), Ui.TEXT, true));
         c3.addView(Ui.divider(this));
         LinearLayout br = Ui.row(this);
@@ -6307,10 +6158,12 @@ public class MainActivity extends Activity {
 
         // v1.9.163：删掉页底那句「赤兔自启 vX · 纯 Java 实现 · 无第三方依赖 · 适配 Android 5.0+…」，
         //           版本号上面「设备信息」里已经有了，这里不再重复一行小字
+        return c3;
+    }
 
-        // v1.9.170：用户协议随时能再翻一遍，不用清数据重装
+    /** v1.9.170：用户协议随时能再翻一遍，不用清数据重装 */
+    private LinearLayout buildEulaCard() {
         LinearLayout cEula = Ui.card(this, LinearLayout.VERTICAL);
-        page.addView(cEula, new LinearLayout.LayoutParams(-1, -2));
         {
             LinearLayout rowE = Ui.row(this);
             LinearLayout colE = new LinearLayout(this);
@@ -6331,7 +6184,7 @@ public class MainActivity extends Activity {
             Ui.press(rowE);
             cEula.addView(rowE);
         }
-        return page;
+        return cEula;
     }
 
     private LinearLayout kv(String k, String v) {
@@ -12405,8 +12258,11 @@ public class MainActivity extends Activity {
         card.addView(Ui.divider(this));
 
         Button engBtn = Ui.button(this, "一键进哈曼工程模式", true);
-        LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(-1, Ui.px(76));
+        // v1.9.243：整宽卡片里按钮不再拉满一行，限个合适宽度居中
+        LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(
+                Ui.portrait ? -1 : Ui.px(560), Ui.px(76));
         elp.topMargin = Ui.px(12);
+        elp.gravity = Gravity.CENTER_HORIZONTAL;
         engBtn.setLayoutParams(elp);
         engBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -12425,8 +12281,10 @@ public class MainActivity extends Activity {
         list.setLayoutParams(lpTop(6));
 
         Button scan = Ui.button(this, "扫描本机厂商入口", true);
-        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, Ui.px(76));
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                Ui.portrait ? -1 : Ui.px(560), Ui.px(76));
         blp.topMargin = Ui.px(14);
+        blp.gravity = Gravity.CENTER_HORIZONTAL;
         scan.setLayoutParams(blp);
         scan.setOnClickListener(new View.OnClickListener() {
             @Override

@@ -88,9 +88,8 @@ public class Ui {
     private static final float PORT_H = 1280f;
 
     /**
-     * 自适应横竖屏：横屏按 1920x720 设计稿、竖屏按 720x1280 设计稿缩放，
-     * 两个方向都取「宽高都不超框」的较小系数，保证 12.3 寸 1920x720 车机、
-     * 竖屏车机、手机预览都不会溢出或错位。
+     * 只做横屏车机（v1.9.243 起竖屏整块去掉）：按 1920x720 设计稿缩放到实际屏幕，
+     * 取宽高都不超框的较小系数，12.3 寸 1920x720 / 1600x900 这类车机都不会溢出。
      */
     public static void init(Context ctx) {
         DisplayMetrics dm = ctx.getResources().getDisplayMetrics();
@@ -100,13 +99,8 @@ public class Ui {
         if (h <= 0) h = 720;
         screenW = w;
         screenH = h;
-        portrait = h > w;
-        float s;
-        if (portrait) {
-            s = Math.min(w / PORT_W, h / PORT_H);
-        } else {
-            s = Math.min(h / LAND_H, w / LAND_W);
-        }
+        portrait = false;
+        float s = Math.min(h / LAND_H, w / LAND_W);
         if (s < 0.5f) s = 0.5f;
         if (s > 3f) s = 3f;
         scale = s;
@@ -181,13 +175,19 @@ public class Ui {
         return t;
     }
 
-    /** 卡片容器：大圆角 + 1px 半透明描边 + 柔和阴影（不透明底，避免文字糊在一起） */
+    /** 卡片容器：大圆角 + 1px 半透明描边 + 柔和阴影；玻璃态按材质规范取「卡片」档 */
     public static LinearLayout card(Context c, int orientation) {
         LinearLayout l = new LinearLayout(c);
         l.setOrientation(orientation);
-        l.setBackground(bgStroke(CARD, 24, LINE, 1));
+        android.graphics.drawable.Drawable glass = Skin.surface(Skin.KIND_CARD, 24, false);
+        if (glass != null) {
+            l.setBackground(glass);
+            shadow(l, Skin.elevation(Skin.KIND_CARD));
+        } else {
+            l.setBackground(bgStroke(CARD, 24, LINE, 1));
+            shadow(l, 6);
+        }
         l.setPadding(px(28), px(22), px(28), px(22));
-        shadow(l, 6);
         return l;
     }
 
@@ -195,9 +195,15 @@ public class Ui {
     public static LinearLayout cardAccent(Context c, int orientation) {
         LinearLayout l = new LinearLayout(c);
         l.setOrientation(orientation);
-        l.setBackground(bgStroke(CARD, 24, LINE_PURPLE, 1));
+        android.graphics.drawable.Drawable glass = Skin.surface(Skin.KIND_CARD_ACCENT, 24, true);
+        if (glass != null) {
+            l.setBackground(glass);
+            shadow(l, Skin.elevation(Skin.KIND_CARD_ACCENT));
+        } else {
+            l.setBackground(bgStroke(CARD, 24, LINE_PURPLE, 1));
+            shadow(l, 10);
+        }
         l.setPadding(px(28), px(22), px(28), px(22));
-        shadow(l, 10);
         return l;
     }
 
@@ -267,8 +273,14 @@ public class Ui {
         b.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(28));
         b.setTextColor(primary ? Color.WHITE : TEXT);
         b.setTypeface(Fonts.regular());
-        b.setBackground(primary ? gradPill(GRAD_PRIMARY) : pill(CARD_2, LINE));
-        b.setPadding(px(34), 0, px(34), 0);
+        if (primary && Skin.btnGlow) {
+            // 主按钮柔光（v1.9.171）：外两圈紫粉光晕，中间还是原来的渐变
+            b.setBackground(Skin.glowPill(GRAD_PRIMARY));
+            b.setPadding(px(38), 0, px(38), 0);
+        } else {
+            b.setBackground(primary ? gradPill(GRAD_PRIMARY) : pill(CARD_2, LINE));
+            b.setPadding(px(34), 0, px(34), 0);
+        }
         b.setMinHeight(px(80));
         b.setMinWidth(px(140));
         b.setStateListAnimator(null);
@@ -300,3 +312,4 @@ public class Ui {
         }
     }
 }
+

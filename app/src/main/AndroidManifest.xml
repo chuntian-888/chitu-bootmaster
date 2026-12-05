@@ -22,6 +22,8 @@
     <uses-permission android:name="android.permission.GET_TASKS" />
     <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- 「应用占用空间」要读各应用的 APK/数据/缓存大小，Android 8+ 走 StorageStats，需要「使用情况访问权限」 -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
@@ -39,11 +41,13 @@
         android:hardwareAccelerated="true"
         android:supportsRtl="false">
 
+        <!-- 读全机进程内存走「本机 ADB 自连」（127.0.0.1:5555），不引第三方、不装授权器 -->
+
         <activity
             android:name=".MainActivity"
             android:label="@string/app_name"
             android:launchMode="singleTask"
-            android:screenOrientation="user"
+            android:screenOrientation="sensorLandscape"
             android:resizeableActivity="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|locale|layoutDirection"
             android:exported="true">
@@ -56,14 +60,14 @@
         <activity
             android:name=".NetBrowseActivity"
             android:label="@string/app_name"
-            android:screenOrientation="user"
+            android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|locale|layoutDirection"
             android:exported="false" />
 
         <activity
             android:name=".NetDriveActivity"
             android:label="@string/app_name"
-            android:screenOrientation="user"
+            android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|locale|layoutDirection"
             android:exported="false" />
 
@@ -71,11 +75,13 @@
         <activity
             android:name=".GuangyaQrActivity"
             android:label="@string/app_name"
+            android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|locale|layoutDirection"
             android:exported="false" />
         <activity
             android:name=".GuangyaDriveActivity"
             android:label="@string/app_name"
+            android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|locale|layoutDirection"
             android:exported="false" />
 
@@ -83,7 +89,7 @@
         <activity
             android:name=".LanzouDriveActivity"
             android:label="@string/app_name"
-            android:screenOrientation="user"
+            android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|locale|layoutDirection"
             android:exported="false" />
 
@@ -91,7 +97,7 @@
         <activity
             android:name=".QrLoginActivity"
             android:label="@string/app_name"
-            android:screenOrientation="user"
+            android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|locale|layoutDirection"
             android:exported="false" />
 

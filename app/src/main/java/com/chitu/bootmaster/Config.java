@@ -109,6 +109,8 @@ public class Config {
     public int glowDir = 0;
     /** v1.9.131：氛围灯线宽 —— 百分比（40~220，100 为默认粗细） */
     public int glowThick = 100;
+    /** v1.9.246：氛围灯光效画质。false = 省电（6 层 / 55ms，默认），true = 高画质（12 层 / 30ms） */
+    public boolean glowHighQuality = false;
     /** v1.9.143：颜色自定义专区选中的三色（"RRGGBB,RRGGBB,RRGGBB"，空=没选） */
     public String glowCustom = "";
     /** v1.9.143：收藏的三色卡，多套用英文分号分隔 */
@@ -494,6 +496,7 @@ public class Config {
         o.put("glowPreset", glowPreset);
         o.put("glowDir", glowDir);
         o.put("glowThick", glowThick);
+        o.put("glowHighQuality", glowHighQuality);
         o.put("glowCustom", glowCustom == null ? "" : glowCustom);
         o.put("agreed", agreed);
         o.put("skinGlass", skinGlass);
@@ -579,6 +582,7 @@ public class Config {
         c.glowPreset = o.optInt("glowPreset", c.glowPreset);
         c.glowDir = o.optInt("glowDir", c.glowDir);
         c.glowThick = o.optInt("glowThick", c.glowThick);
+        c.glowHighQuality = o.optBoolean("glowHighQuality", c.glowHighQuality);
         c.glowCustom = o.optString("glowCustom", "");
         AmbientGlow.setCustomFromHex(c.glowCustom);   // v1.9.143：读到配置就同步「我的配色」
         c.glowFavs = o.optString("glowFavs", "");

@@ -209,6 +209,7 @@ public class MainActivity extends Activity {
         // v1.9.231：ADB 不预热了——不点「运行中的应用 / 应用占用空间 / 快捷应用」就不去连 5555，
         // 省一条常驻连接和它的收发缓冲；第一次点的时候现场连，页面上有进度提示
         cfg = Config.load(this);
+        AmbientGlow.setHighQuality(cfg.glowHighQuality);   // v1.9.246：光效画质（默认省电档）
         Skin.apply(cfg);           // v1.9.171：界面皮肤读进静态字段，控件画的时候直接用
         AmbientGlow.setCustomFromHex(cfg.glowCustom);
         // v1.9.125：音乐律动开关跟着配置走，打开就把采样器拉起来（幂等）
@@ -254,6 +255,8 @@ public class MainActivity extends Activity {
         // v1.9.132：退到后台再把底部律动条挂回去
         MusicWaveOverlay.setAppFront(false);   // v1.9.155：退到桌面 / 别处才允许浮层出来
         MusicWaveOverlay.sync(this);
+        // v1.9.246：后台不留 adb 连接、不留轮询
+        releaseAdb();
     }
 
     /** 每次回到界面（含首次安装后第一次打开）都查一遍权限，缺就弹，补齐了自然不再弹 */
@@ -263,6 +266,15 @@ public class MainActivity extends Activity {
         // v1.9.132：自己的界面在前台时先收掉底部律动条 —— 它会正好压在这一页的说明文字上
         MusicWaveOverlay.setAppFront(true);
         MusicWaveOverlay.hide();
+        // v1.9.246：从后台回来时内存页的连接已被收掉，回到这一页就现场重连、重建
+        if (currentTab == 1 && !screenOff) {
+            getWindow().getDecorView().postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    if (currentTab == 1 && !permDialogShowing) showTab(1);
+                }
+            }, 150);
+        }
         getWindow().getDecorView().postDelayed(new Runnable() {
             @Override
             public void run() {
@@ -780,7 +792,23 @@ public class MainActivity extends Activity {
         });
     }
 
+    /**
+     * v1.9.246：把 adb 这条通道彻底收掉 —— 断 socket、停两套后台轮询。
+     * 只在「离开依赖它的页面」和「退到后台」时调用；用户点回页面时现场重连。
+     */
+    private void releaseAdb() {
+        appStatsOpen = false;
+        if (appLoopR != null) ui.removeCallbacks(appLoopR);
+        if (memLoop != null) ui.removeCallbacks(memLoop);
+        try {
+            AdbBridge.close();
+        } catch (Throwable ignored) {
+        }
+    }
+
     private void showTab(int idx) {
+        // v1.9.246：离开要用 adb 的页（内存 / 快捷应用）就把常驻连接和轮询一起收掉
+        if (idx != 1 && idx != 2) releaseAdb();
         currentTab = idx;
         CrashGuard.lastTab = idx;
         refreshNav();
@@ -2214,6 +2242,13 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+        {"1.9.246", "氛围灯换成省电档，画质可以自己拨回来。\n"
+                + "· 默认 6 层柔光 / 每 55ms 一帧，光晕薄一点，每帧少造一半渐变\n"
+                + "· 「律动条」页氛围灯卡里新加「光效画质：高画质」开关，开了回到 12 层 / 30ms\n"
+                + "· adb 通道不再常驻：离开内存 / 快捷应用页、退到后台就断开，回到页面再连"},
+        {"1.9.245", "补上内存紧张时的自动降级。\n"
+                + "· 系统报内存紧张：日志内存缓冲压到 60 行、adb 常驻连接断开、氛围灯降档\n"
+                + "· 侧栏图标不再每帧新建路径对象"},
         {"1.9.244", "侧栏顶上那个「赤」字方块去掉了，不放图标。\n"
                 + "· 左边菜单直接从「开机启动」开始，六项之间行距拉开，点起来更好点\n"
                 + "· 底部「赤兔自启 + 版本号」和「检查更新」还在原处，没动"},
@@ -6492,6 +6527,17 @@ public class MainActivity extends Activity {
                     toast("先开启「悬浮窗权限」，氛围灯才会显示");
                     requestOverlay();
                 }
+            }
+        }));
+        // v1.9.246：画质两档，默认省电（6 层 / 55ms），想更厚更顺可以拨回高画质（12 层 / 30ms）
+        card.addView(toggle("光效画质：高画质", "默认省电档：6 层柔光、每 55ms 一帧，光晕薄一点、流得慢一点，每帧少造一半渐变。开了这档回到 12 层、30ms，光更厚更顺，代价是多占几 MB 图形缓存。", cfg.glowHighQuality, new OnToggle() {
+            @Override
+            public void onToggle(boolean v) {
+                cfg.glowHighQuality = v;
+                save();
+                AmbientGlow.setHighQuality(v);
+                refreshGlowPreview();
+                toast(v ? "已切高画质：12 层 / 30ms，光更厚" : "已切省电档：6 层 / 55ms");
             }
         }));
         // v1.9.121：实时预览 —— 选配色 / 样式 / 风格时当场看到，不用先点「试看 8 秒」

@@ -242,22 +242,33 @@ public class AmbientGlow {
     private static final float LAYER_BASE = 0.26f;
 
     /**
-     * v1.9.245：内存紧张档位。系统回调 onTrimMemory 时置 true，光带照旧转，
-     * 但叠层 12→6、帧间隔 30→55ms —— 每帧构造的渐变对象从 48 个降到 24 个，
-     * 观感只是光晕薄一点、流得慢一点，不会熄灭也不会跳针。
+     * v1.9.245：内存紧张档位。系统回调 onTrimMemory 时置 true。
+     * v1.9.246：默认档位改成省电（6 层 / 55ms），用户可在「律动条」页拨到高画质（12 层 / 30ms）。
+     *
+     * 省电：每帧构造 4 边 × 6 层 = 24 个渐变；高画质：4 × 12 = 48 个。
      */
     private static volatile boolean lowMem = false;
+    private static volatile boolean highQuality = false;
 
     public static void setLowMem(boolean on) {
         lowMem = on;
     }
 
+    /** 高画质开关：true = 12 层 / 30ms，false = 6 层 / 55ms（默认） */
+    public static void setHighQuality(boolean on) {
+        highQuality = on;
+    }
+
+    public static boolean isHighQuality() {
+        return highQuality;
+    }
+
     private static int layers() {
-        return lowMem ? 6 : LAYERS;
+        return (highQuality && !lowMem) ? LAYERS : 6;
     }
 
     private static int frameMs() {
-        return lowMem ? 55 : FRAME_MS;
+        return (highQuality && !lowMem) ? FRAME_MS : 55;
     }
 
     private final Context ctx;

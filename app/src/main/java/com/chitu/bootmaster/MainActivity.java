@@ -500,20 +500,7 @@ public class MainActivity extends Activity {
         Ui.shadow(rail, railBg != null ? Skin.elevation(Skin.KIND_BAR) : 12);
         outer.addView(rail, new LinearLayout.LayoutParams(-1, -1));
 
-        // —— 品牌：紫青渐变方块 + 白色细线闪电（线稿更克制，不再是一块实心白） ——
-        FrameLayout logoBox = new FrameLayout(this);
-        logoBox.setBackground(Ui.gradDiag(new int[]{0xFF5B4AC8, 0xFF2A7E96}, 18));
-        Ui.shadow(logoBox, 10);
-        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(Ui.px(54), Ui.px(54));
-        llp.bottomMargin = Ui.px(p ? 14 : 16);
-        logoBox.setLayoutParams(llp);
-        // v1.9.153：方块里放一个白色「赤」字，比那颗挤在一起的线稿闪电干净，也认得出是谁
-        TextView mark = Ui.text(this, "赤", p ? 24 : 28, 0xFFFFFFFF, true);
-        mark.setGravity(Gravity.CENTER);
-        mark.setSingleLine(true);
-        mark.setIncludeFontPadding(false);
-        logoBox.addView(mark, new FrameLayout.LayoutParams(-1, -1));
-        rail.addView(logoBox);
+        // v1.9.244：侧栏顶部不再放品牌方块/图标，导航直接从顶上开始
 
         // —— 导航组：外层 FrameLayout，选中高亮块在图标背后滑动 ——
         navRowPx = Ui.px(ROW_H);
@@ -523,7 +510,9 @@ public class MainActivity extends Activity {
         FrameLayout navBox = new FrameLayout(this);
         // v1.9.153：导航组改为吃掉中段全部剩余高度 —— 六项均匀分摊，
         // 把以前压在菜单下面的那片空白变成行间距，行高变大、盲点热区也变大
-        navBox.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1f));
+        LinearLayout.LayoutParams nbLp = new LinearLayout.LayoutParams(-1, 0, 1f);
+        nbLp.topMargin = Ui.px(10);
+        navBox.setLayoutParams(nbLp);
 
         navPill = new View(this);
         navPill.setBackground(Ui.gradPill(Ui.GRAD_PRIMARY));
@@ -2225,6 +2214,9 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+        {"1.9.244", "侧栏顶上那个「赤」字方块去掉了，不放图标。\n"
+                + "· 左边菜单直接从「开机启动」开始，六项之间行距拉开，点起来更好点\n"
+                + "· 底部「赤兔自启 + 版本号」和「检查更新」还在原处，没动"},
         {"1.9.243", "高级设置顶上改成一条横向选项卡，点哪个看哪块。\n"
                 + "· 六个入口：开机与执行 / 权限与自检 / 界面皮肤 / 车机入口 / 自启白名单 / 设备与备份\n"
                 + "· 不再把七八张卡拉成一长条往下滚，切一下就到\n"

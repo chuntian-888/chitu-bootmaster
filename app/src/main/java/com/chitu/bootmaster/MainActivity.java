@@ -93,7 +93,7 @@ public class MainActivity extends Activity {
     /** v1.9.36：主界面只留开机任务自启，其余全部收进「高级设置」
      *  v1.9.46：内存清理按用户要求提回侧边栏，排在「开机启动」下面
      *  v1.9.50：内存清理下面新增「快捷应用」，自选绑定应用做成卡片一点就开 */
-    private static final String[] TABS = {"开机启动", "内存清理", "快捷应用", "高级设置", "运行日志", "网络存储", "律动条"};
+    private static final String[] TABS = {"自动化任务", "内存清理", "快捷应用", "高级设置", "运行日志", "网络存储", "律动条"};
     /** 侧栏图标字（单字，不依赖图片资源） */
     private static final String[] NAV_ICON = {"启", "清", "快", "设", "志", "盘", "波"};
     /** 侧栏细线条图标类型（Canvas 绘制，替代汉字字形） */
@@ -102,7 +102,7 @@ public class MainActivity extends Activity {
 
     private static final int[] NAV_ICON_TYPE = {NavIcon.POWER, NavIcon.CLEAN, NavIcon.DASH, NavIcon.GEAR, NavIcon.LOG, NavIcon.INFO, NavIcon.WAVE};
     /** 竖屏侧边栏用短标签，避免 178 宽的侧栏里被截断 */
-    private static final String[] NAV_SHORT = {"启动", "清理", "快捷", "设置", "日志", "网盘", "律动"};
+    private static final String[] NAV_SHORT = {"任务", "清理", "快捷", "设置", "日志", "网盘", "律动"};
     /** v1.9.105：侧栏显示顺序（位置 → 页面索引）：
      *  开机启动 / 内存清理 / 快捷应用 / 网络存储 / 律动条 / 运行日志 / 高级设置；
      *  页面索引与 TABS 保持不变，只改展示顺序，避免动到各处 showTab(x) 的调用 */
@@ -110,7 +110,7 @@ public class MainActivity extends Activity {
 
     /** 每页副标题 */
     private static final String[] PAGE_SUB = {
-            "开机拉起哪些应用、按什么顺序 —— 只留这一件事",
+            "拉起哪些应用、按什么顺序、隔多少秒 —— 一套任务一件事",
             "实时看占用、一键清后台、定开机自动清理",
             "常用应用绑成卡片，点一下就启动 —— 想绑哪个绑哪个",
             "延时、重试、附加动作、权限自检、设备与备份",
@@ -661,7 +661,9 @@ public class MainActivity extends Activity {
         icon.setLayoutParams(new LinearLayout.LayoutParams(Ui.px(BUTTON_D), Ui.px(BUTTON_D)));
         item.addView(icon);
 
-        TextView label = Ui.text(this, p ? NAV_SHORT[idx] : TABS[idx], p ? 22 : 26, 0xFFB9B9C8, true);
+        String full = TABS[idx];
+        int fs = p ? 22 : (full.length() >= 5 ? 22 : 26);
+        TextView label = Ui.text(this, p ? NAV_SHORT[idx] : full, fs, 0xFFB9B9C8, true);
         label.setSingleLine(true);
         label.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(0, -2, 1f);
@@ -902,7 +904,7 @@ public class MainActivity extends Activity {
             public void onClick(View v) {
                 // 总开关关着的时候服务会直接跳过，点按钮看起来毫无反应，这里先说清楚
                 if (!cfg.enabled) {
-                    toast("总开关现在是关的，先回「开机启动」页打开开机自启总开关");
+                    toast("总开关现在是关的，先回「自动化任务」页打开开机自启总开关");
                     return;
                 }
                 startBootService(false);
@@ -967,7 +969,7 @@ public class MainActivity extends Activity {
         c3.addView(Ui.text(this, "开机实际执行的序列（共 " + plan.size() + " 项）", titleSize(), Ui.TEXT, true));
         c3.addView(Ui.divider(this));
         if (plan.isEmpty()) {
-            c3.addView(Ui.text(this, "还没有编排步骤，回「开机启动」页点「＋ 添加一步」。", 22, Ui.TEXT_SUB, false));
+            c3.addView(Ui.text(this, "还没有编排步骤，回「自动化任务」页点「＋ 添加一步」。", 22, Ui.TEXT_SUB, false));
         } else {
             int idx = 1;
             int t = 0;
@@ -2235,6 +2237,10 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+        {"1.9.248", "主界面改名了：原来叫「开机启动」，现在叫「自动化任务」。\n"
+                + "· 侧栏第一项、页面标题、副标题一起换，一句话说清这页干什么：拉起哪些应用、按什么顺序、隔多少秒\n"
+                + "· 别处指路的话也跟着改（高级设置里「先回自动化任务页」、快捷应用页那句）\n"
+                + "· 功能一处没动，任务列表、编排、启动序列还是原来的"},
         {"1.9.247", "高级设置顶上六个选项卡并成三个，一条就能看完。\n"
                 + "· 「开机与执行」：拉起什么、什么顺序，右边接上车机原厂入口和自启白名单\n"
                 + "· 「界面与权限」：界面皮肤放最上面，下面接权限自检和手势说明\n"
@@ -3311,7 +3317,7 @@ public class MainActivity extends Activity {
         taskCol.setLayoutParams(narTask ? new LinearLayout.LayoutParams(-1, -2)
                 : new LinearLayout.LayoutParams(0, -2, 1f));
         taskCol.addView(Ui.text(this, "跑哪套任务", 26, Ui.TEXT, true));
-        TextView td = Ui.text(this, "点右边选一套；不选就跟着「开机启动」页当前任务走。", 19, 0xFF8A8A9B, false);
+        TextView td = Ui.text(this, "点右边选一套；不选就跟着「自动化任务」页当前任务走。", 19, 0xFF8A8A9B, false);
         Ui.marginTop(td, 4);
         taskCol.addView(td);
         taskRow.addView(taskCol);
@@ -3972,7 +3978,7 @@ public class MainActivity extends Activity {
         LinearLayout page = page();
 
         // v1.9.38：主界面只留「开机任务」本身，所有开关统一收进「高级设置」
-        TextView hint = Ui.text(this, "开关都在「高级设置」；这里只管开机拉起什么、按什么顺序。",
+        TextView hint = Ui.text(this, "开关都在「高级设置」；这里只管拉起什么、什么顺序、隔几秒。",
                 19, 0xFF8A8A9B, false);
         hint.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
         page.addView(hint);
@@ -5665,7 +5671,7 @@ public class MainActivity extends Activity {
         swCol.setOrientation(LinearLayout.VERTICAL);
         swCol.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
         swCol.addView(Ui.text(this, "开机自启", titleSize(), Ui.TEXT, true));
-        TextView swD = Ui.text(this, "开机广播 → 等系统就绪 → 按「开机启动」页排好的序列拉起。关掉只影响开机那次，不影响手动试跑。", 21, 0xFFB9B9C8, false);
+        TextView swD = Ui.text(this, "开机广播 → 等系统就绪 → 按「自动化任务」页排好的序列拉起。关掉只影响开机那次，不影响手动试跑。", 21, 0xFFB9B9C8, false);
         Ui.marginTop(swD, 6);
         swCol.addView(swD);
         swRow.addView(swCol);
@@ -8595,7 +8601,7 @@ public class MainActivity extends Activity {
         }
 
         TextView tip = Ui.text(this, "点卡片直接启动该应用（「直连 ADB」那张是重连车机 ADB，不是开软件）；点右上角 ✕ 解绑。"
-                + "这一页只是快捷入口，不影响「开机启动」里排的序列。",
+                + "这一页只是快捷入口，不影响「自动化任务」里排的序列。",
                 18, 0xFF8A8A9B, false);
         Ui.marginTop(tip, 14);
         tip.setLineSpacing(Ui.px(6), 1f);

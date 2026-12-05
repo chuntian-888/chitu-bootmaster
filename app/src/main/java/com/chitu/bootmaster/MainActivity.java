@@ -136,12 +136,8 @@ public class MainActivity extends Activity {
     private LinearLayout content;
     /** 拖拽时承载「浮起来那一行」的顶层容器（和应用界面同一坐标系） */
     private FrameLayout overlayHost;
-    /** v1.9.239：最外层容器，小白点挂在这层，切页重建也不受影响 */
+    /** 最外层容器：弹层、拖动浮行都挂在这层，切页重建也不受影响 */
     private FrameLayout shellRoot;
-    private View whiteDot;
-    private boolean whiteDotAdded = false;
-    private WindowManager wmDot;
-    private WindowManager.LayoutParams wlpDot;
     private LinearLayout brightBar;
     /** 三指调亮度的起手状态 */
     private boolean tripleOn = false;
@@ -353,11 +349,9 @@ public class MainActivity extends Activity {
         shell.addView(overlayHost, new FrameLayout.LayoutParams(-1, -1));
         setContentView(shell);
         Fonts.apply(root);
-        // v1.9.239：小白点（记着上次开关和位置）
-        applyWhiteDot();
     }
 
-    // ═════════ M01c · 小白点 + 三指调亮度（v1.9.239） ═════════
+    // ═════════ M01c · 三指调亮度（v1.9.240） ═════════
 
     private static final String UI_PREF = "chitu_ui";
 
@@ -379,361 +373,6 @@ public class MainActivity extends Activity {
 
     private void putInt(String k, int v) {
         uiPref().edit().putInt(k, v).apply();
-    }
-
-    @Override
-    protected void onDestroy() {
-        removeWhiteDot();
-        super.onDestroy();
-    }
-
-    /** 按开关状态挂上 / 摘掉小白点 */
-    private void applyWhiteDot() {
-        if (!prefBool("whiteDot", true)) {
-            removeWhiteDot();
-            return;
-        }
-        if (whiteDot != null) return;
-        buildWhiteDot();
-    }
-
-    /** 摘掉小白点：悬浮窗和页面内的都清干净 */
-    private void removeWhiteDot() {
-        if (whiteDot != null && wmDot != null) {
-            try {
-                wmDot.removeView(whiteDot);
-            } catch (Throwable ignore) {
-            }
-        }
-        if (whiteDot != null && whiteDot.getParent() instanceof ViewGroup) {
-            try {
-                ((ViewGroup) whiteDot.getParent()).removeView(whiteDot);
-            } catch (Throwable ignore) {
-            }
-        }
-        whiteDot = null;
-        whiteDotAdded = false;
-    }
-
-    /** 小白点：浮在最上层的窗口，可拖、点一下弹快捷菜单，位置记在本地 */
-    private void buildWhiteDot() {
-        final int size = Ui.px(120);
-        FrameLayout dot = new FrameLayout(this);
-        GradientDrawable g = new GradientDrawable();
-        g.setShape(GradientDrawable.OVAL);
-        g.setColor(0xF2FFFFFF);
-        g.setStroke(Ui.px(3), 0x558B5CF6);
-        dot.setBackground(g);
-        dot.setElevation(Ui.px(14));
-
-        View core = new View(this);
-        GradientDrawable cg = new GradientDrawable();
-        cg.setShape(GradientDrawable.OVAL);
-        cg.setGradientType(GradientDrawable.RADIAL_GRADIENT);
-        cg.setGradientRadius(size * 0.45f);
-        cg.setColors(new int[]{0xFFA855F7, 0xFF7A5BE0});
-        core.setBackground(cg);
-        FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams((int) (size * 0.5f), (int) (size * 0.5f));
-        clp.gravity = Gravity.CENTER;
-        dot.addView(core, clp);
-        dot.setAlpha(0.72f);
-
-        boolean canOverlay = true;
-        try {
-            canOverlay = android.provider.Settings.canDrawOverlays(this);
-        } catch (Throwable ignore) {
-        }
-
-        final int defX = Math.max(0, Ui.screenW - size - Ui.px(16));
-        final int defY = Math.max(0, Math.round(Ui.screenH * 0.70f) - size / 2);
-        int px0 = Math.min(Math.max(0, prefInt("whiteDotX", defX)), Math.max(0, Ui.screenW - size));
-        int py0 = Math.min(Math.max(0, prefInt("whiteDotY", defY)), Math.max(0, Ui.screenH - size));
-
-        if (!canOverlay || overlayHost == null) {
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(size, size);
-            lp.leftMargin = px0;
-            lp.topMargin = py0;
-            dot.setOnTouchListener(inAppDotTouch(lp, size));
-            overlayHost.addView(dot, lp);
-            whiteDot = dot;
-            whiteDotAdded = true;
-            return;
-        }
-
-        wmDot = (WindowManager) getSystemService(WINDOW_SERVICE);
-        wlpDot = new WindowManager.LayoutParams(size, size,
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
-                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-                android.graphics.PixelFormat.TRANSLUCENT);
-        wlpDot.gravity = Gravity.TOP | Gravity.START;
-        wlpDot.x = px0;
-        wlpDot.y = py0;
-
-        dot.setOnTouchListener(new View.OnTouchListener() {
-            float downX, downY;
-            int startX, startY;
-            boolean moved;
-
-            @Override
-            public boolean onTouch(View v, MotionEvent e) {
-                switch (e.getActionMasked()) {
-                    case MotionEvent.ACTION_DOWN:
-                        downX = e.getRawX();
-                        downY = e.getRawY();
-                        startX = wlpDot.x;
-                        startY = wlpDot.y;
-                        moved = false;
-                        v.setAlpha(1f);
-                        return true;
-                    case MotionEvent.ACTION_MOVE: {
-                        float mx = e.getRawX() - downX;
-                        float my = e.getRawY() - downY;
-                        if (Math.abs(mx) > Ui.px(6) || Math.abs(my) > Ui.px(6)) moved = true;
-                        wlpDot.x = (int) Math.max(0, Math.min(Ui.screenW - size, startX + mx));
-                        wlpDot.y = (int) Math.max(0, Math.min(Ui.screenH - size, startY + my));
-                        try {
-                            wmDot.updateViewLayout(v, wlpDot);
-                        } catch (Throwable ignore) {
-                        }
-                        return true;
-                    }
-                    case MotionEvent.ACTION_UP:
-                        v.setAlpha(0.72f);
-                        if (moved) {
-                            putInt("whiteDotX", wlpDot.x);
-                            putInt("whiteDotY", wlpDot.y);
-                        } else {
-                            openDotMenu();
-                        }
-                        return true;
-                    case MotionEvent.ACTION_CANCEL:
-                        v.setAlpha(0.72f);
-                        return true;
-                }
-                return false;
-            }
-        });
-
-        try {
-            wmDot.addView(dot, wlpDot);
-        } catch (Throwable t) {
-            // 系统不让挂悬浮窗，退回到页面最上层
-            try {
-                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(size, size);
-                lp.leftMargin = px0;
-                lp.topMargin = py0;
-                dot.setOnTouchListener(inAppDotTouch(lp, size));
-                overlayHost.addView(dot, lp);
-            } catch (Throwable ignore) {
-            }
-        }
-        whiteDot = dot;
-        whiteDotAdded = true;
-    }
-
-    /** 没有悬浮窗权限时的兜底：球挂在页面最上层 */
-    private View.OnTouchListener inAppDotTouch(final FrameLayout.LayoutParams lp, final int size) {
-        return new View.OnTouchListener() {
-            float downX, downY;
-            int startLeft, startTop;
-            boolean moved;
-
-            @Override
-            public boolean onTouch(View v, MotionEvent e) {
-                switch (e.getActionMasked()) {
-                    case MotionEvent.ACTION_DOWN:
-                        downX = e.getRawX();
-                        downY = e.getRawY();
-                        startLeft = lp.leftMargin;
-                        startTop = lp.topMargin;
-                        moved = false;
-                        v.setAlpha(1f);
-                        return true;
-                    case MotionEvent.ACTION_MOVE: {
-                        float mx = e.getRawX() - downX;
-                        float my = e.getRawY() - downY;
-                        if (Math.abs(mx) > Ui.px(6) || Math.abs(my) > Ui.px(6)) moved = true;
-                        lp.leftMargin = (int) Math.max(0, Math.min(Ui.screenW - size, startLeft + mx));
-                        lp.topMargin = (int) Math.max(0, Math.min(Ui.screenH - size, startTop + my));
-                        v.setLayoutParams(lp);
-                        return true;
-                    }
-                    case MotionEvent.ACTION_UP:
-                        v.setAlpha(0.72f);
-                        if (moved) {
-                            putInt("whiteDotX", lp.leftMargin);
-                            putInt("whiteDotY", lp.topMargin);
-                        } else {
-                            openDotMenu();
-                        }
-                        return true;
-                    case MotionEvent.ACTION_CANCEL:
-                        v.setAlpha(0.72f);
-                        return true;
-                }
-                return false;
-            }
-        };
-    }
-
-    /** 点一下小白点：在页面里就把菜单摆在球边上；在桌面就先把自己叫回来 */
-    private void openDotMenu() {
-        int x = Ui.screenW - Ui.px(140);
-        int y = Math.round(Ui.screenH * 0.70f);
-        if (wlpDot != null) {
-            x = wlpDot.x;
-            y = wlpDot.y;
-        } else if (whiteDot != null && whiteDot.getLayoutParams() instanceof FrameLayout.LayoutParams) {
-            FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) whiteDot.getLayoutParams();
-            x = p.leftMargin;
-            y = p.topMargin;
-        }
-        if (!hasWindowFocus()) {
-            try {
-                android.content.Intent i = new android.content.Intent(this, MainActivity.class);
-                i.setFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK
-                        | android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP);
-                startActivity(i);
-            } catch (Throwable ignore) {
-            }
-            final int fx = x;
-            final int fy = y;
-            if (overlayHost != null) {
-                overlayHost.postDelayed(new Runnable() {
-                    @Override
-                    public void run() {
-                        showDotMenu(fx, fy);
-                    }
-                }, 500);
-            }
-            return;
-        }
-        showDotMenu(x, y);
-    }
-
-
-    /** 小白点点开后的快捷菜单：清后台 / 回桌面 / 亮度± / 收起 */
-    private void showDotMenu(final int dotX, final int dotY) {
-        if (shellRoot == null) return;
-        View old = overlayHost.findViewWithTag("dotmenu");
-        if (old != null) {
-            overlayHost.removeView(old);
-            return;
-        }
-        final FrameLayout veil = new FrameLayout(this);
-        veil.setTag("dotmenu");
-        veil.setBackgroundColor(0x4D000000);
-        veil.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                try {
-                    overlayHost.removeView(veil);
-                } catch (Throwable ignore) {
-                }
-            }
-        });
-
-        LinearLayout menu = new LinearLayout(this);
-        menu.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable mb = new GradientDrawable();
-        mb.setCornerRadius(Ui.px(20));
-        mb.setColor(0xF21B1B24);
-        mb.setStroke(Ui.px(1), 0x55A855F7);
-        menu.setBackground(mb);
-        menu.setPadding(Ui.px(10), Ui.px(10), Ui.px(10), Ui.px(10));
-
-        menu.addView(dotItem("清后台", new Runnable() {
-            @Override
-            public void run() {
-                closeDotMenu();
-                runClean();
-                toast("正在清理后台…");
-            }
-        }));
-        menu.addView(dotItem("回桌面", new Runnable() {
-            @Override
-            public void run() {
-                closeDotMenu();
-                try {
-                    android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_MAIN);
-                    i.addCategory(android.content.Intent.CATEGORY_HOME);
-                    i.setFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
-                    startActivity(i);
-                } catch (Throwable ignore) {
-                }
-            }
-        }));
-        menu.addView(dotItem("亮一点", new Runnable() {
-            @Override
-            public void run() {
-                closeDotMenu();
-                adjustBright(0.12f);
-            }
-        }));
-        menu.addView(dotItem("暗一点", new Runnable() {
-            @Override
-            public void run() {
-                closeDotMenu();
-                adjustBright(-0.12f);
-            }
-        }));
-        menu.addView(dotItem("收起小白点", new Runnable() {
-            @Override
-            public void run() {
-                closeDotMenu();
-                putBool("whiteDot", false);
-                applyWhiteDot();
-                toast("小白点已收起，可在高级设置里再打开");
-            }
-        }));
-
-        int w = Ui.px(320);
-        FrameLayout.LayoutParams mlp = new FrameLayout.LayoutParams(w, -2);
-        int right = Math.max(Ui.px(8), Ui.screenW - dotX - w - Ui.px(12));
-        int x = dotX - w - Ui.px(14);
-        if (x < Ui.px(8)) x = Math.min(Ui.screenW - w - Ui.px(8), dotX + Ui.px(70));
-        mlp.leftMargin = Math.max(Ui.px(8), x);
-        int menuH = Ui.px(84) * 5 + Ui.px(48);
-        int y = dotY + Ui.px(60) - menuH / 2;
-        y = Math.max(Ui.px(12), Math.min(Math.max(Ui.px(12), Ui.screenH - menuH - Ui.px(12)), y));
-        mlp.topMargin = y;
-        veil.addView(menu, mlp);
-        overlayHost.addView(veil, new FrameLayout.LayoutParams(-1, -1));
-    }
-
-    private void closeDotMenu() {
-        if (overlayHost == null) return;
-        View old = overlayHost.findViewWithTag("dotmenu");
-        if (old != null) {
-            try {
-                overlayHost.removeView(old);
-            } catch (Throwable ignore) {
-            }
-        }
-    }
-
-    private TextView dotItem(String label, final Runnable act) {
-        TextView t = Ui.text(this, label, 26, Ui.TEXT, false);
-        GradientDrawable d = new GradientDrawable();
-        d.setCornerRadius(Ui.px(14));
-        d.setColor(0x14FFFFFF);
-        t.setBackground(d);
-        t.setGravity(Gravity.CENTER);
-        t.setPadding(Ui.px(12), 0, Ui.px(12), 0);
-        t.setMinHeight(Ui.px(84));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Ui.px(84));
-        lp.bottomMargin = Ui.px(8);
-        t.setLayoutParams(lp);
-        t.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                act.run();
-            }
-        });
-        t.setClickable(true);
-        return t;
     }
 
     /** 窗口亮度：只改本 App 这一层，不用系统权限；拿到 WRITE_SETTINGS 时顺带改系统亮度 */
@@ -1393,7 +1032,7 @@ public class MainActivity extends Activity {
         btns.setOrientation(Ui.portrait ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(Ui.portrait ? -1 : 0, Ui.px(76), Ui.portrait ? 0f : 1f);
         blp.topMargin = Ui.px(14);
-        Button sim = Ui.button(this, Ui.portrait ? "模拟开机启动" : "模拟开机启动（调试用）", true);
+        Button sim = Ui.button(this, Ui.portrait ? "模拟开机启动" : "模拟开机", true);
         sim.setLayoutParams(blp);
         sim.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -1406,7 +1045,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams blp2 = new LinearLayout.LayoutParams(Ui.portrait ? -1 : 0, Ui.px(76), Ui.portrait ? 0f : 1f);
         blp2.topMargin = Ui.px(14);
         if (!Ui.portrait) blp2.leftMargin = Ui.px(16);
-        Button real = Ui.button(this, Ui.portrait ? "立即执行一次" : "立即执行一次（真实流程）", false);
+        Button real = Ui.button(this, Ui.portrait ? "立即执行一次" : "立即执行", false);
         real.setLayoutParams(blp2);
         real.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -1512,41 +1151,56 @@ public class MainActivity extends Activity {
     private LinearLayout buildSettings() {
         LinearLayout page = page();
 
-        // ⓪ 快捷手势（v1.9.239）：小白点 + 三指调亮度，车机上最常用的两个手势，放最上面
-        page.addView(sectionLabel("快捷手势"));
-        page.addView(buildGestureCard());
+        // v1.9.240：整页一分为二 —— 左一列、右一列，各堆自己的卡
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
 
-        // ① 无障碍服务（v1.9.55 置顶）：动作清单里的返回键 / 最近任务 / 通知栏都靠它，最常用的开关放最上面
-        page.addView(sectionLabel("无障碍服务"));
-        page.addView(buildA11yTopCard());
+        LinearLayout left = new LinearLayout(this);
+        left.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(0, -2, 1f);
+        llp.rightMargin = Ui.px(12);
+        row.addView(left, llp);
 
-        // ①.5 界面皮肤（v1.9.172）：磨砂玻璃 / 毛玻璃 / 主按钮柔光，改完当场生效
-        page.addView(sectionLabel("界面皮肤"));
-        page.addView(buildSkinCard());
+        LinearLayout right = new LinearLayout(this);
+        right.setOrientation(LinearLayout.VERTICAL);
+        right.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+        row.addView(right);
 
-        // ② 打开软件自动执行（v1.9.63 提到第 2 项）：点开桌面图标就要跑的那一套，比开机参数更常用
-        page.addView(sectionLabel("打开软件自动执行"));
-        page.addView(buildAppOpenCard());
+        page.addView(row);
 
-        // ③ 开机自启：总开关 + 全部时间参数 + 附加动作（原来散成 3 张卡，v1.9.49 合成 2 张）
-        page.addView(sectionLabel("开机自启与延时"));
-        page.addView(buildAdvanced());
+        // 左列：手势 / 无障碍 / 界面皮肤 / 自检 / 厂商入口
+        left.addView(sectionLabel("手势"));
+        addColumn(left, buildGestureCard());
+        left.addView(sectionLabel("无障碍服务"));
+        addColumn(left, buildA11yTopCard());
+        left.addView(sectionLabel("界面皮肤"));
+        addColumn(left, buildSkinCard());
+        left.addView(sectionLabel("自检与调试"));
+        addColumn(left, buildDebugAndCheck());
+        left.addView(sectionLabel("车机厂商入口"));
+        buildVendorPage(left);
+        left.addView(sectionLabel("自启白名单"));
+        addColumn(left, buildWhitelistCard());
 
-        // ④ 自检：手动触发 + 权限状态 + 执行序列
-        page.addView(sectionLabel("自检与调试"));
-        page.addView(buildDebugAndCheck());
-
-        // ⑤ 厂商入口：工程模式 / 图库 / 记录仪 等原厂页直达
-        page.addView(sectionLabel("车机厂商入口"));
-        buildVendorPage(page);
-
-        // ⑥ 设备信息与备份
-        page.addView(sectionLabel("设备与备份"));
-        page.addView(buildAbout());
+        // 右列：打开软件自动执行 / 开机自启与延时 / 设备与备份
+        right.addView(sectionLabel("打开软件自动执行"));
+        addColumn(right, buildAppOpenCard());
+        right.addView(sectionLabel("开机自启与延时"));
+        addColumn(right, buildAdvanced());
+        right.addView(sectionLabel("设备与备份"));
+        addColumn(right, buildAbout());
 
         // ⑦ 版本与更新：v1.9.165 从这一页拎走，挂到侧栏底部「赤兔自启」卡下面
         autoUpdateCheck();   // v1.9.161：进这一页才顺手查一次，12 小时内不重复查
         return page;
+    }
+
+    /** 往左/右某一栏塞一张整宽卡片，卡与卡之间留 14dp */
+    private void addColumn(LinearLayout col, View v) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.bottomMargin = Ui.px(14);
+        col.addView(v, lp);
     }
 
     /**
@@ -2657,6 +2311,11 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+        {"1.9.240", "高级设置整页改成左右两半，一边一列。\n"
+                + "· 左边：手势、无障碍服务、界面皮肤、自检与调试\n"
+                + "· 右边：打开软件自动执行、开机自启与延时、车机厂商入口、设备与备份\n"
+                + "· 两列一起往下滚，不用再一条道拉到最底才看到「设备与备份」\n"
+                + "· 上一版那个小白点整块拿掉，不再挂球；三指调亮度保留，开关在左边「手势」卡里"},
         {"1.9.239", "照抖音那条教程，把「小白点」和「三指调亮度」也做进来了。\n"
                 + "· 小白点：一个能拖的白球，拖到哪儿下次就还在哪儿；点一下弹五项 —— 清后台、回桌面、亮一点、暗一点、收起小白点\n"
                 + "· 三指调亮度：任意页面三根手指上下滑，亮度 5% ~ 100%，屏幕中间冒一条「亮度 xx%」浮条，松手 1.6 秒自己消失\n"
@@ -6007,45 +5666,23 @@ public class MainActivity extends Activity {
 
     /** v1.9.239：快捷手势卡 —— 可拖小白点 + 三指上下滑调亮度（对齐参考视频里的两项设置） */
     private LinearLayout buildGestureCard() {
-        // ⓪-b v1.9.239：小白点 / 三指调亮度（跟参考视频里那两样对齐）
+        // v1.9.240：只留三指调亮度（小白点已按用户要求整块拿掉）
         LinearLayout cDot = Ui.card(this, LinearLayout.VERTICAL);
         LinearLayout.LayoutParams cDotLp = new LinearLayout.LayoutParams(-1, -2);
         cDotLp.bottomMargin = Ui.px(16);
         cDot.setLayoutParams(cDotLp);
-        cDot.addView(Ui.text(this, "快捷手势", 30, Ui.TEXT, true));
-        TextView dotD = Ui.text(this, "车机上少点几下屏：一个能拖的小白点，加三指上下滑直接改亮度", 21, 0xFFB9B9C8, false);
+        cDot.addView(Ui.text(this, "三指调亮度", 28, Ui.TEXT, true));
+        TextView dotD = Ui.text(this, "任意页面三根指头上下滑，亮度 5% ~ 100%，屏幕中间冒一条百分比", 20, 0xFFB9B9C8, false);
         Ui.marginTop(dotD, 6);
         cDot.addView(dotD);
-        cDot.addView(Ui.divider(this));
-
-        LinearLayout rDot = Ui.row(this);
-        LinearLayout colDot = new LinearLayout(this);
-        colDot.setOrientation(LinearLayout.VERTICAL);
-        colDot.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
-        colDot.addView(Ui.text(this, "小白点", 26, Ui.TEXT, false));
-        TextView sDot = Ui.text(this, "可拖动；点一下弹「清后台 / 回桌面 / 亮度± / 收起」，位置会记住", 20, 0xFFB9B9C8, false);
-        Ui.marginTop(sDot, 5);
-        colDot.addView(sDot);
-        rDot.addView(colDot);
-        ToggleView tDot = makeToggle(prefBool("whiteDot", true));
-        tDot.setOnChecked(new ToggleView.OnChecked() {
-            @Override
-            public void onChecked(boolean c) {
-                putBool("whiteDot", c);
-                applyWhiteDot();
-                toast(c ? "小白点已打开" : "小白点已收起");
-            }
-        });
-        rDot.addView(tDot);
-        cDot.addView(rDot);
         cDot.addView(Ui.divider(this));
 
         LinearLayout rTri = Ui.row(this);
         LinearLayout colTri = new LinearLayout(this);
         colTri.setOrientation(LinearLayout.VERTICAL);
         colTri.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
-        colTri.addView(Ui.text(this, "三指调亮度", 26, Ui.TEXT, false));
-        TextView sTri = Ui.text(this, "任意页面三指上下滑，亮度 5% ~ 100%，屏幕中间冒一条百分比", 20, 0xFFB9B9C8, false);
+        colTri.addView(Ui.text(this, "开启", 26, Ui.TEXT, false));
+        TextView sTri = Ui.text(this, "关掉之后三指不再响应，手势原样交给车机", 20, 0xFFB9B9C8, false);
         Ui.marginTop(sTri, 5);
         colTri.addView(sTri);
         rTri.addView(colTri);
@@ -6099,8 +5736,6 @@ public class MainActivity extends Activity {
 
     private LinearLayout buildAdvanced() {
         LinearLayout page = page();
-
-        page.addView(buildGestureCard());
 
 
         // ⓪ 开机自启：总开关 + 三个时间参数，和「开机启动」页顶部是同一份配置
@@ -6515,6 +6150,34 @@ public class MainActivity extends Activity {
 
     // ═════════ M13 · 关于：设备环境 / 版本信息 / 配置备份 ═════════
 
+    /** 自启白名单说明卡：v1.9.240 从「设备与备份」里拆出来，排到左列底部 */
+    private LinearLayout buildWhitelistCard() {
+        LinearLayout card = Ui.card(this, LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams c2lp = new LinearLayout.LayoutParams(-1, -2);
+        c2lp.topMargin = Ui.px(18);
+        card.setLayoutParams(c2lp);
+        card.addView(Ui.text(this, "自启白名单怎么加（哈弗赤兔车机）", 30, Ui.TEXT, true));
+        card.addView(Ui.divider(this));
+        String guide = "1. 车机设置 → 应用 → 本应用「赤兔自启」：允许自启动、允许后台运行、关闭「省电限制」。\n"
+                + "2. 若车机有「车机管家 / 权限管理」：把本应用加入自启动白名单与后台保活白名单。\n"
+                + "3. 到上面「自检与调试」一段看状态：悬浮窗、电池优化白名单、通知、开机自启，缺哪项点「去设置」补哪项。\n"
+                + "4. 若以上都做了仍不启动：说明车机对第三方自启管控较严，"
+                + "可以试试点「立即执行」看能不能拉起，或联系 4S 店/车机厂商开放自启权限。\n"
+                + "5. 每次开机是否真的执行了，可回到「运行日志」页面查看记录（含失败原因）。";
+        TextView g = Ui.text(this, guide, 22, 0xFFB9B9C8, false);
+        g.setLineSpacing(Ui.px(8), 1f);
+        card.addView(g);
+
+        TextView permTip = Ui.text(this,
+                "悬浮窗 / 电池白名单 / 通知 / 开机自启 这四项的开关和状态都在上面「自检与调试」那一段，"
+                        + "那页能看是否已授予，也能直接跳到系统设置，这里不重复放按钮。",
+                20, 0xFF8A8A9B, false);
+        Ui.marginTop(permTip, 14);
+        permTip.setLineSpacing(Ui.px(6), 1f);
+        card.addView(permTip);
+        return card;
+    }
+
     private LinearLayout buildAbout() {
         LinearLayout page = page();
 
@@ -6530,30 +6193,6 @@ public class MainActivity extends Activity {
                 + getResources().getDisplayMetrics().heightPixels + " px"));
         c1.addView(kv("应用版本", BuildConfig.VERSION_NAME + "（x86 / ARM 通用 · 横竖屏自适应）"));
 
-        LinearLayout c2 = Ui.card(this, LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams c2lp = new LinearLayout.LayoutParams(-1, -2);
-        c2lp.topMargin = Ui.px(18);
-        c2.setLayoutParams(c2lp);
-        page.addView(c2);
-        c2.addView(Ui.text(this, "自启白名单怎么加（哈弗赤兔车机）", 30, Ui.TEXT, true));
-        c2.addView(Ui.divider(this));
-        String guide = "1. 车机设置 → 应用 → 本应用「赤兔自启」：允许自启动、允许后台运行、关闭「省电限制」。\n"
-                + "2. 若车机有「车机管家 / 权限管理」：把本应用加入自启动白名单与后台保活白名单。\n"
-                + "3. 到上面「自检与调试」一段看状态：悬浮窗、电池优化白名单、通知、开机自启，缺哪项点「去设置」补哪项。\n"
-                + "4. 若以上都做了仍不启动：说明车机对第三方自启管控较严，"
-                + "可以试试点「立即执行」看能不能拉起，或联系 4S 店/车机厂商开放自启权限。\n"
-                + "5. 每次开机是否真的执行了，可回到「运行日志」页面查看记录（含失败原因）。";
-        TextView g = Ui.text(this, guide, 22, 0xFFB9B9C8, false);
-        g.setLineSpacing(Ui.px(8), 1f);
-        c2.addView(g);
-
-        TextView permTip = Ui.text(this,
-                "悬浮窗 / 电池白名单 / 通知 / 开机自启 这四项的开关和状态都在上面「自检与调试」那一段，"
-                        + "那页能看是否已授予，也能直接跳到系统设置，这里不重复放按钮。",
-                20, 0xFF8A8A9B, false);
-        Ui.marginTop(permTip, 14);
-        permTip.setLineSpacing(Ui.px(6), 1f);
-        c2.addView(permTip);
 
         LinearLayout c3 = Ui.card(this, LinearLayout.VERTICAL);
         LinearLayout.LayoutParams c3lp = new LinearLayout.LayoutParams(-1, -2);

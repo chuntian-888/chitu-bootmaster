@@ -1064,28 +1064,21 @@ public class MainActivity extends Activity {
     /** 按当前选项卡重建内容区 */
     private void renderSettingsBody() {
         if (settingsBody == null) return;
+        if (settingsTab < 0 || settingsTab >= SETTINGS_TABS.length) settingsTab = 0;   // v1.9.247：融合 tab 后防旧索引越界
         LinearLayout keep = content;   // 下面几个 build* 内部会调 page()，别把主内容引用换掉
         settingsBody.removeAllViews();
         twoColumn = true;
         try {
             switch (settingsTab) {
-                case 0:   // 开机与执行
-                    twoCols(vStack(buildAppOpenCard(), buildPlanCard()), buildAdvanced());
+                case 0:   // 开机与执行：拉起什么、什么顺序 + 车机原厂入口 + 自启白名单
+                    twoCols(vStack(buildAppOpenCard(), buildPlanCard(), buildWhitelistCard()),
+                            vStack(buildAdvanced(), buildVendorCard()));
                     break;
-                case 1:   // 权限与自检
-                    twoCols(vStack(buildA11yTopCard(), buildManualCard()), buildPermCard());
-                    break;
-                case 2:   // 界面皮肤
+                case 1:   // 界面与权限：皮肤在上，权限自检在下
                     twoColumn = false;
                     addColumn(settingsBody, buildSkinCard());
-                    break;
-                case 3:   // 车机入口
-                    twoColumn = false;
-                    buildVendorPage(settingsBody);
-                    break;
-                case 4:   // 自启白名单
-                    twoColumn = false;
-                    addColumn(settingsBody, buildWhitelistCard());
+                    twoColumn = true;
+                    twoCols(vStack(buildA11yTopCard(), buildManualCard()), buildPermCard());
                     break;
                 default:  // 设备与备份
                     twoCols(buildDeviceCard(), buildBackupAndEula());
@@ -2242,6 +2235,11 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+        {"1.9.247", "高级设置顶上六个选项卡并成三个，一条就能看完。\n"
+                + "· 「开机与执行」：拉起什么、什么顺序，右边接上车机原厂入口和自启白名单\n"
+                + "· 「界面与权限」：界面皮肤放最上面，下面接权限自检和手势说明\n"
+                + "· 「设备与备份」：机型系统信息、参数导出导入、用户协议，没动\n"
+                + "· 顶部三个 tab 各占三分之一，字比原来大一号，点着不再挤成一排"},
         {"1.9.246", "氛围灯换成省电档，画质可以自己拨回来。\n"
                 + "· 默认 6 层柔光 / 每 55ms 一帧，光晕薄一点，每帧少造一半渐变\n"
                 + "· 「律动条」页氛围灯卡里新加「光效画质：高画质」开关，开了回到 12 层 / 30ms\n"
@@ -3501,7 +3499,7 @@ public class MainActivity extends Activity {
     private final List<TextView> settingsTabs = new ArrayList<>();
     private LinearLayout settingsBody;
     private static final String[] SETTINGS_TABS = {
-            "开机与执行", "权限与自检", "界面皮肤", "车机入口", "自启白名单", "设备与备份"
+            "开机与执行", "界面与权限", "设备与备份"
     };
 
     /** 竖屏或半宽列：标题说明与控件不在同一行挤着 */
@@ -12260,8 +12258,12 @@ public class MainActivity extends Activity {
     }
 
     /** 哈曼 / 长城 主机入口：扫出本机能进的工程页，点一下直接跳 */
-    private void buildVendorPage(LinearLayout page) {
-        LinearLayout card = page_append_card(page);
+    /** 车机原厂入口卡：v1.9.247 从独立选项卡并进「开机与执行」右列 */
+    private LinearLayout buildVendorCard() {
+        LinearLayout card = Ui.card(this, LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(-1, -2);
+        vlp.topMargin = Ui.px(18);
+        card.setLayoutParams(vlp);
         card.addView(Ui.text(this, "哈曼 / 长城 主机入口", titleSize(), Ui.TEXT, true));
         // v1.9.242：原来三个长包名混在一段话里，半宽下折成一堆碎行；拆成「一句话 + 三行包名」
         TextView d = Ui.text(this,
@@ -12296,9 +12298,9 @@ public class MainActivity extends Activity {
         card.addView(Ui.divider(this));
 
         Button engBtn = Ui.button(this, "一键进哈曼工程模式", true);
-        // v1.9.243：整宽卡片里按钮不再拉满一行，限个合适宽度居中
+        // v1.9.247：并进两列后卡片只有半宽，按钮限宽改成跟着列宽走
         LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(
-                Ui.portrait ? -1 : Ui.px(560), Ui.px(76));
+                narrowRow() ? -1 : Ui.px(560), Ui.px(76));
         elp.topMargin = Ui.px(12);
         elp.gravity = Gravity.CENTER_HORIZONTAL;
         engBtn.setLayoutParams(elp);
@@ -12320,7 +12322,7 @@ public class MainActivity extends Activity {
 
         Button scan = Ui.button(this, "扫描本机厂商入口", true);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-                Ui.portrait ? -1 : Ui.px(560), Ui.px(76));
+                narrowRow() ? -1 : Ui.px(560), Ui.px(76));
         blp.topMargin = Ui.px(14);
         blp.gravity = Gravity.CENTER_HORIZONTAL;
         scan.setLayoutParams(blp);
@@ -12357,6 +12359,7 @@ public class MainActivity extends Activity {
         });
         card.addView(scan);
         card.addView(list);
+        return card;
     }
 
     // ---- 配置导入导出 ----

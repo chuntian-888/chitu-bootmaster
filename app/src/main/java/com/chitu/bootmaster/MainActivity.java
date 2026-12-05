@@ -2317,6 +2317,10 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+        {"1.9.242", "把最底下那一屏的两列拉齐了。\n"
+                + "· 左列末尾「自启白名单怎么加」原来是 5 条压在一起、字又小又密，还多一段重复的尾注，跟右边的大按钮卡完全不搭\n"
+                + "· 现在改成一句引言 + 4 条短步骤，字号跟别的说明统一，行距放开，不再贴到卡底\n"
+                + "· 左列因此短下来，滚到底时左右两列的底边基本齐平，右侧不再空出一大块"},
         {"1.9.241", "两列的排版挨个收了一遍。\n"
                 + "· 半宽卡里的滑条（媒体音量、各种等待秒数）改成「说明在上、条在下」，不再把说明挤成一条窄缝\n"
                 + "· 「权限与自检」那几行：左边名字给够宽度不再折行，右边「去设置」不再顶着状态文字\n"
@@ -6191,25 +6195,32 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams c2lp = new LinearLayout.LayoutParams(-1, -2);
         c2lp.topMargin = Ui.px(18);
         card.setLayoutParams(c2lp);
-        card.addView(Ui.text(this, "自启白名单怎么加（哈弗赤兔车机）", titleSize(), Ui.TEXT, true));
-        card.addView(Ui.divider(this));
-        String guide = "1. 车机设置 → 应用 → 本应用「赤兔自启」：允许自启动、允许后台运行、关闭「省电限制」。\n"
-                + "2. 若车机有「车机管家 / 权限管理」：把本应用加入自启动白名单与后台保活白名单。\n"
-                + "3. 到上面「自检与调试」一段看状态：悬浮窗、电池优化白名单、通知、开机自启，缺哪项点「去设置」补哪项。\n"
-                + "4. 若以上都做了仍不启动：说明车机对第三方自启管控较严，"
-                + "可以试试点「立即执行」看能不能拉起，或联系 4S 店/车机厂商开放自启权限。\n"
-                + "5. 每次开机是否真的执行了，可回到「运行日志」页面查看记录（含失败原因）。";
-        TextView g = Ui.text(this, guide, 22, 0xFFB9B9C8, false);
-        g.setLineSpacing(Ui.px(8), 1f);
-        card.addView(g);
+        card.addView(Ui.text(this, "自启白名单怎么加", titleSize(), Ui.TEXT, true));
 
-        TextView permTip = Ui.text(this,
-                "悬浮窗 / 电池白名单 / 通知 / 开机自启 这四项的开关和状态都在上面「自检与调试」那一段，"
-                        + "那页能看是否已授予，也能直接跳到系统设置，这里不重复放按钮。",
-                20, 0xFF8A8A9B, false);
-        Ui.marginTop(permTip, 14);
-        permTip.setLineSpacing(Ui.px(6), 1f);
-        card.addView(permTip);
+        // v1.9.242：原来 5 条 + 一段尾注堆在一起，字密、行紧，跟右列大按钮卡不搭；改成一句引言 + 4 条短步骤
+        TextView sub = Ui.text(this, "车机设置里给本应用放行，缺的按下面补",
+                Ui.portrait ? 19 : 20, 0xFF8A8A9B, false);
+        Ui.marginTop(sub, 8);
+        sub.setLineSpacing(Ui.px(6), 1f);
+        card.addView(sub);
+
+        String[] steps = new String[]{
+                "1. 车机设置 → 应用 → 赤兔自启：开自启动、允许后台运行、关掉「省电限制」。",
+                "2. 有「车机管家 / 权限管理」的，把本应用加进自启动和后台白名单。",
+                "3. 「权限与自检」那段看状态，缺哪项点「去设置」补哪项。",
+                "4. 还不启动就点「立即执行」试能否拉起，或找 4S 店/厂家开放权限；每次是否真执行，「运行日志」有记录。"
+        };
+        for (int i = 0; i < steps.length; i++) {
+            TextView st = Ui.text(this, steps[i], Ui.portrait ? 19 : 20, 0xFFB9B9C8, false);
+            st.setLineSpacing(Ui.px(10), 1f);
+            Ui.marginTop(st, i == 0 ? 14 : 10);
+            card.addView(st);
+        }
+
+        TextView simTip = Ui.text(this, "模拟器里没有哈弗那套设置，别拿模拟器当准。",
+                Ui.portrait ? 19 : 20, 0xFF8A8A9B, false);
+        Ui.marginTop(simTip, 12);
+        card.addView(simTip);
         return card;
     }
 
@@ -12361,13 +12372,28 @@ public class MainActivity extends Activity {
     private void buildVendorPage(LinearLayout page) {
         LinearLayout card = page_append_card(page);
         card.addView(Ui.text(this, "哈曼 / 长城 主机入口", titleSize(), Ui.TEXT, true));
+        // v1.9.242：原来三个长包名混在一段话里，半宽下折成一堆碎行；拆成「一句话 + 三行包名」
         TextView d = Ui.text(this,
-                "原厂 OTA（GWM_EXT_R12.9 / Android 8.1）：工程模式是独立包 com.harman.gwm.hmi.engineermode，"
-                        + "系统设置 com.harman.gwm.hmi.setting（11 页），原生设置 com.android.car.settings。"
-                        + "ADB 开关在工程模式第 20 页：ADB Enable/Disable → 启用ADB。",
+                "原厂 OTA（GWM_EXT_R12.9 / Android 8.1）：工程模式、系统设置、原生设置是三个不同的包。",
                 21, 0xFFB9B9C8, false);
         d.setLayoutParams(lpTop(6));
         card.addView(d);
+
+        String[] pkgLines = new String[]{
+                "工程模式　com.harman.gwm.hmi.engineermode",
+                "系统设置　com.harman.gwm.hmi.setting（11 页）",
+                "原生设置　com.android.car.settings"
+        };
+        for (int i = 0; i < pkgLines.length; i++) {
+            TextView pk = Ui.text(this, pkgLines[i], 19, 0xFF8A8A9B, false);
+            pk.setLayoutParams(lpTop(i == 0 ? 8 : 4));
+            card.addView(pk);
+        }
+
+        TextView adbTip = Ui.text(this, "ADB 开关在工程模式第 20 页：ADB Enable / Disable → 启用 ADB。",
+                19, 0xFF8A8A9B, false);
+        adbTip.setLayoutParams(lpTop(8));
+        card.addView(adbTip);
 
         vendorPkgRow = Ui.text(this, "", 19, 0xFF8A8A9B, false);
         vendorPkgRow.setLayoutParams(lpTop(8));

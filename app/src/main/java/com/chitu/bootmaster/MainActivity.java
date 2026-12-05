@@ -136,6 +136,18 @@ public class MainActivity extends Activity {
     private LinearLayout content;
     /** 拖拽时承载「浮起来那一行」的顶层容器（和应用界面同一坐标系） */
     private FrameLayout overlayHost;
+    /** v1.9.239：最外层容器，小白点挂在这层，切页重建也不受影响 */
+    private FrameLayout shellRoot;
+    private View whiteDot;
+    private boolean whiteDotAdded = false;
+    private WindowManager wmDot;
+    private WindowManager.LayoutParams wlpDot;
+    private LinearLayout brightBar;
+    /** 三指调亮度的起手状态 */
+    private boolean tripleOn = false;
+    private float tripleStartY = 0f;
+    private float tripleStartBri = 0.5f;
+    private View brightVeil;
     /** 启动序列的行容器 + 行视图（拖动排序不走重建，只挪这些 view） */
     private LinearLayout stepRowsBox;
     private final List<View> stepRows = new ArrayList<>();
@@ -335,11 +347,543 @@ public class MainActivity extends Activity {
         // 既不参与列表布局，也不会在拖动过程中被重建/卸载（这是之前闪烁的根因）
         FrameLayout shell = new FrameLayout(this);
         shell.setLayoutParams(new ViewGroup.LayoutParams(-1, -1));
+        shellRoot = shell;
         shell.addView(root, new FrameLayout.LayoutParams(-1, -1));
         overlayHost = new FrameLayout(this);
         shell.addView(overlayHost, new FrameLayout.LayoutParams(-1, -1));
         setContentView(shell);
         Fonts.apply(root);
+        // v1.9.239：小白点（记着上次开关和位置）
+        applyWhiteDot();
+    }
+
+    // ═════════ M01c · 小白点 + 三指调亮度（v1.9.239） ═════════
+
+    private static final String UI_PREF = "chitu_ui";
+
+    private android.content.SharedPreferences uiPref() {
+        return getSharedPreferences(UI_PREF, MODE_PRIVATE);
+    }
+
+    private boolean prefBool(String k, boolean d) {
+        return uiPref().getBoolean(k, d);
+    }
+
+    private void putBool(String k, boolean v) {
+        uiPref().edit().putBoolean(k, v).apply();
+    }
+
+    private int prefInt(String k, int d) {
+        return uiPref().getInt(k, d);
+    }
+
+    private void putInt(String k, int v) {
+        uiPref().edit().putInt(k, v).apply();
+    }
+
+    @Override
+    protected void onDestroy() {
+        removeWhiteDot();
+        super.onDestroy();
+    }
+
+    /** 按开关状态挂上 / 摘掉小白点 */
+    private void applyWhiteDot() {
+        if (!prefBool("whiteDot", true)) {
+            removeWhiteDot();
+            return;
+        }
+        if (whiteDot != null) return;
+        buildWhiteDot();
+    }
+
+    /** 摘掉小白点：悬浮窗和页面内的都清干净 */
+    private void removeWhiteDot() {
+        if (whiteDot != null && wmDot != null) {
+            try {
+                wmDot.removeView(whiteDot);
+            } catch (Throwable ignore) {
+            }
+        }
+        if (whiteDot != null && whiteDot.getParent() instanceof ViewGroup) {
+            try {
+                ((ViewGroup) whiteDot.getParent()).removeView(whiteDot);
+            } catch (Throwable ignore) {
+            }
+        }
+        whiteDot = null;
+        whiteDotAdded = false;
+    }
+
+    /** 小白点：浮在最上层的窗口，可拖、点一下弹快捷菜单，位置记在本地 */
+    private void buildWhiteDot() {
+        final int size = Ui.px(120);
+        FrameLayout dot = new FrameLayout(this);
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.OVAL);
+        g.setColor(0xF2FFFFFF);
+        g.setStroke(Ui.px(3), 0x558B5CF6);
+        dot.setBackground(g);
+        dot.setElevation(Ui.px(14));
+
+        View core = new View(this);
+        GradientDrawable cg = new GradientDrawable();
+        cg.setShape(GradientDrawable.OVAL);
+        cg.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+        cg.setGradientRadius(size * 0.45f);
+        cg.setColors(new int[]{0xFFA855F7, 0xFF7A5BE0});
+        core.setBackground(cg);
+        FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams((int) (size * 0.5f), (int) (size * 0.5f));
+        clp.gravity = Gravity.CENTER;
+        dot.addView(core, clp);
+        dot.setAlpha(0.72f);
+
+        boolean canOverlay = true;
+        try {
+            canOverlay = android.provider.Settings.canDrawOverlays(this);
+        } catch (Throwable ignore) {
+        }
+
+        final int defX = Math.max(0, Ui.screenW - size - Ui.px(16));
+        final int defY = Math.max(0, Math.round(Ui.screenH * 0.70f) - size / 2);
+        int px0 = Math.min(Math.max(0, prefInt("whiteDotX", defX)), Math.max(0, Ui.screenW - size));
+        int py0 = Math.min(Math.max(0, prefInt("whiteDotY", defY)), Math.max(0, Ui.screenH - size));
+
+        if (!canOverlay || overlayHost == null) {
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(size, size);
+            lp.leftMargin = px0;
+            lp.topMargin = py0;
+            dot.setOnTouchListener(inAppDotTouch(lp, size));
+            overlayHost.addView(dot, lp);
+            whiteDot = dot;
+            whiteDotAdded = true;
+            return;
+        }
+
+        wmDot = (WindowManager) getSystemService(WINDOW_SERVICE);
+        wlpDot = new WindowManager.LayoutParams(size, size,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                android.graphics.PixelFormat.TRANSLUCENT);
+        wlpDot.gravity = Gravity.TOP | Gravity.START;
+        wlpDot.x = px0;
+        wlpDot.y = py0;
+
+        dot.setOnTouchListener(new View.OnTouchListener() {
+            float downX, downY;
+            int startX, startY;
+            boolean moved;
+
+            @Override
+            public boolean onTouch(View v, MotionEvent e) {
+                switch (e.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        downX = e.getRawX();
+                        downY = e.getRawY();
+                        startX = wlpDot.x;
+                        startY = wlpDot.y;
+                        moved = false;
+                        v.setAlpha(1f);
+                        return true;
+                    case MotionEvent.ACTION_MOVE: {
+                        float mx = e.getRawX() - downX;
+                        float my = e.getRawY() - downY;
+                        if (Math.abs(mx) > Ui.px(6) || Math.abs(my) > Ui.px(6)) moved = true;
+                        wlpDot.x = (int) Math.max(0, Math.min(Ui.screenW - size, startX + mx));
+                        wlpDot.y = (int) Math.max(0, Math.min(Ui.screenH - size, startY + my));
+                        try {
+                            wmDot.updateViewLayout(v, wlpDot);
+                        } catch (Throwable ignore) {
+                        }
+                        return true;
+                    }
+                    case MotionEvent.ACTION_UP:
+                        v.setAlpha(0.72f);
+                        if (moved) {
+                            putInt("whiteDotX", wlpDot.x);
+                            putInt("whiteDotY", wlpDot.y);
+                        } else {
+                            openDotMenu();
+                        }
+                        return true;
+                    case MotionEvent.ACTION_CANCEL:
+                        v.setAlpha(0.72f);
+                        return true;
+                }
+                return false;
+            }
+        });
+
+        try {
+            wmDot.addView(dot, wlpDot);
+        } catch (Throwable t) {
+            // 系统不让挂悬浮窗，退回到页面最上层
+            try {
+                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(size, size);
+                lp.leftMargin = px0;
+                lp.topMargin = py0;
+                dot.setOnTouchListener(inAppDotTouch(lp, size));
+                overlayHost.addView(dot, lp);
+            } catch (Throwable ignore) {
+            }
+        }
+        whiteDot = dot;
+        whiteDotAdded = true;
+    }
+
+    /** 没有悬浮窗权限时的兜底：球挂在页面最上层 */
+    private View.OnTouchListener inAppDotTouch(final FrameLayout.LayoutParams lp, final int size) {
+        return new View.OnTouchListener() {
+            float downX, downY;
+            int startLeft, startTop;
+            boolean moved;
+
+            @Override
+            public boolean onTouch(View v, MotionEvent e) {
+                switch (e.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        downX = e.getRawX();
+                        downY = e.getRawY();
+                        startLeft = lp.leftMargin;
+                        startTop = lp.topMargin;
+                        moved = false;
+                        v.setAlpha(1f);
+                        return true;
+                    case MotionEvent.ACTION_MOVE: {
+                        float mx = e.getRawX() - downX;
+                        float my = e.getRawY() - downY;
+                        if (Math.abs(mx) > Ui.px(6) || Math.abs(my) > Ui.px(6)) moved = true;
+                        lp.leftMargin = (int) Math.max(0, Math.min(Ui.screenW - size, startLeft + mx));
+                        lp.topMargin = (int) Math.max(0, Math.min(Ui.screenH - size, startTop + my));
+                        v.setLayoutParams(lp);
+                        return true;
+                    }
+                    case MotionEvent.ACTION_UP:
+                        v.setAlpha(0.72f);
+                        if (moved) {
+                            putInt("whiteDotX", lp.leftMargin);
+                            putInt("whiteDotY", lp.topMargin);
+                        } else {
+                            openDotMenu();
+                        }
+                        return true;
+                    case MotionEvent.ACTION_CANCEL:
+                        v.setAlpha(0.72f);
+                        return true;
+                }
+                return false;
+            }
+        };
+    }
+
+    /** 点一下小白点：在页面里就把菜单摆在球边上；在桌面就先把自己叫回来 */
+    private void openDotMenu() {
+        int x = Ui.screenW - Ui.px(140);
+        int y = Math.round(Ui.screenH * 0.70f);
+        if (wlpDot != null) {
+            x = wlpDot.x;
+            y = wlpDot.y;
+        } else if (whiteDot != null && whiteDot.getLayoutParams() instanceof FrameLayout.LayoutParams) {
+            FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) whiteDot.getLayoutParams();
+            x = p.leftMargin;
+            y = p.topMargin;
+        }
+        if (!hasWindowFocus()) {
+            try {
+                android.content.Intent i = new android.content.Intent(this, MainActivity.class);
+                i.setFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+                        | android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                startActivity(i);
+            } catch (Throwable ignore) {
+            }
+            final int fx = x;
+            final int fy = y;
+            if (overlayHost != null) {
+                overlayHost.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        showDotMenu(fx, fy);
+                    }
+                }, 500);
+            }
+            return;
+        }
+        showDotMenu(x, y);
+    }
+
+
+    /** 小白点点开后的快捷菜单：清后台 / 回桌面 / 亮度± / 收起 */
+    private void showDotMenu(final int dotX, final int dotY) {
+        if (shellRoot == null) return;
+        View old = overlayHost.findViewWithTag("dotmenu");
+        if (old != null) {
+            overlayHost.removeView(old);
+            return;
+        }
+        final FrameLayout veil = new FrameLayout(this);
+        veil.setTag("dotmenu");
+        veil.setBackgroundColor(0x4D000000);
+        veil.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                try {
+                    overlayHost.removeView(veil);
+                } catch (Throwable ignore) {
+                }
+            }
+        });
+
+        LinearLayout menu = new LinearLayout(this);
+        menu.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable mb = new GradientDrawable();
+        mb.setCornerRadius(Ui.px(20));
+        mb.setColor(0xF21B1B24);
+        mb.setStroke(Ui.px(1), 0x55A855F7);
+        menu.setBackground(mb);
+        menu.setPadding(Ui.px(10), Ui.px(10), Ui.px(10), Ui.px(10));
+
+        menu.addView(dotItem("清后台", new Runnable() {
+            @Override
+            public void run() {
+                closeDotMenu();
+                runClean();
+                toast("正在清理后台…");
+            }
+        }));
+        menu.addView(dotItem("回桌面", new Runnable() {
+            @Override
+            public void run() {
+                closeDotMenu();
+                try {
+                    android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_MAIN);
+                    i.addCategory(android.content.Intent.CATEGORY_HOME);
+                    i.setFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(i);
+                } catch (Throwable ignore) {
+                }
+            }
+        }));
+        menu.addView(dotItem("亮一点", new Runnable() {
+            @Override
+            public void run() {
+                closeDotMenu();
+                adjustBright(0.12f);
+            }
+        }));
+        menu.addView(dotItem("暗一点", new Runnable() {
+            @Override
+            public void run() {
+                closeDotMenu();
+                adjustBright(-0.12f);
+            }
+        }));
+        menu.addView(dotItem("收起小白点", new Runnable() {
+            @Override
+            public void run() {
+                closeDotMenu();
+                putBool("whiteDot", false);
+                applyWhiteDot();
+                toast("小白点已收起，可在高级设置里再打开");
+            }
+        }));
+
+        int w = Ui.px(320);
+        FrameLayout.LayoutParams mlp = new FrameLayout.LayoutParams(w, -2);
+        int right = Math.max(Ui.px(8), Ui.screenW - dotX - w - Ui.px(12));
+        int x = dotX - w - Ui.px(14);
+        if (x < Ui.px(8)) x = Math.min(Ui.screenW - w - Ui.px(8), dotX + Ui.px(70));
+        mlp.leftMargin = Math.max(Ui.px(8), x);
+        int menuH = Ui.px(84) * 5 + Ui.px(48);
+        int y = dotY + Ui.px(60) - menuH / 2;
+        y = Math.max(Ui.px(12), Math.min(Math.max(Ui.px(12), Ui.screenH - menuH - Ui.px(12)), y));
+        mlp.topMargin = y;
+        veil.addView(menu, mlp);
+        overlayHost.addView(veil, new FrameLayout.LayoutParams(-1, -1));
+    }
+
+    private void closeDotMenu() {
+        if (overlayHost == null) return;
+        View old = overlayHost.findViewWithTag("dotmenu");
+        if (old != null) {
+            try {
+                overlayHost.removeView(old);
+            } catch (Throwable ignore) {
+            }
+        }
+    }
+
+    private TextView dotItem(String label, final Runnable act) {
+        TextView t = Ui.text(this, label, 26, Ui.TEXT, false);
+        GradientDrawable d = new GradientDrawable();
+        d.setCornerRadius(Ui.px(14));
+        d.setColor(0x14FFFFFF);
+        t.setBackground(d);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(Ui.px(12), 0, Ui.px(12), 0);
+        t.setMinHeight(Ui.px(84));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Ui.px(84));
+        lp.bottomMargin = Ui.px(8);
+        t.setLayoutParams(lp);
+        t.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                act.run();
+            }
+        });
+        t.setClickable(true);
+        return t;
+    }
+
+    /** 窗口亮度：只改本 App 这一层，不用系统权限；拿到 WRITE_SETTINGS 时顺带改系统亮度 */
+    private void setWindowBright(float b) {
+        try {
+            if (android.provider.Settings.System.canWrite(this)) {
+                android.provider.Settings.System.putInt(getContentResolver(),
+                        android.provider.Settings.System.SCREEN_BRIGHTNESS_MODE,
+                        android.provider.Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL);
+                android.provider.Settings.System.putInt(getContentResolver(),
+                        android.provider.Settings.System.SCREEN_BRIGHTNESS,
+                        Math.max(13, Math.min(255, Math.round(b * 255))));
+            }
+        } catch (Throwable ignore) {
+        }
+        try {
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.screenBrightness = Math.max(0.05f, Math.min(1f, b));
+            getWindow().setAttributes(lp);
+        } catch (Throwable ignore) {
+        }
+    }
+
+    private float windowBright() {
+        try {
+            float b = getWindow().getAttributes().screenBrightness;
+            return b < 0f ? 0.6f : b;
+        } catch (Throwable e) {
+            return 0.6f;
+        }
+    }
+
+    private void adjustBright(float d) {
+        float b = Math.max(0.05f, Math.min(1f, windowBright() + d));
+        setWindowBright(b);
+        showBrightBar(Math.round(b * 100));
+        hideBrightBarLater();
+    }
+
+    /** 亮度浮条：屏幕中间一根 260dp 的条 + 百分比 */
+    private void showBrightBar(int pct) {
+        if (overlayHost == null) return;
+        if (brightBar == null || brightBar.getParent() == null) {
+            LinearLayout bar = new LinearLayout(this);
+            bar.setOrientation(LinearLayout.VERTICAL);
+            bar.setGravity(Gravity.CENTER_HORIZONTAL);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(Ui.px(22));
+            bg.setColor(0xE61B1B24);
+            bg.setStroke(Ui.px(1), 0x55A855F7);
+            bar.setBackground(bg);
+            bar.setPadding(Ui.px(24), Ui.px(18), Ui.px(24), Ui.px(18));
+
+            TextView tv = Ui.text(this, "亮度 60%", 28, Ui.TEXT, true);
+            tv.setTag("t");
+            tv.setGravity(Gravity.CENTER);
+            bar.addView(tv);
+
+            FrameLayout track = new FrameLayout(this);
+            GradientDrawable tb = new GradientDrawable();
+            tb.setCornerRadius(Ui.px(6));
+            tb.setColor(0x33FFFFFF);
+            track.setBackground(tb);
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(Ui.px(460), Ui.px(12));
+            tlp.topMargin = Ui.px(12);
+            bar.addView(track, tlp);
+
+            View fill = new View(this);
+            GradientDrawable fb = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                    new int[]{0xFF7A5BE0, 0xFFE070A8});
+            fb.setCornerRadius(Ui.px(6));
+            fill.setBackground(fb);
+            fill.setTag("f");
+            track.addView(fill, new FrameLayout.LayoutParams(Ui.px(156), -1));
+
+            brightBar = bar;
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2);
+            lp.gravity = Gravity.CENTER;
+            overlayHost.addView(bar, lp);
+        }
+        TextView tv = (TextView) brightBar.findViewWithTag("t");
+        if (tv != null) tv.setText("亮度 " + pct + "%");
+        View fill = brightBar.findViewWithTag("f");
+        if (fill != null) {
+            float ratio = Math.max(0.02f, Math.min(1f, pct / 100f));
+            fill.setLayoutParams(new FrameLayout.LayoutParams((int) (Ui.px(460) * ratio), -1));
+        }
+        brightBar.setVisibility(View.VISIBLE);
+    }
+
+    private void hideBrightBarLater() {
+        if (brightBar == null) return;
+        brightBar.removeCallbacks(hideBrightR);
+        brightBar.postDelayed(hideBrightR, 1600);
+    }
+
+    private final Runnable hideBrightR = new Runnable() {
+        @Override
+        public void run() {
+            if (brightBar != null) brightBar.setVisibility(View.GONE);
+        }
+    };
+
+    private float avgTouchY(MotionEvent e) {
+        float s = 0;
+        int n = e.getPointerCount();
+        for (int i = 0; i < n; i++) s += e.getY(i);
+        return n > 0 ? s / n : 0;
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        int act = ev.getActionMasked();
+        int pc = ev.getPointerCount();
+        if (prefBool("tripleBright", true)) {
+            if (!tripleOn && act == MotionEvent.ACTION_POINTER_DOWN && pc == 3) {
+                tripleOn = true;
+                tripleStartY = avgTouchY(ev);
+                tripleStartBri = windowBright();
+                showBrightBar(Math.round(tripleStartBri * 100));
+                hideBrightBarLater();
+                // 告诉下面的控件：这次按压作废，别顺手触发点击
+                try {
+                    MotionEvent c = MotionEvent.obtain(ev);
+                    c.setAction(MotionEvent.ACTION_CANCEL);
+                    super.dispatchTouchEvent(c);
+                    c.recycle();
+                } catch (Throwable ignore) {
+                }
+                return true;
+            }
+            if (tripleOn) {
+                if (act == MotionEvent.ACTION_MOVE) {
+                    float dy = avgTouchY(ev) - tripleStartY;
+                    float b = tripleStartBri - dy / (Math.max(1, Ui.screenH) * 0.55f);
+                    b = Math.max(0.05f, Math.min(1f, b));
+                    setWindowBright(b);
+                    showBrightBar(Math.round(b * 100));
+                    hideBrightBarLater();
+                    return true;
+                }
+                if (act == MotionEvent.ACTION_POINTER_UP) return true;
+                if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
+                    tripleOn = false;
+                    hideBrightBarLater();
+                    return true;
+                }
+            }
+        }
+        return super.dispatchTouchEvent(ev);
     }
 
     // ═════════ M01b · 首次使用的免责声明（v1.9.170） ═════════
@@ -968,6 +1512,10 @@ public class MainActivity extends Activity {
     private LinearLayout buildSettings() {
         LinearLayout page = page();
 
+        // ⓪ 快捷手势（v1.9.239）：小白点 + 三指调亮度，车机上最常用的两个手势，放最上面
+        page.addView(sectionLabel("快捷手势"));
+        page.addView(buildGestureCard());
+
         // ① 无障碍服务（v1.9.55 置顶）：动作清单里的返回键 / 最近任务 / 通知栏都靠它，最常用的开关放最上面
         page.addView(sectionLabel("无障碍服务"));
         page.addView(buildA11yTopCard());
@@ -1071,7 +1619,7 @@ public class MainActivity extends Activity {
         pb.setLayoutParams(new LinearLayout.LayoutParams(Ui.px(300), Ui.px(76)));
         brow.addView(pb);
         Button sb = Ui.button(this, "次按钮对照", false);
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(Ui.px(230), Ui.px(76));
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(Ui.px(320), Ui.px(76));
         slp.leftMargin = Ui.px(16);
         sb.setLayoutParams(slp);
         brow.addView(sb);
@@ -2109,6 +2657,47 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+        {"1.9.239", "照抖音那条教程，把「小白点」和「三指调亮度」也做进来了。\n"
+                + "· 小白点：一个能拖的白球，拖到哪儿下次就还在哪儿；点一下弹五项 —— 清后台、回桌面、亮一点、暗一点、收起小白点\n"
+                + "· 三指调亮度：任意页面三根手指上下滑，亮度 5% ~ 100%，屏幕中间冒一条「亮度 xx%」浮条，松手 1.6 秒自己消失\n"
+                + "· 三指不给底下的按钮背锅：三根手指落下那一刻就把这次的点击作废，不会顺手点开别的东西\n"
+                + "· 高级设置最上面多一张「快捷手势」卡：小白点、三指调亮度两个开关，外加「改系统亮度」的授权入口\n"
+                + "· 允许修改系统设置之后，三指调的是整机亮度，回桌面也保持；不允许就只改本 App 的显示亮度"},
+{"1.9.238", "把「独占」这词换成说人话的了。\n"
+                    + "· 球下面那行现在写「自己独用 84 MB」，意思是这块内存只有我在用，别的 App 蹭不到\n"
+                    + "· 圈里那个 114 MB 是全部算在我头上的量，里面有一部分是跟系统共用的库（所有 App 都要摊一份）\n"
+                    + "· 所以 114 MB = 84 MB 自己独用 + 约 30 MB 跟别人分摊的公共库"},
+{"1.9.237", "右边那个环，以前几乎看不见弧，这回能看懂了。\n"
+                    + "· 原来按「本机占总量」算只有 3%，弧短到顶上一个点，看着像坏了\n"
+                    + "· 现在改成「本机占已用内存」的比例：自己 109 MB、整机已用 1.0 GB，就是 11%，弧明显能看见\n"
+                    + "· 圈里那行小小字直接写「占已用 11%」，不用猜这个弧是什么口径\n"
+                    + "· 「独占 83 MB」挪到球下面一行，跟左边「累计清理」对齐"},
+{"1.9.236", "工具菜单里重复的三项删了。\n"
+                    + "· 删「扫描后台」：页面下面本来就有「扫描后台明细（只看不清）」按钮，同样的活干两遍\n"
+                    + "· 删「启动清理」：页面下面就是「开机自动清理」卡，开关在那儿，菜单里再放一个是多此一举\n"
+                    + "· 删「清理设置」：开机清理几秒就在同一张卡里，点了也只是滚下去，没意义\n"
+                    + "· 菜单剩五项：运行中的应用、应用占用空间、深度清理、本机缓存、清理记录"},
+{"1.9.235", "整张卡就三个球了：整机、可用、本机。\n"
+                    + "· 左边球不变（整机已用多少），「累计清理 19 次」挪到这个球正下方一点点，当注脚\n"
+                    + "· 中间换成「可用内存」球：圈里写可用多少，下面一行「总量 3.8 GB」，环按「可用占总量的比例」走，看得见还剩多少\n"
+                    + "· 原来那个「可用 2.9 GB · 总量 3.8 GB」胶囊撤了，字都进圈里了，不再跟三个球重复\n"
+                    + "· 「本次清理」小圈也撤了——这次清掉几个，下面「一键清理」卡里写得更清楚（「清理完成：已下发 15 个」）\n"
+                    + "· 球下面那行小字改成「每 30 秒刷新 · 03:19:50」，秒数一直跳"},
+{"1.9.234", "卡上四个数，现在全在圆圈里。\n"
+                    + "· 「累计清理」「本次清理」不再是一行裸数字，各套一个紫色描边圆圈，圈里放大字、圈下写标签，跟左右两个环一个调性\n"
+                    + "· 这两个圈只是圆形容器，不带进度弧，不会假装「17 次占了百分之几」\n"
+                    + "· 右侧「赤兔自启」环的底圈提亮了一档，本机占比小的时候也看得出那儿有个圈\n"
+                    + "· 右边那个数从 36 号缩到 30 号，不再贴着环边"},
+{"1.9.233", "「本次清理」和「可清理」这两格，这回真的是活的。\n"
+                    + "· 「本次清理」以前显示的是上一次清理留下的旧数字（所以你一直看到 15 个没变，其实这一次没清过）。现在只认这一次开机：没清就写「待清」，清完立刻变成这次的个数\n"
+                    + "· 「可清理」以前一直是「待扫描」，不点扫描就永远空着。现在进页面 1 秒多就自己静默扫一遍，几秒内填成「N 个」；点它照样打开逐条明细\n"
+                    + "· 胶囊下面多了一行小字「每 30 秒自动刷新 · 上次 03:12:05」，秒数一直在跳，一眼能看出上面的可用/总量确实在刷\n"
+                    + "· 顺手修了一处错配：清「本机缓存」时不再往「本次清理」那格塞字节数（单位都不对）"},
+{"1.9.232", "内存占用卡右边那块，改成跟左边同一个环了。\n"
+                    + "· 以前右边是「赤兔自启 / 110 MB / 本机占用 · 独占 85 MB」一坨字，跟左边的环完全不搭\n"
+                    + "· 现在它是一个跟左边同尺寸、同线宽、同渐变的环，上面标「赤兔自启」，环中间写本机吃多少，下面一行是「独占 xx MB」\n"
+                    + "· 两个环同一个基准，都按「占总量 3.8 GB」算：左边整机已用 24%，右边自己 3% 左右，比例一眼能对上\n"
+                    + "· 30 秒轻刷一次，跟左边一起动"},
 {"1.9.231", "没点到的板块，这回是真不干活了。\n"
                     + "· ADB 不再开机预热：不点「运行中的应用 / 应用占用空间」就不去连 5555，省一条常驻连接和它的收发缓冲；第一次点时现场连\n"
                     + "· 全机应用列表改成就近读：进「开机启动 / 快捷应用」时才扫，别处不再提前把几十个包和图标全装进来\n"
@@ -5416,8 +6005,103 @@ public class MainActivity extends Activity {
         return chip;
     }
 
+    /** v1.9.239：快捷手势卡 —— 可拖小白点 + 三指上下滑调亮度（对齐参考视频里的两项设置） */
+    private LinearLayout buildGestureCard() {
+        // ⓪-b v1.9.239：小白点 / 三指调亮度（跟参考视频里那两样对齐）
+        LinearLayout cDot = Ui.card(this, LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams cDotLp = new LinearLayout.LayoutParams(-1, -2);
+        cDotLp.bottomMargin = Ui.px(16);
+        cDot.setLayoutParams(cDotLp);
+        cDot.addView(Ui.text(this, "快捷手势", 30, Ui.TEXT, true));
+        TextView dotD = Ui.text(this, "车机上少点几下屏：一个能拖的小白点，加三指上下滑直接改亮度", 21, 0xFFB9B9C8, false);
+        Ui.marginTop(dotD, 6);
+        cDot.addView(dotD);
+        cDot.addView(Ui.divider(this));
+
+        LinearLayout rDot = Ui.row(this);
+        LinearLayout colDot = new LinearLayout(this);
+        colDot.setOrientation(LinearLayout.VERTICAL);
+        colDot.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+        colDot.addView(Ui.text(this, "小白点", 26, Ui.TEXT, false));
+        TextView sDot = Ui.text(this, "可拖动；点一下弹「清后台 / 回桌面 / 亮度± / 收起」，位置会记住", 20, 0xFFB9B9C8, false);
+        Ui.marginTop(sDot, 5);
+        colDot.addView(sDot);
+        rDot.addView(colDot);
+        ToggleView tDot = makeToggle(prefBool("whiteDot", true));
+        tDot.setOnChecked(new ToggleView.OnChecked() {
+            @Override
+            public void onChecked(boolean c) {
+                putBool("whiteDot", c);
+                applyWhiteDot();
+                toast(c ? "小白点已打开" : "小白点已收起");
+            }
+        });
+        rDot.addView(tDot);
+        cDot.addView(rDot);
+        cDot.addView(Ui.divider(this));
+
+        LinearLayout rTri = Ui.row(this);
+        LinearLayout colTri = new LinearLayout(this);
+        colTri.setOrientation(LinearLayout.VERTICAL);
+        colTri.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+        colTri.addView(Ui.text(this, "三指调亮度", 26, Ui.TEXT, false));
+        TextView sTri = Ui.text(this, "任意页面三指上下滑，亮度 5% ~ 100%，屏幕中间冒一条百分比", 20, 0xFFB9B9C8, false);
+        Ui.marginTop(sTri, 5);
+        colTri.addView(sTri);
+        rTri.addView(colTri);
+        ToggleView tTri = makeToggle(prefBool("tripleBright", true));
+        tTri.setOnChecked(new ToggleView.OnChecked() {
+            @Override
+            public void onChecked(boolean c) {
+                putBool("tripleBright", c);
+                toast(c ? "三指调亮度已开启" : "三指调亮度已关闭");
+            }
+        });
+        rTri.addView(tTri);
+        cDot.addView(rTri);
+        cDot.addView(Ui.divider(this));
+
+        LinearLayout rPerm = Ui.row(this);
+        LinearLayout colPerm = new LinearLayout(this);
+        colPerm.setOrientation(LinearLayout.VERTICAL);
+        colPerm.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+        colPerm.addView(Ui.text(this, "改系统亮度（可选）", 24, Ui.TEXT, false));
+        TextView sPerm = Ui.text(this, "允许后三指调的亮度回桌面也保持；不允许就只影响本 App 画面", 20, 0xFFB9B9C8, false);
+        Ui.marginTop(sPerm, 5);
+        colPerm.addView(sPerm);
+        rPerm.addView(colPerm);
+        boolean canW = android.provider.Settings.System.canWrite(this);
+        TextView permBtn = Ui.text(this, canW ? "已允许" : "去允许", 24, canW ? 0xFF5EE0B4 : Ui.ACCENT, true);
+        permBtn.setPadding(Ui.px(14), Ui.px(10), Ui.px(14), Ui.px(10));
+        permBtn.setClickable(true);
+        permBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (android.provider.Settings.System.canWrite(MainActivity.this)) {
+                    toast("已经允许了");
+                    return;
+                }
+                try {
+                    android.content.Intent i = new android.content.Intent(
+                            android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS);
+                    i.setData(android.net.Uri.parse("package:" + getPackageName()));
+                    startActivity(i);
+                    toast("在那一页把「允许修改系统设置」打开");
+                } catch (Throwable t) {
+                    toast("这台车机没有这个开关，三指改亮度只影响本 App");
+                }
+            }
+        });
+        rPerm.addView(permBtn);
+        cDot.addView(rPerm);
+        return cDot;
+    }
+
     private LinearLayout buildAdvanced() {
         LinearLayout page = page();
+
+        page.addView(buildGestureCard());
+
 
         // ⓪ 开机自启：总开关 + 三个时间参数，和「开机启动」页顶部是同一份配置
         LinearLayout c0 = Ui.card(this, LinearLayout.VERTICAL);
@@ -8849,9 +9533,21 @@ public class MainActivity extends Activity {
     private TextView memRingSub;
     private TextView memTotalTx;
     private TextView memThisTx;
+    /** v1.9.235：中间第三个球「可用内存」（环 + 两个数） */
+    private TextView memAvailTx;
+    private TextView memAvailSubTx;
+    private MemRing memAvailRing;
+    /** v1.9.233：「本次清理」只认这一次开机里真清过没有，-1=还没清，避免一直显示上次残留的旧数字 */
+    private int sessionCleanApps = -1;
+    /** v1.9.233：胶囊下面那行小字，写「每 30 秒自动刷新 · 时刻」，让用户看得见数字确实在动 */
+    private TextView memTickTx;
     /** v1.9.224：内存占用卡最右那块「赤兔自启 · 本机占用」，读自己进程的 PSS */
     private TextView memSelfTx;
     private TextView memSelfSubTx;
+    /** v1.9.237：本机独占多少，放到球下面（圈里改成「占已用百分之几」） */
+    private TextView memSelfOwnTx;
+    /** v1.9.232：本机占用也做成和左边同款的环 */
+    private MemRing memSelfRing;
     /** v1.9.229：这两张卡平时不挂在页面上，只在工具菜单里弹出来 */
     private LinearLayout appsCardRef;
     private LinearLayout spaceCardRef;
@@ -8915,12 +9611,14 @@ public class MainActivity extends Activity {
         private final RectF oval = new RectF();
         private Shader sweep;
         private float pct = 0f;
+        /** 环线宽（dp）；左边大环 13，右边本机小环用 9，缩小时不至于糊成一圈 */
+        private int strokeDp = 13;
 
         MemRing(Context c) {
             super(c);
             pBg.setStyle(Paint.Style.STROKE);
             pBg.setStrokeCap(Paint.Cap.ROUND);
-            pBg.setColor(0x2AFFFFFF);
+            pBg.setColor(0x38FFFFFF);
             pArc.setStyle(Paint.Style.STROKE);
             pArc.setStrokeCap(Paint.Cap.ROUND);
             pDot.setStyle(Paint.Style.FILL);
@@ -8928,6 +9626,12 @@ public class MainActivity extends Activity {
 
         void setPct(float v) {
             pct = Math.max(0f, Math.min(100f, v));
+            invalidate();
+        }
+
+        /** v1.9.232：小环用细一点的线，跟大环同款但看着不笨 */
+        void setStrokeDp(int v) {
+            strokeDp = v;
             invalidate();
         }
 
@@ -8941,7 +9645,7 @@ public class MainActivity extends Activity {
 
         @Override
         protected void onDraw(Canvas canvas) {
-            float sw = Ui.px(13);
+            float sw = Ui.px(strokeDp);
             float pad = sw / 2f + Ui.px(2);
             oval.set(pad, pad, getWidth() - pad, getHeight() - pad);
             pBg.setStrokeWidth(sw);
@@ -8966,6 +9670,20 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, w);
         p.leftMargin = Ui.px(12);
         return p;
+    }
+
+    /** v1.9.234：中间那两个数字也套个圆圈，跟左右两个环一个调性（纯描边圆容器，不代表进度，不会谎报比例） */
+    private FrameLayout statCircle(TextView v, int diaDp) {
+        FrameLayout box = new FrameLayout(this);
+        GradientDrawable d = new GradientDrawable();
+        d.setShape(GradientDrawable.OVAL);
+        d.setColor(0x0DFFFFFF);
+        d.setStroke(Ui.px(3), 0x55B39DFF);
+        box.setBackground(d);
+        v.setGravity(Gravity.CENTER);
+        box.addView(v, new FrameLayout.LayoutParams(-1, -1));
+        box.setLayoutParams(new LinearLayout.LayoutParams(Ui.px(diaDp), Ui.px(diaDp)));
+        return box;
     }
 
     /** 分析三格里的一格 */
@@ -9311,12 +10029,8 @@ public class MainActivity extends Activity {
                 runDeepClean();
             }
         }));
-        list.addView(memToolItem(veil, "◎", "扫描后台", "只看不清，先摆出来给你看", new Runnable() {
-            @Override
-            public void run() {
-                doScanOnly();
-            }
-        }));
+        // v1.9.236：「扫描后台 / 启动清理 / 清理设置」这三项页面上本来就有入口
+        // （下面「扫描后台明细」按钮、开机自动清理卡、卡里的秒数），不再重复塞进菜单
         list.addView(memToolItem(veil, "▤", "本机缓存",
                 cacheSizeBytes < 0 ? "清掉赤兔自启自己的缓存" : ("当前 " + fmtSize(cacheSizeBytes) + "，点一下清掉"),
                 new Runnable() {
@@ -9325,27 +10039,10 @@ public class MainActivity extends Activity {
                         clearOwnCache();
                     }
                 }));
-        list.addView(memToolItem(veil, "⏱", "启动清理",
-                cfg.memCleanOnBoot ? "现在开着，点一下关掉" : "现在关着，点一下打开", new Runnable() {
-                    @Override
-                    public void run() {
-                        cfg.memCleanOnBoot = !cfg.memCleanOnBoot;
-                        save();
-                        syncBootCells();
-                        if (memBootToggle != null) memBootToggle.setChecked(cfg.memCleanOnBoot);
-                        toast(cfg.memCleanOnBoot ? "开机自动清理已开启" : "开机自动清理已关闭");
-                    }
-                }));
         list.addView(memToolItem(veil, "☰", "清理记录", "去运行日志翻历史", new Runnable() {
             @Override
             public void run() {
                 showTab(4);
-            }
-        }));
-        list.addView(memToolItem(veil, "⚙", "清理设置", "开机清理 " + cfg.memCleanDelaySec + " 秒", new Runnable() {
-            @Override
-            public void run() {
-                scrollToBootCard();
             }
         }));
 
@@ -9431,8 +10128,12 @@ public class MainActivity extends Activity {
         body.setLayoutParams(blp);
 
         int dia = Ui.px(176);
+        // v1.9.235：整机占用这个球下面挂一行「累计清理」，跟中球、右球凑成三个球
+        LinearLayout leftWrap = new LinearLayout(this);
+        leftWrap.setOrientation(LinearLayout.VERTICAL);
+        leftWrap.setGravity(Gravity.CENTER_HORIZONTAL);
         FrameLayout ringBox = new FrameLayout(this);
-        body.addView(ringBox, new LinearLayout.LayoutParams(dia, dia));
+        leftWrap.addView(ringBox, new LinearLayout.LayoutParams(dia, dia));
         memRing = new MemRing(this);
         ringBox.addView(memRing, new FrameLayout.LayoutParams(-1, -1));
         LinearLayout ringTxt = new LinearLayout(this);
@@ -9448,66 +10149,103 @@ public class MainActivity extends Activity {
         ringSubLp.topMargin = Ui.px(8);
         ringTxt.addView(memRingSub, ringSubLp);
 
-        // v1.9.227：数字改成两列横排、整体居中，卡片中间不再空一大块
-        LinearLayout stats = new LinearLayout(this);
-        stats.setOrientation(LinearLayout.VERTICAL);
-        stats.setGravity(Gravity.CENTER_HORIZONTAL);
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(0, -2, 1f);
-        slp.leftMargin = Ui.px(26);
-        slp.rightMargin = Ui.px(6);
-        stats.setLayoutParams(slp);
+        // v1.9.235：整机球下面挂一行「累计清理」
+        memTotalTx = Ui.text(this, "累计清理 0 次", 18, Ui.TEXT_SUB, false);
+        memTotalTx.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams totalLp = new LinearLayout.LayoutParams(-2, -2);
+        totalLp.topMargin = Ui.px(10);
+        leftWrap.addView(memTotalTx, totalLp);
+        body.addView(leftWrap);
 
-        LinearLayout statRow = new LinearLayout(this);
-        statRow.setOrientation(LinearLayout.HORIZONTAL);
-        statRow.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
+        // v1.9.235：中间就放一个「可用内存」球，里面是可用 / 总量，跟左右同尺寸同线宽；
+        // 原来的「累计/本次」两个小圈撤了——累计挪到左边球下，本次清理结果在下面「一键清理」卡里
+        LinearLayout midWrap = new LinearLayout(this);
+        midWrap.setOrientation(LinearLayout.VERTICAL);
+        midWrap.setGravity(Gravity.CENTER_HORIZONTAL);
+        LinearLayout.LayoutParams midLp = new LinearLayout.LayoutParams(0, -2, 1f);
+        midLp.leftMargin = Ui.px(20);
+        midLp.rightMargin = Ui.px(20);
+        midWrap.setLayoutParams(midLp);
 
-        LinearLayout cTotal = new LinearLayout(this);
-        cTotal.setOrientation(LinearLayout.VERTICAL);
-        cTotal.setGravity(Gravity.CENTER_HORIZONTAL);
-        cTotal.addView(Ui.text(this, "累计清理", 19, Ui.TEXT_SUB, false));
-        memTotalTx = Ui.text(this, "0 次", 30, Ui.TEXT, true);
-        Ui.marginTop(memTotalTx, 4);
-        cTotal.addView(memTotalTx);
-        statRow.addView(cTotal, new LinearLayout.LayoutParams(0, -2, 1f));
+        FrameLayout availBox = new FrameLayout(this);
+        midWrap.addView(availBox, new LinearLayout.LayoutParams(dia, dia));
+        memAvailRing = new MemRing(this);
+        availBox.addView(memAvailRing, new FrameLayout.LayoutParams(-1, -1));
 
-        LinearLayout cThis = new LinearLayout(this);
-        cThis.setOrientation(LinearLayout.VERTICAL);
-        cThis.setGravity(Gravity.CENTER_HORIZONTAL);
-        cThis.addView(Ui.text(this, "本次清理", 19, Ui.TEXT_SUB, false));
-        memThisTx = Ui.text(this, "0 个", 30, 0xFFB39DFF, true);
-        Ui.marginTop(memThisTx, 4);
-        cThis.addView(memThisTx);
-        statRow.addView(cThis, new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout availTxt = new LinearLayout(this);
+        availTxt.setOrientation(LinearLayout.VERTICAL);
+        availTxt.setGravity(Gravity.CENTER);
+        availBox.addView(availTxt, new FrameLayout.LayoutParams(-1, -1));
 
-        stats.addView(statRow);
+        TextView lbAvail = Ui.text(this, "可用", 17, Ui.TEXT_SUB, false);
+        lbAvail.setGravity(Gravity.CENTER);
+        availTxt.addView(lbAvail, new LinearLayout.LayoutParams(-1, -2));
 
-        memCapTx = Ui.text(this, "可用 -- · 总量 --", 19, 0xFFB9B9C8, false);
-        memCapTx.setBackground(Ui.pill(0x14FFFFFF, 0x24FFFFFF));
-        memCapTx.setPadding(Ui.px(16), Ui.px(8), Ui.px(16), Ui.px(8));
-        LinearLayout.LayoutParams capLp = new LinearLayout.LayoutParams(-2, -2);
-        capLp.topMargin = Ui.px(16);
-        stats.addView(memCapTx, capLp);
+        memAvailTx = Ui.text(this, "--", 30, 0xFF5EE0B4, true);
+        memAvailTx.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams availLp = new LinearLayout.LayoutParams(-1, -2);
+        availLp.topMargin = Ui.px(4);
+        availTxt.addView(memAvailTx, availLp);
 
-        body.addView(stats);
+        memAvailSubTx = Ui.text(this, "总量 --", 15, 0xFF7A7A8C, false);
+        memAvailSubTx.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams availSubLp = new LinearLayout.LayoutParams(-1, -2);
+        availSubLp.topMargin = Ui.px(5);
+        availTxt.addView(memAvailSubTx, availSubLp);
 
-        // v1.9.224：右边空着太浪费，把「赤兔自启自己此刻占多少」贴到卡片最右
-        LinearLayout selfCard = new LinearLayout(this);
-        selfCard.setOrientation(LinearLayout.VERTICAL);
-        selfCard.setGravity(Gravity.CENTER_HORIZONTAL);
-        selfCard.setBackground(Ui.bgStroke(0x1AB39DFF, 18, 0x40B39DFF, 1));
-        selfCard.setPadding(Ui.px(18), Ui.px(12), Ui.px(18), Ui.px(12));
+        // v1.9.233：这行小字带秒级时间戳，30 秒跳一次，直接证明上面的数在刷新
+        memTickTx = Ui.text(this, "每 30 秒刷新 · --:--:--", 15, 0xFF8A8A99, false);
+        memTickTx.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams tickLp = new LinearLayout.LayoutParams(-2, -2);
+        tickLp.topMargin = Ui.px(10);
+        midWrap.addView(memTickTx, tickLp);
+
+        body.addView(midWrap);
+
+        // v1.9.232：右边这块改成跟左边一模一样大的环（同尺寸、同线宽、同渐变），
+        // 同一基准（都按占总量算），一眼能对上「整机已用 24%」和「自己占 3%」是什么关系
+        LinearLayout selfWrap = new LinearLayout(this);
+        selfWrap.setOrientation(LinearLayout.VERTICAL);
+        selfWrap.setGravity(Gravity.CENTER_HORIZONTAL);
         LinearLayout.LayoutParams selfLp = new LinearLayout.LayoutParams(-2, -2);
-        selfLp.leftMargin = Ui.px(20);
-        selfCard.setLayoutParams(selfLp);
-        selfCard.addView(Ui.text(this, "赤兔自启", 18, 0xFF9A9AA8, false));
+        selfLp.leftMargin = Ui.px(24);
+        selfWrap.setLayoutParams(selfLp);
+
+        selfWrap.addView(Ui.text(this, "赤兔自启", 18, 0xFF9A9AA8, false));
+
+        int selfDia = Ui.px(176);
+        FrameLayout selfRingBox = new FrameLayout(this);
+        LinearLayout.LayoutParams srbLp = new LinearLayout.LayoutParams(selfDia, selfDia);
+        srbLp.topMargin = Ui.px(10);
+        selfWrap.addView(selfRingBox, srbLp);
+
+        memSelfRing = new MemRing(this);
+        selfRingBox.addView(memSelfRing, new FrameLayout.LayoutParams(-1, -1));
+
+        LinearLayout selfTxt = new LinearLayout(this);
+        selfTxt.setOrientation(LinearLayout.VERTICAL);
+        selfTxt.setGravity(Gravity.CENTER);
+        selfRingBox.addView(selfTxt, new FrameLayout.LayoutParams(-1, -1));
+
         memSelfTx = Ui.text(this, "-- MB", 30, 0xFFB39DFF, true);
-        Ui.marginTop(memSelfTx, 4);
-        selfCard.addView(memSelfTx);
-        TextView selfSubTx = Ui.text(this, "本机占用", 16, 0xFF7A7A8C, false);
-        memSelfSubTx = selfSubTx;
-        Ui.marginTop(selfSubTx, 2);
-        selfCard.addView(selfSubTx);
-        body.addView(selfCard);
+        memSelfTx.setGravity(Gravity.CENTER);
+        selfTxt.addView(memSelfTx, new LinearLayout.LayoutParams(-1, -2));
+
+        memSelfSubTx = Ui.text(this, "占已用 --", 18, 0xFF7A7A8C, false);
+        memSelfSubTx.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams selfSubLp = new LinearLayout.LayoutParams(-1, -2);
+        selfSubLp.topMargin = Ui.px(6);
+        selfTxt.addView(memSelfSubTx, selfSubLp);
+
+        // v1.9.237：本机占总量只有 3%，环上几乎看不见弧，看不懂。
+        // 改成占「已用内存」的比例（自己 109 MB / 已用 1.0 GB ≈ 11%），弧看得见，文字也写清楚是哪种口径
+        memSelfOwnTx = Ui.text(this, "自己独用 -- MB", 17, 0xFF7A7A8C, false);
+        memSelfOwnTx.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams ownLp = new LinearLayout.LayoutParams(-2, -2);
+        ownLp.topMargin = Ui.px(10);
+        selfWrap.addView(memSelfOwnTx, ownLp);
+
+        body.addView(selfWrap);
 
         c1.addView(body);
 
@@ -9518,6 +10256,12 @@ public class MainActivity extends Activity {
         page.addView(c2, c2lp);
 
         c2.addView(Ui.text(this, "内存分析", 26, Ui.TEXT, true));
+        // v1.9.233：把「可清理」这个数怎么来的说清楚，免得清完还是 15 个让人以为没干活
+        TextView anaNote = Ui.text(this, "「可清理」是本机能读到的后台进程数。这台 ROM 不给读进程状态，就按已安装应用估算，清理时是「下发」不是硬杀，所以清完这个数不一定马上变小。",
+                19, 0xFF8A8A99, false);
+        LinearLayout.LayoutParams anaNoteLp = new LinearLayout.LayoutParams(-1, -2);
+        anaNoteLp.topMargin = Ui.px(6);
+        c2.addView(anaNote, anaNoteLp);
         LinearLayout ana = Ui.row(this);
         LinearLayout.LayoutParams alap = new LinearLayout.LayoutParams(-1, -2);
         alap.topMargin = Ui.px(14);
@@ -9545,7 +10289,7 @@ public class MainActivity extends Activity {
         page.addView(c3, c3lp);
 
         c3.addView(Ui.text(this, "常用工具", 26, Ui.TEXT, true));
-        TextView tsub = Ui.text(this, "六个工具收进一个选择框，要用再点开", 21, Ui.TEXT_SUB, false);
+        TextView tsub = Ui.text(this, "页面上没单独摆的工具都收在这里，点一个直接执行", 21, Ui.TEXT_SUB, false);
         LinearLayout.LayoutParams toolTipLp = new LinearLayout.LayoutParams(-2, -2);
         toolTipLp.topMargin = Ui.px(6);
         c3.addView(tsub, toolTipLp);
@@ -9781,6 +10525,17 @@ public class MainActivity extends Activity {
             }, 3500);
         }
 
+        // v1.9.233：进页面后台静默扫一次，把「可清理」那格从「待扫描」填成真实个数
+        // （只读扫描、不弹明细、不清理；点「扫描后台明细」才看得到逐条清单）
+        if (memRing != null) {
+            memRing.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    if (currentTab == 1 && memRing != null && memRing.getParent() != null) doScanOnly(false);
+                }
+            }, 1600);
+        }
+
         return page;
     }
 
@@ -9934,24 +10689,39 @@ public class MainActivity extends Activity {
             if (memRing != null) memRing.setPct(s.usedPct);
             if (memRingPct != null) memRingPct.setText(s.usedPct + "%");
             if (memRingSub != null) memRingSub.setText("已用 " + fmtMb(s.usedMb()));
-            if (memTotalTx != null) memTotalTx.setText(cfg.memCleanCount > 0 ? (cfg.memCleanCount + " 次") : "0 次");
-            if (memThisTx != null) memThisTx.setText(cfg.memCleanApps > 0 ? (cfg.memCleanApps + " 个") : "0 个");
+            if (memTotalTx != null) memTotalTx.setText("累计清理 " + (cfg.memCleanCount > 0 ? cfg.memCleanCount : 0) + " 次");
+            if (memThisTx != null) memThisTx.setText(sessionCleanApps >= 0 ? (sessionCleanApps + " 个") : "待清");
             View ws = content == null ? null : content.findViewWithTag("whitesub");
             if (ws instanceof TextView) {
                 int wn = cfg.whiteSet().size();
                 ((TextView) ws).setText(wn > 0 ? ("已保护 " + wn + " 个应用，其余全盘照清")
                         : "白名单是空的，全盘扫到的都会清");
             }
+            // v1.9.235：中球——可用 / 总量，环按「可用占总量的比例」走
+            if (memAvailTx != null) memAvailTx.setText(fmtMb(s.availMb));
+            if (memAvailSubTx != null) memAvailSubTx.setText("总量 " + fmtMb(s.totalMb));
+            if (memAvailRing != null && s.totalMb > 0) memAvailRing.setPct(s.availMb * 100f / s.totalMb);
             if (memCapTx != null) memCapTx.setText("可用 " + fmtMb(s.availMb) + " · 总量 " + fmtMb(s.totalMb));
+            if (memTickTx != null) {
+                memTickTx.setText("每 30 秒刷新 · "
+                        + android.text.format.DateFormat.format("HH:mm:ss", System.currentTimeMillis()));
+            }
             // v1.9.224：本机（赤兔自启）自己吃多少——优先用列表同一份 PSS，读不到再用自己进程兜底
             // v1.9.228：改成实时读自己进程（便宜），不再沿用列表里那份可能过时的 PSS
             if (memSelfTx != null) {
                 long kb = selfPssKb();
                 if (kb <= 0) kb = memSelfPssKb;
-                memSelfTx.setText(fmtMb(kb / 1024));
-                if (memSelfSubTx != null) {
+                long selfMb = kb / 1024;
+                long usedMb = s.usedMb();
+                memSelfTx.setText(fmtMb(selfMb));
+                // v1.9.237：环改成「自己占已用内存的比例」。按占总量算只有 3%，弧短到看不出，
+                // 用户看到的就是顶上一个小点；按已用算通常 8~12%，一眼能看见，圈里也写清「占已用 x%」
+                float p = usedMb > 0 ? (selfMb * 100f / usedMb) : 0f;
+                if (memSelfRing != null) memSelfRing.setPct(p);
+                if (memSelfSubTx != null) memSelfSubTx.setText("占已用 " + Math.round(p) + "%");
+                if (memSelfOwnTx != null) {
                     long pkb = selfPrivateKb();
-                    memSelfSubTx.setText(pkb > 0 ? ("本机占用 · 独占 " + fmtMb(pkb / 1024)) : "本机占用");
+                    memSelfOwnTx.setText(pkb > 0 ? ("自己独用 " + fmtMb(pkb / 1024)) : "自己独用 --");
                 }
             }
             if (memUsedCell != null) memUsedCell.setText(fmtMb(s.usedMb()));
@@ -10597,7 +11367,6 @@ public class MainActivity extends Activity {
                         cacheSizeBytes = -1;
                         refreshMem();
                         toast(b > 0 ? "已清 " + fmtSize(b) + " 缓存" : "缓存已经是空的");
-                        if (memThisTx != null && b > 0) memThisTx.setText(fmtSize(b));
                         Logger.i("清本机缓存：" + fmtSize(b));
                     }
                 });
@@ -10705,9 +11474,10 @@ public class MainActivity extends Activity {
                             memDetailLink.setText("查看明细：清掉 " + r.killed + " 个 · 跳过 " + r.skipped() + " 个 ›");
                             memDetailLink.setVisibility(View.VISIBLE);
                         }
+                        sessionCleanApps = killed;
                         refreshMem();
-                        if (memThisTx != null) memThisTx.setText(killed > 0 ? (killed + " 个") : (freed > 0 ? (freed + " MB") : "0 个"));
                         if (r != null) showCleanResult(r, r.details);
+                        rescanCandLater();
                     }
                 });
             }
@@ -10751,7 +11521,7 @@ public class MainActivity extends Activity {
                             cfg.memCleanApps = r.killed;
                         }
                         if (freed > 0 || r.killed > 0) save();
-                        if (memThisTx != null) memThisTx.setText(r.killed > 0 ? (r.killed + " 个") : (freed > 0 ? (freed + " MB") : "0 个"));
+                        sessionCleanApps = r.killed;
                         Logger.i("内存清理：" + sb + (r.listLimited ? "｜读不到运行状态，按已安装应用下发" : "")
                                 + (r.note != null && r.note.length() > 0 ? "｜" + r.note : ""));
                         lastMemDetail = r.details;
@@ -10763,15 +11533,37 @@ public class MainActivity extends Activity {
                         }
                         refreshMem();
                         showCleanResult(r, r.details);
+                        rescanCandLater();
                     }
                 });
             }
         }, "mem-clean").start();
     }
 
+    /** v1.9.233：清理完过 2.5 秒静默重扫一次，只更新「可清理」那个数，不碰清理结果和明细 */
+    private void rescanCandLater() {
+        if (memRing == null) return;
+        memRing.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (currentTab == 1 && memRing != null && memRing.getParent() != null) doScanOnly(false, false);
+            }
+        }, 2500);
+    }
+
     /** 只扫描、不清理：先把「谁在后台、谁会被跳过」摆出来看 */
     private void doScanOnly() {
-        if (memResultTx != null) memResultTx.setText("正在扫描后台进程…");
+        doScanOnly(true);
+    }
+
+    /** v1.9.233：openDetail=false 时不弹明细、不改「一键清理」那行文案，只把「可清理」那格填上 */
+    private void doScanOnly(final boolean openDetail) {
+        doScanOnly(openDetail, true);
+    }
+
+    /** remember=false 时连「明细列表 / 查看明细」都不动，纯粹只为刷「可清理」那一个数 */
+    private void doScanOnly(final boolean openDetail, final boolean remember) {
+        if (openDetail && memResultTx != null) memResultTx.setText("正在扫描后台进程…");
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -10798,19 +11590,21 @@ public class MainActivity extends Activity {
                             if (e.status != MemCleaner.ST_SELF && e.status != MemCleaner.ST_HOME
                                     && e.importance >= 0) limited = false;
                         }
-                        lastMemDetail = list;
-                        lastMemResult = null;
-                        if (memResultTx != null) {
+                        if (remember) {
+                            lastMemDetail = list;
+                            lastMemResult = null;
+                        }
+                        if (openDetail && memResultTx != null) {
                             memResultTx.setText("扫描完成：共 " + list.size() + " 条，可清理 " + cand + " 个，跳过 " + skip + " 个"
                                     + (limited ? "｜读不到运行状态，按已安装应用估算" : ""));
                         }
                         if (memCandCell != null) memCandCell.setText(cand + " 个");
-                        if (memDetailLink != null) {
+                        if (remember && memDetailLink != null) {
                             memDetailLink.setText("查看扫描明细（" + list.size() + "）›");
                             memDetailLink.setVisibility(View.VISIBLE);
                         }
                         Logger.i("内存扫描完成：共 " + list.size() + " 条，可清理 " + cand + " 个，跳过 " + skip + " 个");
-                        openMemDetail(list, null);
+                        if (openDetail) openMemDetail(list, null);
                     }
                 });
             }

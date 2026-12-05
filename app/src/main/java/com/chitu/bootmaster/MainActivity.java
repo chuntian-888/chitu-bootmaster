@@ -1023,7 +1023,7 @@ public class MainActivity extends Activity {
 
         LinearLayout c1 = Ui.card(this, LinearLayout.VERTICAL);
         page.addView(c1, new LinearLayout.LayoutParams(-1, -2));
-        c1.addView(Ui.text(this, "手动触发一次", 30, Ui.TEXT, true));
+        c1.addView(Ui.text(this, "手动触发一次", titleSize(), Ui.TEXT, true));
         TextView dd = Ui.text(this, "两个按钮跑的是同一套服务，只是触发来源不同，用来马上验证开机流程对不对。", 22, 0xFFB9B9C8, false);
         Ui.marginTop(dd, 8);
         c1.addView(dd);
@@ -1067,7 +1067,7 @@ public class MainActivity extends Activity {
         c2lp.topMargin = Ui.px(18);
         c2.setLayoutParams(c2lp);
         page.addView(c2);
-        c2.addView(Ui.text(this, "权限与自检", 30, Ui.TEXT, true));
+        c2.addView(Ui.text(this, "权限与自检", titleSize(), Ui.TEXT, true));
         c2.addView(Ui.divider(this));
         c2.addView(statusRow("开机广播接收", "已注册（普通开机 + 快速开机）", Ui.OK, null));
         c2.addView(statusRow("开机自启白名单", bootAutoStartMarked() ? "已引导过（建议在系统里再核一眼）" : "未确认（系统可能拦后台自启）",
@@ -1116,7 +1116,7 @@ public class MainActivity extends Activity {
         c3.setLayoutParams(c3lp);
         page.addView(c3);
         List<Config.Item> plan = cfg.activePlan();
-        c3.addView(Ui.text(this, "开机实际执行的序列（共 " + plan.size() + " 项）", 30, Ui.TEXT, true));
+        c3.addView(Ui.text(this, "开机实际执行的序列（共 " + plan.size() + " 项）", titleSize(), Ui.TEXT, true));
         c3.addView(Ui.divider(this));
         if (plan.isEmpty()) {
             c3.addView(Ui.text(this, "还没有编排步骤，回「开机启动」页点「＋ 添加一步」。", 22, Ui.TEXT_SUB, false));
@@ -1169,27 +1169,33 @@ public class MainActivity extends Activity {
 
         page.addView(row);
 
-        // 左列：手势 / 无障碍 / 界面皮肤 / 自检 / 厂商入口
-        left.addView(sectionLabel("手势"));
-        addColumn(left, buildGestureCard());
-        left.addView(sectionLabel("无障碍服务"));
-        addColumn(left, buildA11yTopCard());
-        left.addView(sectionLabel("界面皮肤"));
-        addColumn(left, buildSkinCard());
-        left.addView(sectionLabel("自检与调试"));
-        addColumn(left, buildDebugAndCheck());
-        left.addView(sectionLabel("车机厂商入口"));
-        buildVendorPage(left);
-        left.addView(sectionLabel("自启白名单"));
-        addColumn(left, buildWhitelistCard());
+        // v1.9.241：这两列里的卡片只有半宽，行内控件按窄版排（标题说明不再和滑块/开关挤一行）
+        twoColumn = true;
+        try {
+            // 左列：手势 / 无障碍 / 界面皮肤 / 自检 / 厂商入口
+            left.addView(sectionLabel("手势"));
+            addColumn(left, buildGestureCard());
+            left.addView(sectionLabel("无障碍服务"));
+            addColumn(left, buildA11yTopCard());
+            left.addView(sectionLabel("界面皮肤"));
+            addColumn(left, buildSkinCard());
+            left.addView(sectionLabel("自检与调试"));
+            addColumn(left, buildDebugAndCheck());
+            left.addView(sectionLabel("车机厂商入口"));
+            buildVendorPage(left);
+            left.addView(sectionLabel("自启白名单"));
+            addColumn(left, buildWhitelistCard());
 
-        // 右列：打开软件自动执行 / 开机自启与延时 / 设备与备份
-        right.addView(sectionLabel("打开软件自动执行"));
-        addColumn(right, buildAppOpenCard());
-        right.addView(sectionLabel("开机自启与延时"));
-        addColumn(right, buildAdvanced());
-        right.addView(sectionLabel("设备与备份"));
-        addColumn(right, buildAbout());
+            // 右列：打开软件自动执行 / 开机自启与延时 / 设备与备份
+            right.addView(sectionLabel("打开软件自动执行"));
+            addColumn(right, buildAppOpenCard());
+            right.addView(sectionLabel("开机自启与延时"));
+            addColumn(right, buildAdvanced());
+            right.addView(sectionLabel("设备与备份"));
+            addColumn(right, buildAbout());
+        } finally {
+            twoColumn = false;
+        }
 
         // ⑦ 版本与更新：v1.9.165 从这一页拎走，挂到侧栏底部「赤兔自启」卡下面
         autoUpdateCheck();   // v1.9.161：进这一页才顺手查一次，12 小时内不重复查
@@ -1399,7 +1405,7 @@ public class MainActivity extends Activity {
     private void renderChecking() {
         if (updateWinBody == null) return;
         updateWinBody.removeAllViews();
-        updateWinBody.addView(Ui.text(this, "正在检查更新", 30, Ui.TEXT, true));
+        updateWinBody.addView(Ui.text(this, "正在检查更新", titleSize(), Ui.TEXT, true));
         TextView sub = Ui.text(this, "先问 GitHub 要最新版本号，取不到就换备用线路",
                 19, 0xFF9A9AAB, false);
         Ui.marginTop(sub, 6);
@@ -1465,7 +1471,7 @@ public class MainActivity extends Activity {
             sub = "当前 v" + BuildConfig.VERSION_NAME + (info.source.isEmpty() ? "" : " · 来源 " + info.source);
         }
 
-        updateWinBody.addView(Ui.text(this, title, 30, Ui.TEXT, true));
+        updateWinBody.addView(Ui.text(this, title, titleSize(), Ui.TEXT, true));
         TextView subTv = Ui.text(this, sub, 19, failed ? 0xFFE38B8B : 0xFFB9B9C8, false);
         Ui.marginTop(subTv, 6);
         updateWinBody.addView(subTv);
@@ -1676,7 +1682,7 @@ public class MainActivity extends Activity {
     /** 下载中：进度条 + 字节数 + 取消 */
     private void renderDlRunning(final Updater.Info info) {
         updateWinBody.removeAllViews();
-        updateWinBody.addView(Ui.text(this, "正在下载 v" + info.version, 30, Ui.TEXT, true));
+        updateWinBody.addView(Ui.text(this, "正在下载 v" + info.version, titleSize(), Ui.TEXT, true));
         TextView sub = Ui.text(this, "走 GitHub 直链，下完就在这个窗口里点安装，不经过通知栏", 18, 0xFF9A9AAB, false);
         Ui.marginTop(sub, 6);
         updateWinBody.addView(sub);
@@ -1717,7 +1723,7 @@ public class MainActivity extends Activity {
     /** 下好了：直接点安装 */
     private void renderDlDone(final Updater.Info info) {
         updateWinBody.removeAllViews();
-        updateWinBody.addView(Ui.text(this, "下载完成 v" + info.version, 30, Ui.TEXT, true));
+        updateWinBody.addView(Ui.text(this, "下载完成 v" + info.version, titleSize(), Ui.TEXT, true));
         TextView sub = Ui.text(this, "点「立即安装」交给系统安装器；装完重开应用就是新版", 18, 0xFF9A9AAB, false);
         Ui.marginTop(sub, 6);
         updateWinBody.addView(sub);
@@ -1755,7 +1761,7 @@ public class MainActivity extends Activity {
     /** 下失败：把原因写清楚，能重试 */
     private void renderDlFailed(final Updater.Info info) {
         updateWinBody.removeAllViews();
-        updateWinBody.addView(Ui.text(this, "下载失败", 30, Ui.TEXT, true));
+        updateWinBody.addView(Ui.text(this, "下载失败", titleSize(), Ui.TEXT, true));
         TextView sub = Ui.text(this, dlErr, 18, 0xFFE38B8B, false);
         Ui.marginTop(sub, 6);
         updateWinBody.addView(sub);
@@ -2174,7 +2180,7 @@ public class MainActivity extends Activity {
 
         LinearLayout titleRow = Ui.row(this);
         titleRow.setGravity(Gravity.CENTER_VERTICAL);
-        titleRow.addView(Ui.text(this, "无障碍服务", 30, Ui.TEXT, true),
+        titleRow.addView(Ui.text(this, "无障碍服务", titleSize(), Ui.TEXT, true),
                 new LinearLayout.LayoutParams(0, -2, 1f));
 
         TextView badge = Ui.text(this, on ? "已开启" : "未开启", 18,
@@ -2311,6 +2317,11 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+        {"1.9.241", "两列的排版挨个收了一遍。\n"
+                + "· 半宽卡里的滑条（媒体音量、各种等待秒数）改成「说明在上、条在下」，不再把说明挤成一条窄缝\n"
+                + "· 「权限与自检」那几行：左边名字给够宽度不再折行，右边「去设置」不再顶着状态文字\n"
+                + "· 卡片标题在两列里小一档，不再一条撑满\n"
+                + "· 「跑哪套任务」的按钮改成整行，按钮和说明不再互相挤"},
         {"1.9.240", "高级设置整页改成左右两半，一边一列。\n"
                 + "· 左边：手势、无障碍服务、界面皮肤、自检与调试\n"
                 + "· 右边：打开软件自动执行、开机自启与延时、车机厂商入口、设备与备份\n"
@@ -3205,7 +3216,7 @@ public class MainActivity extends Activity {
 
         LinearLayout tRow = Ui.row(this);
         tRow.setGravity(Gravity.CENTER_VERTICAL);
-        tRow.addView(Ui.text(this, "更新内容", 30, Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1f));
+        tRow.addView(Ui.text(this, "更新内容", titleSize(), Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1f));
         TextView close = Ui.text(this, "✕", 20, Ui.TEXT_SUB, true);
         close.setGravity(Gravity.CENTER);
         close.setBackground(Ui.bg(0x14FFFFFF, 12));
@@ -3308,7 +3319,7 @@ public class MainActivity extends Activity {
         LinearLayout ocCol = new LinearLayout(this);
         ocCol.setOrientation(LinearLayout.VERTICAL);
         ocCol.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
-        ocCol.addView(Ui.text(this, "打开软件自动跑一次", 30, Ui.TEXT, true));
+        ocCol.addView(Ui.text(this, "打开软件自动跑一次", titleSize(), Ui.TEXT, true));
         final int selId = openRunTaskId();
         String selName = curOpenTaskName();
         int selSteps = selId == -1 ? cfg.activePlan().size() : cfg.stepCountOfTask(selId);
@@ -3346,18 +3357,27 @@ public class MainActivity extends Activity {
         c0.addView(Ui.divider(this));
 
         // 跑哪套任务：多套任务时可以指定，不用跟着「开机启动」页的当前任务走
+        final boolean narTask = narrowRow();
         LinearLayout taskRow = Ui.row(this);
+        taskRow.setOrientation(narTask ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
         taskRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
         LinearLayout taskCol = new LinearLayout(this);
         taskCol.setOrientation(LinearLayout.VERTICAL);
-        taskCol.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+        taskCol.setLayoutParams(narTask ? new LinearLayout.LayoutParams(-1, -2)
+                : new LinearLayout.LayoutParams(0, -2, 1f));
         taskCol.addView(Ui.text(this, "跑哪套任务", 26, Ui.TEXT, true));
         TextView td = Ui.text(this, "点右边选一套；不选就跟着「开机启动」页当前任务走。", 19, 0xFF8A8A9B, false);
         Ui.marginTop(td, 4);
         taskCol.addView(td);
         taskRow.addView(taskCol);
         Button pick = Ui.button(this, selName + " · " + selSteps + " 步 ›", false);
-        pick.setLayoutParams(new LinearLayout.LayoutParams(Ui.px(380), Ui.px(66)));
+        if (narTask) {
+            LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-1, Ui.px(66));
+            plp.topMargin = Ui.px(10);
+            pick.setLayoutParams(plp);
+        } else {
+            pick.setLayoutParams(new LinearLayout.LayoutParams(Ui.px(380), Ui.px(66)));
+        }
         pick.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -3414,8 +3434,8 @@ public class MainActivity extends Activity {
 
     /** 同上，带步进（如去重窗口按 10 秒一档） */
     private View sliderRow(String title, String desc, int min, int max, int step, int init, String unit, final OnNum cb) {
-        // 竖屏宽度不够横排（标题说明会被挤成竖排文字），改成「标题说明一行 + 滑块一行」上下堆
-        boolean narrow = Ui.portrait;
+        // 竖屏、或者高级设置半宽列：宽度不够横排（标题说明会被挤成竖排文字），改成「标题说明一行 + 滑块一行」上下堆
+        boolean narrow = narrowRow();
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(narrow ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
         row.setGravity(narrow ? Gravity.LEFT : Gravity.CENTER_VERTICAL);
@@ -3526,18 +3546,33 @@ public class MainActivity extends Activity {
         return box;
     }
 
+    /** v1.9.241：高级设置左右两列时卡片只有半宽，行内排版按窄屏处理 */
+    private boolean twoColumn = false;
+
+    /** 竖屏或半宽列：标题说明与控件不在同一行挤着 */
+    private boolean narrowRow() {
+        return Ui.portrait || twoColumn;
+    }
+
+    /** 卡片主标题字号：左右两列时卡片只有半宽，字号收一档 */
+    private int titleSize() {
+        return twoColumn ? 26 : 30;
+    }
+
     private LinearLayout statusRow(String label, String value, int color, final Runnable action) {
         LinearLayout r = Ui.row(this);
         r.setPadding(0, Ui.px(6), 0, Ui.px(6));
-        TextView l = Ui.text(this, label, 22, Ui.TEXT, false);
-        l.setLayoutParams(new LinearLayout.LayoutParams(Ui.px(Ui.portrait ? 210 : 300), -2));
+        final boolean nar = narrowRow();
+        TextView l = Ui.text(this, label, nar ? 21 : 22, Ui.TEXT, false);
+        l.setLayoutParams(new LinearLayout.LayoutParams(
+                Ui.px(twoColumn ? 196 : (Ui.portrait ? 210 : 300)), -2));
         r.addView(l);
-        TextView v = Ui.text(this, value, Ui.portrait ? 19 : 20, color, false);
+        TextView v = Ui.text(this, value, twoColumn ? 19 : (Ui.portrait ? 19 : 20), color, false);
         v.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
         r.addView(v);
         if (action != null) {
-            TextView go = Ui.text(this, "去设置 ›", 20, Ui.ACCENT, true);
-            go.setPadding(Ui.px(10), Ui.px(8), 0, Ui.px(8));
+            TextView go = Ui.text(this, twoColumn ? "去设置" : "去设置 ›", twoColumn ? 19 : 20, Ui.ACCENT, true);
+            go.setPadding(Ui.px(twoColumn ? 8 : 10), Ui.px(8), 0, Ui.px(8));
             go.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View view) {
@@ -3908,7 +3943,7 @@ public class MainActivity extends Activity {
         card.setLayoutParams(lp);
 
         LinearLayout tRow = Ui.row(this);
-        tRow.addView(Ui.text(this, "原厂界面", 30, Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1f));
+        tRow.addView(Ui.text(this, "原厂界面", titleSize(), Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1f));
         TextView tag = Ui.text(this, "一键直达", 15, Ui.CYAN, true);
         tag.setGravity(Gravity.CENTER);
         tag.setPadding(Ui.px(14), Ui.px(7), Ui.px(14), Ui.px(7));
@@ -3996,7 +4031,7 @@ public class MainActivity extends Activity {
         page.addView(head, hlp);
 
         LinearLayout tRow = Ui.row(this);
-        TextView h1 = Ui.text(this, "任务列表", 30, Ui.TEXT, true);
+        TextView h1 = Ui.text(this, "任务列表", titleSize(), Ui.TEXT, true);
         tRow.addView(h1, new LinearLayout.LayoutParams(0, -2, 1f));
         TextView addTk = smallChip("＋ 新建任务", true);
         addTk.setOnClickListener(new View.OnClickListener() {
@@ -4020,7 +4055,7 @@ public class MainActivity extends Activity {
         head.addView(Ui.divider(this));
 
         LinearLayout tRow2 = Ui.row(this);
-        TextView h2 = Ui.text(this, "编排 · " + cfg.currentTaskName(), 30, Ui.TEXT, true);
+        TextView h2 = Ui.text(this, "编排 · " + cfg.currentTaskName(), titleSize(), Ui.TEXT, true);
         tRow2.addView(h2, new LinearLayout.LayoutParams(0, -2, 1f));
         TextView chip = Ui.text(this, "AUTOMATION", 15, Ui.CYAN, true);
         chip.setGravity(Gravity.CENTER);
@@ -4080,7 +4115,7 @@ public class MainActivity extends Activity {
         List<Config.Item> steps = cfg.orderedItems();
 
         LinearLayout lRow = Ui.row(this);
-        lRow.addView(Ui.text(this, "启动序列", 30, Ui.TEXT, true), new LinearLayout.LayoutParams(-2, -2));
+        lRow.addView(Ui.text(this, "启动序列", titleSize(), Ui.TEXT, true), new LinearLayout.LayoutParams(-2, -2));
         TextView cnt = Ui.text(this, cfg.currentTaskName() + " · 共 " + steps.size() + " 步", 20, Ui.ACCENT, true);
         cnt.setGravity(Gravity.CENTER);
         cnt.setPadding(Ui.px(14), Ui.px(7), Ui.px(14), Ui.px(7));
@@ -4769,7 +4804,7 @@ public class MainActivity extends Activity {
     /** 一级：整页操作清单（按功能分组，一行一个动作） */
     private void renderActionList(final Dialog dlg, final LinearLayout box, final LinearLayout host) {
         host.removeAllViews();
-        host.addView(Ui.text(this, "选择操作", 30, Ui.TEXT, true));
+        host.addView(Ui.text(this, "选择操作", titleSize(), Ui.TEXT, true));
         TextView sub = Ui.text(this, "点一项 → 设参数 → 加进序列。加完还能长按整行拖动调顺序。", 17, Ui.TEXT_SUB, false);
         Ui.marginTop(sub, 6);
         host.addView(sub);
@@ -5746,7 +5781,7 @@ public class MainActivity extends Activity {
         LinearLayout swCol = new LinearLayout(this);
         swCol.setOrientation(LinearLayout.VERTICAL);
         swCol.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
-        swCol.addView(Ui.text(this, "开机自启", 30, Ui.TEXT, true));
+        swCol.addView(Ui.text(this, "开机自启", titleSize(), Ui.TEXT, true));
         TextView swD = Ui.text(this, "开机广播 → 等系统就绪 → 按「开机启动」页排好的序列拉起。关掉只影响开机那次，不影响手动试跑。", 21, 0xFFB9B9C8, false);
         Ui.marginTop(swD, 6);
         swCol.addView(swD);
@@ -5809,7 +5844,7 @@ public class MainActivity extends Activity {
         c2lp.topMargin = Ui.px(18);
         c2.setLayoutParams(c2lp);
         page.addView(c2);
-        c2.addView(Ui.text(this, "开机附加动作（可多选）", 30, Ui.TEXT, true));
+        c2.addView(Ui.text(this, "开机附加动作（可多选）", titleSize(), Ui.TEXT, true));
         c2.addView(Ui.divider(this));
         // v1.9.109：进度浮窗最常开，按用户要求排到这一组第一项
         c2.addView(toggle("启动进度浮窗", "屏幕左上角小卡片，实时显示第几步 / 共几步，完成后 1.6 秒自动消失", cfg.progressOverlay, new OnToggle() {
@@ -6156,7 +6191,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams c2lp = new LinearLayout.LayoutParams(-1, -2);
         c2lp.topMargin = Ui.px(18);
         card.setLayoutParams(c2lp);
-        card.addView(Ui.text(this, "自启白名单怎么加（哈弗赤兔车机）", 30, Ui.TEXT, true));
+        card.addView(Ui.text(this, "自启白名单怎么加（哈弗赤兔车机）", titleSize(), Ui.TEXT, true));
         card.addView(Ui.divider(this));
         String guide = "1. 车机设置 → 应用 → 本应用「赤兔自启」：允许自启动、允许后台运行、关闭「省电限制」。\n"
                 + "2. 若车机有「车机管家 / 权限管理」：把本应用加入自启动白名单与后台保活白名单。\n"
@@ -6183,7 +6218,7 @@ public class MainActivity extends Activity {
 
         LinearLayout c1 = Ui.card(this, LinearLayout.VERTICAL);
         page.addView(c1, new LinearLayout.LayoutParams(-1, -2));
-        c1.addView(Ui.text(this, "设备与环境", 30, Ui.TEXT, true));
+        c1.addView(Ui.text(this, "设备与环境", titleSize(), Ui.TEXT, true));
         c1.addView(Ui.divider(this));
         c1.addView(kv("机型", Build.MANUFACTURER + " " + Build.MODEL));
         c1.addView(kv("系统版本", "Android " + Build.VERSION.RELEASE + "（API " + Build.VERSION.SDK_INT + "）"));
@@ -6199,7 +6234,7 @@ public class MainActivity extends Activity {
         c3lp.topMargin = Ui.px(18);
         c3.setLayoutParams(c3lp);
         page.addView(c3);
-        c3.addView(Ui.text(this, "参数备份 / 恢复", 30, Ui.TEXT, true));
+        c3.addView(Ui.text(this, "参数备份 / 恢复", titleSize(), Ui.TEXT, true));
         c3.addView(Ui.divider(this));
         LinearLayout br = Ui.row(this);
         Button expCfg = Ui.button(this, "导出全部参数", false);
@@ -6456,7 +6491,7 @@ public class MainActivity extends Activity {
         LinearLayout hbox = new LinearLayout(this);
         hbox.setOrientation(LinearLayout.VERTICAL);
         hbox.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
-        hbox.addView(Ui.text(this, "律动条外观", 30, Ui.TEXT, true));
+        hbox.addView(Ui.text(this, "律动条外观", titleSize(), Ui.TEXT, true));
         TextView hsub = Ui.text(this, "六样在这一页：贴哪边 / 多宽 / 多高 / 一排排几根 / 每根多粗 / 柱状还是波形带。节奏是自带的，不再读歌曲；颜色按「我的配色」或「跟着当前歌曲换色」走", 22, 0xFFB9B9C8, false);
         Ui.marginTop(hsub, 6);
         hbox.addView(hsub);
@@ -6586,7 +6621,7 @@ public class MainActivity extends Activity {
      */
     private LinearLayout buildGlowCard() {
         LinearLayout card = Ui.card(this, LinearLayout.VERTICAL);
-        card.addView(Ui.text(this, "四周氛围灯", 30, Ui.TEXT, true));
+        card.addView(Ui.text(this, "四周氛围灯", titleSize(), Ui.TEXT, true));
         TextView gs = Ui.text(this, "开机启动那一刻，屏幕四边一圈低饱和柔光缓缓亮起，整段启动都亮着，做完淡出；需悬浮窗权限", 22, 0xFFB9B9C8, false);
         Ui.marginTop(gs, 6);
         card.addView(gs);
@@ -7429,7 +7464,7 @@ public class MainActivity extends Activity {
         LinearLayout tcol = new LinearLayout(this);
         tcol.setOrientation(LinearLayout.VERTICAL);
         tcol.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
-        tcol.addView(Ui.text(this, "网盘", 30, Ui.TEXT, true));
+        tcol.addView(Ui.text(this, "网盘", titleSize(), Ui.TEXT, true));
         final String[] added = addedProviders();
         TextView cnt = Ui.text(this, added.length == 0
                         ? "还没添加，点右边 ＋ 挑一家"
@@ -7927,7 +7962,7 @@ public class MainActivity extends Activity {
         lp.topMargin = Ui.px(18);
         c.setLayoutParams(lp);
 
-        c.addView(Ui.text(this, "本地", 30, Ui.TEXT, true));
+        c.addView(Ui.text(this, "本地", titleSize(), Ui.TEXT, true));
         TextView path = Ui.text(this, "位置：内部存储  ›  Download", 22, 0xFFB9B9C8, false);
         Ui.marginTop(path, 8);
         c.addView(path);
@@ -8134,7 +8169,7 @@ public class MainActivity extends Activity {
 
         LinearLayout head = Ui.row(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        head.addView(Ui.text(this, "任务中心", 30, Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1f));
+        head.addView(Ui.text(this, "任务中心", titleSize(), Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1f));
         int running = downloadTaskCount();
         TextView badge = Ui.text(this, running > 0 ? ("进行中 " + running) : "空闲", 22, running > 0 ? 0xFF34D399 : 0xFF8E8E9C, true);
         head.addView(badge);
@@ -8464,7 +8499,7 @@ public class MainActivity extends Activity {
 
         LinearLayout head = Ui.row(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        head.addView(Ui.text(this, "我的地址", 30, Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1f));
+        head.addView(Ui.text(this, "我的地址", titleSize(), Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1f));
         Button add = Ui.button(this, "＋ 添加", true);
         add.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -8564,7 +8599,7 @@ public class MainActivity extends Activity {
 
         LinearLayout c1 = Ui.card(this, LinearLayout.VERTICAL);
         page.addView(c1, new LinearLayout.LayoutParams(-1, -2));
-        c1.addView(Ui.text(this, "绑定快捷应用", 30, Ui.TEXT, true));
+        c1.addView(Ui.text(this, "绑定快捷应用", titleSize(), Ui.TEXT, true));
         TextView d = Ui.text(this, "挑几个上车常用的绑进来，绑好就是一张卡片，点一下直接启动。不要了点卡片右上角 ✕ 解绑。",
                 22, 0xFFB9B9C8, false);
         Ui.marginTop(d, 8);
@@ -8617,7 +8652,7 @@ public class MainActivity extends Activity {
         c2lp.topMargin = Ui.px(18);
         c2.setLayoutParams(c2lp);
         page.addView(c2);
-        c2.addView(Ui.text(this, qs.isEmpty() ? "还没有绑定应用" : ("已绑定 " + qs.size() + " 个快捷应用"), 30, Ui.TEXT, true));
+        c2.addView(Ui.text(this, qs.isEmpty() ? "还没有绑定应用" : ("已绑定 " + qs.size() + " 个快捷应用"), titleSize(), Ui.TEXT, true));
 
         if (qs.isEmpty()) {
             TextView empty = Ui.text(this, "点上面的「＋ 绑定应用」，从应用列表里挑几个（车机上的导航、音乐、视频、微信都可以）。"
@@ -9394,7 +9429,7 @@ public class MainActivity extends Activity {
 
         LinearLayout h = Ui.row(this);
         h.setGravity(Gravity.CENTER_VERTICAL);
-        h.addView(Ui.text(this, title, 30, Ui.TEXT, true), Ui.lpw(1f, -2));
+        h.addView(Ui.text(this, title, titleSize(), Ui.TEXT, true), Ui.lpw(1f, -2));
         TextView close = Ui.text(this, "关闭", 19, 0xFFB39DFF, true);
         close.setGravity(Gravity.CENTER);
         close.setPadding(Ui.px(16), Ui.px(6), Ui.px(16), Ui.px(6));
@@ -9752,7 +9787,7 @@ public class MainActivity extends Activity {
         LinearLayout hl = new LinearLayout(this);
         hl.setOrientation(LinearLayout.VERTICAL);
         hl.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
-        hl.addView(Ui.text(this, "内存占用", 30, Ui.TEXT, true));
+        hl.addView(Ui.text(this, "内存占用", titleSize(), Ui.TEXT, true));
         TextView hsub = Ui.text(this, "每 30 秒轻刷一次 · 点 ↻ 立即重读", 22, Ui.TEXT_SUB, false);
         LinearLayout.LayoutParams hSubLp = new LinearLayout.LayoutParams(-2, -2);
         hSubLp.topMargin = Ui.px(6);
@@ -11579,7 +11614,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams hrlp = new LinearLayout.LayoutParams(-1, -2);
         hrlp.topMargin = Ui.px(16);
         headRow.setLayoutParams(hrlp);
-        TextView title = Ui.text(this, "内存扫描明细", 30, Ui.TEXT, true);
+        TextView title = Ui.text(this, "内存扫描明细", titleSize(), Ui.TEXT, true);
         title.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
         headRow.addView(title);
         TextView badge = Ui.text(this, list.size() + " 条", 18, Ui.ACCENT, true);
@@ -12325,7 +12360,7 @@ public class MainActivity extends Activity {
     /** 哈曼 / 长城 主机入口：扫出本机能进的工程页，点一下直接跳 */
     private void buildVendorPage(LinearLayout page) {
         LinearLayout card = page_append_card(page);
-        card.addView(Ui.text(this, "哈曼 / 长城 主机入口", 30, Ui.TEXT, true));
+        card.addView(Ui.text(this, "哈曼 / 长城 主机入口", titleSize(), Ui.TEXT, true));
         TextView d = Ui.text(this,
                 "原厂 OTA（GWM_EXT_R12.9 / Android 8.1）：工程模式是独立包 com.harman.gwm.hmi.engineermode，"
                         + "系统设置 com.harman.gwm.hmi.setting（11 页），原生设置 com.android.car.settings。"

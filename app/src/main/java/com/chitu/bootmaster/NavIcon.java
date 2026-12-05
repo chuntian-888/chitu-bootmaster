@@ -34,6 +34,11 @@ public class NavIcon extends View {
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private int color = 0xFF8E8E9C;
 
+    // v1.9.245：onDraw 里每帧 new Path / RectF 的老写法改掉 —— 两个对象全类复用，
+    // 画之前 reset()。侧栏图标重绘频率不高，但切页时六个图一起重绘，能省就省。
+    private final Path tmpPath = new Path();
+    private final RectF tmpRect = new RectF();
+
     public NavIcon(Context c, int type) {
         super(c);
         this.type = type;
@@ -64,7 +69,8 @@ public class NavIcon extends View {
         switch (type) {
             case LOGO: {
                 // v1.9.153：实心大闪电改成细线轮廓 —— 顶栏那颗实心三角太抢眼，线稿轻一些
-                Path p = new Path();
+                Path p = tmpPath;
+                p.reset();
                 p.moveTo(cx + 0.08f * u, cy - 0.46f * u);
                 p.lineTo(cx - 0.27f * u, cy + 0.05f * u);
                 p.lineTo(cx - 0.03f * u, cy + 0.05f * u);
@@ -83,15 +89,15 @@ public class NavIcon extends View {
                 for (int i = 0; i < 4; i++) {
                     float x = (i % 2 == 0 ? -off : off);
                     float y = (i < 2 ? -off : off);
-                    RectF rc = new RectF(cx + x - d / 2, cy + y - d / 2, cx + x + d / 2, cy + y + d / 2);
-                    cv.drawRoundRect(rc, r, r, stroke);
+                    tmpRect.set(cx + x - d / 2, cy + y - d / 2, cx + x + d / 2, cy + y + d / 2);
+                    cv.drawRoundRect(tmpRect, r, r, stroke);
                 }
                 break;
             }
             case POWER: {
                 float r = 0.32f * u;
-                RectF rc = new RectF(cx - r, cy - r, cx + r, cy + r);
-                cv.drawArc(rc, 305f, 290f, false, stroke);
+                tmpRect.set(cx - r, cy - r, cx + r, cy + r);
+                cv.drawArc(tmpRect, 305f, 290f, false, stroke);
                 cv.drawLine(cx, cy - 0.42f * u, cx, cy - 0.02f * u, stroke);
                 break;
             }
@@ -136,7 +142,8 @@ public class NavIcon extends View {
                 // 垃圾桶：盖子 + 提手 + 桶身 + 两条竖纹
                 cv.drawLine(cx - 0.30f * u, cy - 0.22f * u, cx + 0.30f * u, cy - 0.22f * u, stroke);
                 cv.drawLine(cx - 0.10f * u, cy - 0.30f * u, cx + 0.10f * u, cy - 0.30f * u, stroke);
-                Path body = new Path();
+                Path body = tmpPath;
+                body.reset();
                 body.moveTo(cx - 0.23f * u, cy - 0.14f * u);
                 body.lineTo(cx - 0.17f * u, cy + 0.34f * u);
                 body.lineTo(cx + 0.17f * u, cy + 0.34f * u);

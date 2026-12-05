@@ -189,6 +189,15 @@ public class Logger {
         }
     }
 
+    /** v1.9.245：内存紧张时把内存里的日志压到 n 行（磁盘文件不动，历史照样能翻） */
+    public static void trimTo(int n) {
+        synchronized (LOCK) {
+            while (MEM.size() > n) {
+                MEM.remove(0);
+            }
+        }
+    }
+
     /** 供界面显示 */
     public static List<String> lines() {
         synchronized (LOCK) {

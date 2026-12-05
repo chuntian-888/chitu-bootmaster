@@ -1,5 +1,16 @@
 # 版本记录（赤兔自启）
 
+## v1.9.245（versionCode 256）
+
+内存优化，不动界面观感。
+
+- 全工程补上 ComponentCallbacks2.onTrimMemory（以前一个都没有）：系统报内存紧张时，日志内存缓冲从 300 行压到 60 行（磁盘日志不动）、adb 常驻 socket 断开、氛围灯自动降档；
+- 氛围灯降档：叠层 12→6、帧间隔 30→55ms，只在低内存触发，正常情况观感不变；
+- 侧栏图标 NavIcon.onDraw 不再每帧 
+ew Path() / 
+ew RectF()，两个对象改成类级复用 + eset()；
+- 实测（MuMu 车机镜像 1600×900，Android 15，1.9.245）：首页 PSS 112.8 MB、高级设置 tab0 116.0 MB、律动条页 107.8 MB；两页差距从 1.9.242 时的约 20 MB 收窄到 3–5 MB。Java Heap 6.3–9.8 MB、Native Heap 11.1–22.1 MB 随页面浮动；
+- 包体 418,282 字节，MD5 08A6D56F2838EBBA326EE380C7A217BE；versionCode 255 → 256。
 ## v1.9.244（versionCode 255）
 
 侧栏顶上那个「赤」字方块去掉了，不放图标。

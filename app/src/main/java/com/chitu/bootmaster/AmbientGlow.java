@@ -241,6 +241,25 @@ public class AmbientGlow {
     /** 最宽那层相对 depth 的亮度基准 */
     private static final float LAYER_BASE = 0.26f;
 
+    /**
+     * v1.9.245：内存紧张档位。系统回调 onTrimMemory 时置 true，光带照旧转，
+     * 但叠层 12→6、帧间隔 30→55ms —— 每帧构造的渐变对象从 48 个降到 24 个，
+     * 观感只是光晕薄一点、流得慢一点，不会熄灭也不会跳针。
+     */
+    private static volatile boolean lowMem = false;
+
+    public static void setLowMem(boolean on) {
+        lowMem = on;
+    }
+
+    private static int layers() {
+        return lowMem ? 6 : LAYERS;
+    }
+
+    private static int frameMs() {
+        return lowMem ? 55 : FRAME_MS;
+    }
+
     private final Context ctx;
     private final Handler main = new Handler(Looper.getMainLooper());
     private WindowManager wm;
@@ -575,20 +594,21 @@ public class AmbientGlow {
             // v1.9.125：律动波（19）是整圈柔光，仍走 bloom，别被这个分支带走
             if (style >= 11 && style != 19) {
                 drawPathStyles(c, w, h, a);
-                if (animated && isShown()) postInvalidateDelayed(FRAME_MS);
+                if (animated && isShown()) postInvalidateDelayed(frameMs());
                 return;
             }
 
             // 由宽到窄叠 LAYERS 层：宽度递减、亮度递增，叠出连续衰减的光晕
-            for (int i = 0; i < LAYERS; i++) {
-                float t = i / (float) (LAYERS - 1);
-                float bw = (i == LAYERS - 1) ? coreW : depth * (1f - 0.90f * t);
-                float la = (i == LAYERS - 1) ? 0.52f : LAYER_BASE * (float) Math.pow(t, 1.35f);
+            final int nl = layers();
+            for (int i = 0; i < nl; i++) {
+                float t = i / (float) (nl - 1);
+                float bw = (i == nl - 1) ? coreW : depth * (1f - 0.90f * t);
+                float la = (i == nl - 1) ? 0.52f : LAYER_BASE * (float) Math.pow(t, 1.35f);
                 if (bw < 1f || la < 0.003f) continue;
                 bloom(c, w, h, bw, a * la, 0.16f * t * t * t * t);
             }
 
-            if (animated && isShown()) postInvalidateDelayed(FRAME_MS);
+            if (animated && isShown()) postInvalidateDelayed(frameMs());
         }
 
         // ========== v1.9.122：沿周长路径类样式 ==========

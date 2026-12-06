@@ -39,25 +39,21 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
     private static volatile float pitchTarget = 17f;
     private static volatile float barRatio = 0.30f;
 
-    /** attack：v1.9.251 回到第一版（v1.9.130）的 30ms —— 瞬间冲顶才有力 */
-    private static final float TAU_ATTACK = 0.030f;
-    /** release：v1.9.251 回到第一版的 420ms —— 冲上去咬住、再慢慢泄下来，余音才长 */
-    private static final float TAU_RELEASE = 0.420f;
+    /** attack：v1.9.185 从 30ms 放到 45ms，起的时候不那么硬，像被推上去而不是弹上去 */
+    private static final float TAU_ATTACK = 0.045f;
+    /** release：v1.9.185 从 240ms 放到 300ms —— 落得慢半拍，条与条之间才有连贯的余音；
+     *  鼓点的冲击交给 beatEnv 那个包络去给，不再靠硬落 */
+    private static final float TAU_RELEASE = 0.300f;
     /** 光晕追得更慢：时间常数是实条的 3 倍，永远是实条的余晖 */
     private static final float GLOW_LAG = 3.0f;
 
-    /** 同时冲刺上限：v1.9.251 恢复第一版的 3 根。
-     *  一排里永远最多三根显眼的高柱，其余都在底部游走，节奏才不平。 */
-    private static final int MAX_SPRINT = 3;
-    /** v1.9.251：常态高度的天花板（第一版是 16%），冲刺才有 55%~97% 的落差 */
-    private static final float IDLE_CLAMP = 0.16f;
-    /** v1.9.251：密度档 → 固定条数，回到第一版那种紧凑电平表（块宽封顶、居中铺开） */
-    private static final int[] DENSITY_BARS = {22, 30, 42};
-    private static volatile int densLevel = 1;
+    /** 同时冲刺上限 —— v1.9.185 直接关掉（0）：随机尖柱是节奏感的头号破坏者，
+     *  一排里忽然冒一根跟音乐无关的高柱，看着就是「乱跳」而不是「跟拍」 */
+    private static final int MAX_SPRINT = 0;
 
-    /** 条身渐变：白 → 冷白 → 淡蓝 → 蓝灰，从上到下（第一版 v1.9.130 的原色） */
-    private static final int[] BAR_COLORS = {0xFFFFFFFF, 0xFFF6FAFF, 0xFFD3E3F7, 0xFF8FA6C4};
-    private static final float[] BAR_STOPS = {0f, 0.34f, 0.68f, 1f};
+    /** 条身渐变：顶端略带透明的白 → 冷白 → 淡蓝 → 半透明蓝灰 */
+    private static final int[] BAR_COLORS = {0xFFFFFFFF, 0xFFFFFFFF, 0xFFF7FCFF, 0xFFFFFFFF};
+    private static final float[] BAR_STOPS = {0f, 0.30f, 0.64f, 1f};
 
     // —— v1.9.146：这排条也吃「我的配色」 ——
     // 专辑封面取到的三色（或专区里挑的三色）一变，这里就跟着换；
@@ -240,16 +236,17 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
         buildShaders();
     }
 
-    /** v1.9.251：回到第一版那种紧凑电平表 —— 条数按密度档固定，整块居中、宽度封顶 */
+    /** v1.9.149：按节距算条数、按比例定条宽；改密度/条宽时也走这里 */
     private void recalc() {
         if (w <= 0) return;
-        n = DENSITY_BARS[Math.max(0, Math.min(DENSITY_BARS.length - 1, densLevel))];
-        if (n > MAX_BARS) n = MAX_BARS;
-        // 块宽：屏宽窄就贴边，宽屏封在 820px 居中（第一版是 780），不散成一排稀线
-        blockW = Math.min(w, 820f);
-        blockL = (w - blockW) / 2f;
+        int cnt = Math.round(w / Math.max(6f, pitchTarget));
+        if (cnt < 36) cnt = 36;
+        if (cnt > MAX_BARS) cnt = MAX_BARS;
+        n = cnt;
+        blockL = 0f;
+        blockW = w;
         pitch = blockW / (float) n;
-        barW = Math.max(2.5f, Math.min(9f, pitch * barRatio));
+        barW = Math.max(2.0f, Math.min(pitch * 0.92f, pitch * barRatio));
     }
 
     /**
@@ -257,10 +254,9 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
      * 只重算条数与条宽、重建着色器，再请求一帧重绘。
      */
     public void applyLook(int density, int bar) {
-        int d = Math.max(0, Math.min(DENSITY_BARS.length - 1, density));
+        int d = Math.max(0, Math.min(PITCH_LEVELS.length - 1, density));
         int b = Math.max(0, Math.min(BAR_LEVELS.length - 1, bar));
-        densLevel = d;
-        pitchTarget = PITCH_LEVELS[Math.min(PITCH_LEVELS.length - 1, d)];
+        pitchTarget = PITCH_LEVELS[d];
         barRatio = BAR_LEVELS[b];
         recalc();
         buildShaders();
@@ -368,40 +364,30 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
                     new int[]{withAlpha(e0, 0x00), withAlpha(e0, 0xCC), withAlpha(e1, 0xFF),
                             withAlpha(e2, 0xCC), withAlpha(e2, 0x00)},
                     new float[]{0f, 0.06f, 0.5f, 0.94f, 1f}, Shader.TileMode.CLAMP);
-            // v1.9.251：彩色态也要光晕与顶端溢光，否则柱状又退化成「一排纯色柱子」
-            int gc = blend(pal[1], 0xFFFFFFFF, 0.55f);
-            float gwC = Math.max(6f, barW * 3.0f);
-            shGlow = new LinearGradient(-gwC / 2f, 0, gwC / 2f, 0,
-                    new int[]{0x00000000, withAlpha(gc, 0x66), withAlpha(gc, 0xC0),
-                            withAlpha(gc, 0x66), 0x00000000},
-                    new float[]{0f, 0.22f, 0.5f, 0.78f, 1f}, Shader.TileMode.CLAMP);
-            shTop = new RadialGradient(0, 0, Math.max(5.5f, barW * 1.9f),
-                    new int[]{0xCCFFFFFF, withAlpha(gc, 0x44), 0x00000000},
-                    new float[]{0f, 0.32f, 1f}, Shader.TileMode.CLAMP);
             return;
         }
 
         for (int i = 0; i < MAX_BARS; i++) barCol[i] = 0xFFFFFFFF;
         shBar = new LinearGradient(0, -h, 0, 0, BAR_COLORS, BAR_STOPS, Shader.TileMode.CLAMP);
 
-        // 光晕：向两侧各散出约一条宽，横向由中心白向两边透明（第一版参数）
-        float gw = barW * 3.0f;
+        // 光晕：向两侧各散出约两条宽，横向由中心白向两边透明
+        float gw = barW * 2.9f;
         shGlow = new LinearGradient(-gw / 2f, 0, gw / 2f, 0,
-                new int[]{0x00CFE4FF, 0x66FFFFFF, 0xAAEEF6FF, 0x66FFFFFF, 0x00CFE4FF},
-                new float[]{0f, 0.20f, 0.5f, 0.80f, 1f}, Shader.TileMode.CLAMP);
+                new int[]{0x00CFE4FF, 0x73FFFFFF, 0xB8F2F9FF, 0x73FFFFFF, 0x00CFE4FF},
+                new float[]{0f, 0.22f, 0.5f, 0.78f, 1f}, Shader.TileMode.CLAMP);
 
         // 顶端那团溢光
-        shTop = new RadialGradient(0, 0, Math.max(10f, barW * 3.4f),
+        shTop = new RadialGradient(0, 0, Math.max(5.5f, barW * 1.9f),
                 new int[]{0xCCFFFFFF, 0x44CFE4FF, 0x00000000}, new float[]{0f, 0.32f, 1f},
                 Shader.TileMode.CLAMP);
 
         // 基线：1px 亮芯，两端淡出；上下几条极淡的辉线当外发光
         shBaseH = new LinearGradient(0, 0, blockW, 0,
                 new int[]{0x00EAF4FF, 0xCCFFFFFF, 0xFFFFFFFF, 0xCCFFFFFF, 0x00EAF4FF},
-                new float[]{0f, 0.12f, 0.5f, 0.88f, 1f}, Shader.TileMode.CLAMP);
+                new float[]{0f, 0.06f, 0.5f, 0.94f, 1f}, Shader.TileMode.CLAMP);
         shBaseGlow = new LinearGradient(0, 0, blockW, 0,
                 new int[]{0x00BFD8FF, 0x55BFD8FF, 0x88CFE4FF, 0x55BFD8FF, 0x00BFD8FF},
-                new float[]{0f, 0.14f, 0.5f, 0.86f, 1f}, Shader.TileMode.CLAMP);
+                new float[]{0f, 0.08f, 0.5f, 0.92f, 1f}, Shader.TileMode.CLAMP);
     }
 
     // ---------------- 配色 ----------------
@@ -533,6 +519,7 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
         }
 
         // 条数越多，单根抽中的机会越低，整排看上去的冲刺频率才稳定
+        float pScale = 80f / (float) n;
 
         for (int i = 0; i < n; i++) {
             // v1.9.215：按用户要求，节奏套回第一版律动条那一套 ——「随机基线 + 两条正弦」，
@@ -542,12 +529,10 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
             float en = energyFor(i);
             float br = amp[i] * (0.62f * (float) Math.sin(t * f1[i] * 6.283f + ph1[i])
                     + 0.38f * (float) Math.sin(t * f2[i] * 6.283f + ph2[i]));
-            // v1.9.251：回到第一版 —— 常态就是贴着基线的一排短亮线（2.5%~16%），
-            // 不再乘 fillGain 把整排抬到三五成高。抬起来就没有「冲」的余地了
-            float idle = baseH[i] + br;
-            if (nb[i] > idle) idle = nb[i] * 0.55f;
+            float idle = (baseH[i] + br) * fillGain;
+            if (nb[i] * fillGain > idle) idle = nb[i] * fillGain;
             if (idle < 0.012f) idle = 0.012f;
-            if (idle > IDLE_CLAMP) idle = IDLE_CLAMP;
+            if (idle > idleCap * 1.12f) idle = idleCap * 1.12f;
             if (!gate) idle = 0f;
 
             if (sprint[i]) {
@@ -567,18 +552,17 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
             } else {
                 target[i] = idle;
                 if (cool[i] > 0f) cool[i] -= dt;
-                // v1.9.251：恢复第一版的抽签 —— 每根条自己偶尔冲一次，屏幕同时最多 3 根。
-                // 以前（v1.9.180 之后）要求「这一段能量 > 0.62」才允许起跳，结果几乎永远不起，
-                // 整排只剩一起一落的呼吸，看着就死板了。
-                if (playing && cool[i] <= 0f && active < MAX_SPRINT && hgt[i] < 0.30f) {
-                    float p = (0.0013f + en * 0.0060f) * dt * 60f;
+                // v1.9.180：冲刺收得很紧 —— 只有这一段的能量确实很足时才偶发一次，
+                // 免得一排随机尖柱盖掉真正的节奏
+                if (freqOn && playing && en > 0.62f && cool[i] <= 0f && active < MAX_SPRINT && hgt[i] < idleCap) {
+                    float p = (en - 0.62f) * 0.06f * pScale * dt * 60f;
                     if (rnd.nextFloat() < p) {
                         sprint[i] = true;
                         locked[i] = false;
-                        peak[i] = 0.55f + rnd.nextFloat() * 0.42f;   // 0.55~0.97
+                        peak[i] = Math.min(0.99f, idleCap + 0.10f + en * 0.30f);
                         active++;
-                        if (i > 0) nb[i - 1] = Math.max(nb[i - 1], peak[i] * 0.30f);
-                        if (i < n - 1) nb[i + 1] = Math.max(nb[i + 1], peak[i] * 0.30f);
+                        if (i > 0) nb[i - 1] = Math.max(nb[i - 1], peak[i] * 0.42f);
+                        if (i < n - 1) nb[i + 1] = Math.max(nb[i + 1], peak[i] * 0.42f);
                     }
                 }
             }
@@ -695,7 +679,43 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
         } else if (shape == 1) {
             drawWaveBand(canvas, baseY);
         } else {
-            drawBars(canvas, baseY);
+        // v1.9.183：柱状也跟着峰林改了一版 —— 以前是「底灰蓝 / 中亮蓝 / 顶纯白」三段拼起来的白条，
+        // 贴在深色桌面上就是一排死白柱子，跟旁边的峰林完全不像一个东西。
+        // 现在整根柱走同一条竖向色带（青 → 绿 → 黄 → 红），柱顶压一道细白线，
+        // 矮柱只到青绿、高柱才发红，一排看过去是有层次的，不是一堵白墙。
+        if (shBarVert != null) pBar.setShader(shBarVert);
+        // v1.9.185：barGain 退场 —— 之前按档位做静态放大，再叠上 agc 就双重放大，
+        // 结果整片柱子顶到天花板被切平，红顶连成一条直线。现在只由 agc 一个说了算
+        for (int i = 0; i < n; i++) {
+            float s = hgt[i];
+            if (s <= 0.004f) continue;
+            float cx = blockL + (i + 0.5f) * pitch;
+            float ex = envelope(i);
+            float hh = h * Math.min(0.96f, s * agc);
+            if (hh < MIN_BAR_PX) hh = MIN_BAR_PX;
+            float halfW = barW * 0.5f;
+            // 注意：这里不能用 canvas.translate 再画 —— 渐变是绑在控件坐标上的，
+            // 一平移每根柱子就会从同一个点重新采样，整排会变成一样的颜色。
+            // 直接用绝对坐标画，渐变才会按「离底多高」逐根上色。
+            pBar.setAlpha((int) (255f * ex * vis));
+            // v1.9.187：圆角半径放到半宽 —— 柱顶真正收成半圆；以前是 hh*0.30，
+            // 高柱也只圆一点点，加上顶线一盖就是方头
+            float rad = Math.min(halfW, Math.max(2f, hh * 0.5f));
+            r.set(cx - halfW, baseY - hh, cx + halfW, baseY);
+            canvas.drawRoundRect(r, rad, rad, pBar);
+            // 柱顶那道白：v1.9.187 改成一根细胶囊，宽度收到半宽、厚度最多 2px，
+            // 而且整体压在圆角里面 —— 原来是 0.9 柱宽 + 最高 8px 的实心白方块盖住柱顶，
+            // 远看就是每根柱上面顶了一个白色方框
+            pBar.setShader(null);
+            pBar.setColor(0xFFFFFFFF);
+            pBar.setAlpha((int) (0xB8 * ex * vis));
+            float lw = halfW * 0.55f;
+            float lh = Math.min(2.0f, Math.max(1.2f, hh * 0.018f));
+            float ly = baseY - hh + lh;
+            r.set(cx - lw, ly, cx + lw, ly + lh);
+            canvas.drawRoundRect(r, lh * 0.5f, lh * 0.5f, pBar);
+            if (shBarVert != null) pBar.setShader(shBarVert);
+        }
         }
         canvas.restore();
 
@@ -704,86 +724,6 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
         canvas.translate(blockL, 0);
         drawBaselineCore(canvas, lineY);
         canvas.restore();
-    }
-
-    /**
-     * v1.9.251：柱状回到第一版（v1.9.130）的画法 ——
-     * 实条（冷白/配色胶囊）+ 条后横向光晕（SCREEN，比实条慢半拍）+ 长条顶端溢光。
-     * v1.9.143 曾把光晕和顶端光团整个删掉，只剩一排纯色柱子，力气全在柱身上，看着死板。
-     */
-    private void drawBars(Canvas canvas, float baseY) {
-        if (n <= 0 || barW <= 0) return;
-        int layer = canvas.saveLayer(0, 0, w, h, null);
-
-        // —— 光晕层：在实条背后，宽度约三条、中间亮两边散 ——
-        if (shGlow != null) {
-            pGlow.setXfermode(screen);
-            pGlow.setShader(shGlow);
-            float gw = barW * 3.0f;
-            for (int i = 0; i < n; i++) {
-                float s = glow[i];
-                if (s <= 0.006f) continue;
-                float a = 0.24f + s * 0.50f;
-                if (a > 0.85f) a = 0.85f;
-                pGlow.setAlpha((int) (a * 255f * vis));
-                float cx = blockL + (i + 0.5f) * pitch;
-                canvas.save();
-                canvas.translate(cx, baseY);
-                canvas.scale(1f, s);
-                r.set(-gw / 2f, -h, gw / 2f, 0);
-                canvas.drawRect(r, pGlow);
-                canvas.restore();
-            }
-            pGlow.setXfermode(null);
-        }
-
-        // —— 实条：圆角 2px、四色渐变、只靠 scaleY 伸缩（第一版画法）——
-        float halfW = barW * 0.5f;
-        float rad = Math.min(halfW, 2.0f);
-        for (int i = 0; i < n; i++) {
-            // v1.9.251：矮档容器里 2.5% 的常态只剩一两个像素，看起来就是一根等距梳子；
-            // 给一个 3px 的可见下限，低档也看得出高低错落
-            float s = Math.max(hgt[i], MIN_BAR_PX / h);
-            if (s <= 0.004f) continue;
-            float cx = blockL + (i + 0.5f) * pitch;
-            float ex = envelope(i);
-            if (palette != null && palette.length >= 3) {
-                pBar.setShader(null);
-                pBar.setColor(barCol[i]);
-            } else if (shBar != null) {
-                pBar.setShader(shBar);
-            }
-            pBar.setAlpha((int) (255f * ex * vis));
-            canvas.save();
-            canvas.translate(cx, baseY);
-            canvas.scale(1f, s);
-            r.set(-halfW, -h, halfW, 0);
-            canvas.drawRoundRect(r, rad, rad, pBar);
-            canvas.restore();
-        }
-
-        // —— 顶端溢光：长条顶上一团柔光，短条几乎没有 ——
-        if (shTop != null) {
-            pTop.setShader(shTop);
-            float tr = Math.max(10f, barW * 3.4f);
-            for (int i = 0; i < n; i++) {
-                float s = hgt[i];
-                if (s < 0.42f) continue;
-                float a = (s - 0.42f) / 0.55f;
-                if (a > 1f) a = 1f;
-                a = a * a;
-                pTop.setAlpha((int) (a * 0.9f * 255f * vis));
-                float cx = blockL + (i + 0.5f) * pitch;
-                float ty = baseY - h * s;
-                canvas.save();
-                canvas.translate(cx, ty);
-                r.set(-tr, -tr, tr, tr);
-                canvas.drawRect(r, pTop);
-                canvas.restore();
-            }
-        }
-
-        canvas.restoreToCount(layer);
     }
 
     /**

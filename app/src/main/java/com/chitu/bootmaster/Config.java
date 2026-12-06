@@ -103,6 +103,8 @@ public class Config {
     public int waveBar = 1;
     /** v1.9.184：音乐频率开关 —— 开=按频谱分频段各跳各的；关=只按整体音量，整排一起起伏 */
     public boolean waveFreq = true;
+    /** v1.9.257：没放音乐时要不要照样自己起伏（默认关：没歌就贴底安静待着） */
+    public boolean waveAutoIdle = false;
     /** 推荐风格（0~3），-1 表示没套用过、配色和样式是手动单独调的 */
     public int glowPreset = -1;
     /** v1.9.131：氛围灯绕行方向 —— 0 顺时针 / 1 逆时针 */
@@ -516,6 +518,7 @@ public class Config {
         o.put("waveDensity", waveDensity);
         o.put("waveBar", waveBar);
         o.put("waveFreq", waveFreq);
+        o.put("waveAutoIdle", waveAutoIdle);
             o.put("memCleanOnBoot", memCleanOnBoot);
             o.put("memCleanDelaySec", memCleanDelaySec);
             o.put("memCleanDeep", memCleanDeep);
@@ -603,6 +606,7 @@ public class Config {
         c.waveDensity = o.optInt("waveDensity", c.waveDensity);
         c.waveBar = o.optInt("waveBar", c.waveBar);
         c.waveFreq = o.optBoolean("waveFreq", c.waveFreq);
+        c.waveAutoIdle = o.optBoolean("waveAutoIdle", c.waveAutoIdle);
         c.memCleanOnBoot = o.optBoolean("memCleanOnBoot", c.memCleanOnBoot);
         c.memCleanDelaySec = o.optInt("memCleanDelaySec", c.memCleanDelaySec);
         c.memCleanDeep = o.optBoolean("memCleanDeep", c.memCleanDeep);
@@ -791,3 +795,4 @@ public class Config {
         }
     }
 }
+

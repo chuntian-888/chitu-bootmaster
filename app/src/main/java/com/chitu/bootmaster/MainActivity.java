@@ -2255,6 +2255,11 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+        {"1.9.257", "没放音乐时，底部那条律动条不再乱动。\n"
+        + "· 以前是固定「假装有歌」，桌面空着的时候整排也一直在跳\n"
+        + "· 现在接回真实播放状态判断（isMusicActive / 播放器状态 / 播放器上报三路合一看）：有歌才起落\n"
+        + "· 没歌就贴着底线一条静止的细亮线，不闪不跳\n"
+        + "· 律动条页新增「没音乐时」开关，默认关（安静）；车机万一读不到播放状态，把它打开就恢复自己起伏"},
         {"1.9.256", "这次只动波形带，柱状条一根没碰。\n"
         + "· 波形带以前只跟着各段能量慢慢呼吸，鼓点来了也就某处微微动一下，没有冲击感\n"
         + "· 现在把柱状那套节拍包络接过来：鼓点一下打上来，整条丝带一起弹起一倍出头，再顺着 220ms 落回去\n"
@@ -6551,6 +6556,16 @@ public class MainActivity extends Activity {
             @Override
             public void onToggle(boolean v) {
                 cfg.waveFreq = v;
+                waveApply();
+                valW.setText(MusicWaveOverlay.desc(cfg));
+            }
+        }));
+
+        // v1.9.257：没放音乐时到底动不动 —— 默认安静贴底，车机上万一读不到播放状态可以来这里打开
+        c2.addView(toggle("没音乐时", "开：即使没放歌，也按内置节奏自己起伏（演示/兜底用）；关：没放音乐就贴着底线安静待着，一点不跳。默认关", cfg.waveAutoIdle, new OnToggle() {
+            @Override
+            public void onToggle(boolean v) {
+                cfg.waveAutoIdle = v;
                 waveApply();
                 valW.setText(MusicWaveOverlay.desc(cfg));
             }

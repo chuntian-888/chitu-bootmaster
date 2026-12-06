@@ -105,9 +105,13 @@ public final class MusicWaveOverlay {
             ((MusicWave) view).applyLook(Config.load(app).waveDensity, Config.load(app).waveBar);
             ((MusicWave) view).setShape(Config.load(app).waveShape);
             MusicWave.setFreq(Config.load(app).waveFreq);   // v1.9.184：音乐频率开关
+            MusicWave.setAutoIdle(Config.load(app).waveAutoIdle);   // v1.9.257：没歌要不要自己动
             lp = build(app, Config.load(app));
             wm.addView(view, lp);
-            // v1.9.207：律动条不再读音乐节奏，也就不需要 AudioPulse 那套采集/通知监听了，不启动它
+            // v1.9.257：律动条重新按「有没有音乐」走，这里必须把音频判据启动起来
+            // （isMusicActive / 播放器状态 / 播放器上报三路合一看 AudioPulse.musicPlaying），
+            // 否则开机自启场景下拿不到播放状态，条子会一直静止
+            AudioPulse.start(app);
             Logger.i("音乐律动条已挂上（" + desc(Config.load(app)) + "）");
         } catch (Throwable t) {
             view = null;
@@ -130,6 +134,7 @@ public final class MusicWaveOverlay {
                 mw.applyLook(cfg.waveDensity, cfg.waveBar);   // v1.9.149：密度/条宽改完当场重算
                 mw.setShape(cfg.waveShape);                   // v1.9.152：柱状 / 波形带当场切换
                 MusicWave.setFreq(cfg.waveFreq);              // v1.9.184：音乐频率开关当场生效
+                MusicWave.setAutoIdle(cfg.waveAutoIdle);      // v1.9.257：没歌要不要自己动
             }
             wm.updateViewLayout(view, lp);
             Logger.i("音乐律动条外观已更新（" + desc(cfg) + "）");

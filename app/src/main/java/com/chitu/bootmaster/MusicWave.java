@@ -123,6 +123,7 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
     private float quietT = 0f;
     /** v1.9.142：可见度上一次的状态，供日志对照 */
     private boolean lastVOn = true;
+    private boolean lastPlaying = false;   // v1.9.257：上一次的播放状态，变了才记日志
     /** v1.9.142：最小可见高度，太矮的条在车机上会变成一排虚点 */
     private static final float MIN_BAR_PX = 3.0f;
 
@@ -148,6 +149,13 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
 
     public static void setFreq(boolean on) {
         freqOn = on;
+    }
+
+    /** v1.9.257：没放音乐时是否照样自己起伏 —— false（默认）就贴底安静待着 */
+    private static volatile boolean autoIdle = false;
+
+    public static void setAutoIdle(boolean on) {
+        autoIdle = on;
     }
 
     /** 波形带的竖向渐变缓存 */
@@ -463,16 +471,18 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
     /** 全幅统一推进：所有条、光晕、冷却、限流都在这一个函数里 */
     private void step(float dt) {
         t += dt;
-        // v1.9.207：律动条不再读音乐节奏。
-        // 车机上这套信号（通知使用权 / 播放器上报 / 系统标记 / 录音频谱）大概率读不出来，
-        // 读不出来就整排隐身、或按错的拍子乱跳，反而是一堆说不清的 bug。
-        // 现在改成自带节奏：全部走本地合成信号，不判断有没有歌，一直可见、一直起落。
-        boolean playing = true;
-
-        // v1.9.207：不再判断「有没有歌」，律动条一直可见（quietT 那套隐身逻辑留着不走）
-        quietT = 0f;
-        boolean gate = playing;
-        float visT = gate ? 1f : 0f;
+        // v1.9.257：没放音乐就别动 —— 之前 playing 恒为 true，整排靠本地合成节奏一直在跳，
+        // 桌面空着的时候也满屏乱窜，用户原话「都没有音乐这个只要动来动去」。
+        // 现在接回 AudioPulse.musicPlaying（isMusicActive / 媒体会话 / 播放上报三者合一），
+        // 有歌才起落，没歌就是贴着底线一条静止的细亮线。
+        boolean playing = autoIdle || AudioPulse.musicPlaying;
+        boolean gate = true;
+        float visT = 1f;
+        // v1.9.257：播放状态变了记一笔，车机上读不读得到音频一眼能看出来
+        if (playing != lastPlaying) {
+            lastPlaying = playing;
+            Logger.i("律动条 播放状态 → " + (playing ? "有音乐" : "安静待机"));
+        }
         float kV = 1f - (float) Math.exp(-dt / (visT > vis ? 0.14f : 0.16f));
         vis += (visT - vis) * kV;
         if (vis < 0.006f) vis = 0f;
@@ -485,7 +495,7 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
         // 整体能量（16 段平均），做慢跟随，给基线和底光一点呼吸
         float sum = 0f;
         for (int b = 0; b < BANDS; b++) {
-            float e = demoBand(b);
+            float e = playing ? demoBand(b) : 0f;
             sum += (e > 1f ? 1f : (e < 0f ? 0f : e));
         }
         float avg = sum / BANDS;
@@ -493,7 +503,7 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
         // v1.9.185：节拍包络 —— 鼓点一到冲到顶，再按 220ms 落回。整排跟着这个包络一起起落，
         // 才是「打拍子」；以前是每条各自抽一下，看着就是乱
         // v1.9.207：自动节奏没有真鼓点，就拿低频段的突跳顶替，照样有拍子
-        float d0 = demoBand(0);
+        float d0 = playing ? demoBand(0) : 0f;
         demoBeat = d0 > 0.60f ? Math.min(1f, (d0 - 0.60f) * 2.2f) : 0f;
         float bt = demoBeat;
         beatEnv -= dt / 0.22f;
@@ -533,6 +543,8 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
             if (nb[i] * fillGain > idle) idle = nb[i] * fillGain;
             if (idle < 0.012f) idle = 0.012f;
             if (idle > idleCap * 1.12f) idle = idleCap * 1.12f;
+            // v1.9.257：没歌就钉死在底线上，一毫米也不抬
+            if (!playing) idle = 0.014f;
             if (!gate) idle = 0f;
 
             if (sprint[i]) {

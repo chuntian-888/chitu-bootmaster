@@ -16,8 +16,8 @@ android {
         // 车机为 Android 8.0（API 26），向下兼容到 5.0
         minSdk 21
         targetSdk 26
-        versionCode 267
-        versionName "1.9.256"
+        versionCode 268
+        versionName "1.9.257"
         // 只做 32 位：车机是 x86（Intel Apollo Lake / Android 8.1 32 位），另留 32 位 ARM 便于手机调试
         ndk {
             abiFilters 'x86', 'armeabi-v7a'

@@ -758,8 +758,13 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
         // v1.9.185：跟着柱状用同一个自动增益，真实幅值偏小时丝带也能铺开；
         // 上限压到 1.7 倍，免得一下就顶成一条平顶
         float wg = Math.min(agc, 1.7f);
+        // v1.9.256：波形带补「拍子」—— 以前整条只跟各段能量走，鼓点来了也就是某个位置
+        // 微微动一下，看着一直是一条慢慢呼吸的线，没有冲击感。现在把柱状那套节拍包络
+        // beatEnv（鼓点冲上去、220ms 落回）直接作用到整条丝带上：一下拍子上来时整条
+        // 一起弹起 55%，再顺着包络落回去，副线和粒子也跟着闪。
+        float pump = 1f + 1.05f * beatEnv;
         for (int i = 0; i < n; i++) {
-            float r = hh[i] / h / capRef * wg;
+            float r = hh[i] / h / capRef * wg * pump + beatEnv * 0.20f;
             if (r > 1f) r = 1f;
             if (r < 0f) r = 0f;
             hh[i] = amp * r;
@@ -773,7 +778,7 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
         pFill.setShader(shFill);
         // v1.9.185：雾不再全不透明 —— 曲线抬起来之后这块面积变大，255 就糊成一块板，
         // 压到 190 让底下桌面透一点，看着才是「光」不是「布」
-        pFill.setAlpha((int) (190f * vis));
+        pFill.setAlpha((int) ((190f + 40f * beatEnv) * vis));
         canvas.drawPath(fog, pFill);
 
         // ② 细竖梳纹（参考图里那道细密竖线）：只在线下方，极淡
@@ -814,8 +819,8 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
                 if (hgt[i] < 0.22f) continue;
                 float x = blockL + (i + 0.5f) * pitch;
                 float y = baseY - hh[i] - 5f - ((i * 37) % 27);
-                float rad = 1.2f + ((i * 13) % 3) * 0.5f;
-                pSpark.setAlpha((int) (0x55 * vis));
+                float rad = (1.2f + ((i * 13) % 3) * 0.5f) * (1f + beatEnv * 0.7f);
+                pSpark.setAlpha((int) ((0x55 + 0x60 * beatEnv) * vis));
                 canvas.drawCircle(x, y, rad, pSpark);
             }
         }

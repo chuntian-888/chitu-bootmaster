@@ -2255,6 +2255,11 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+        {"1.9.258", "波形带换回 v1.9.157 那一版画法，柱状条依旧没动。\n"
+        + "· 顶边曲线做三遍平滑，起伏只到容器的 58%，不像上一版那样一有声音就顶满\n"
+        + "· 一束横向三色渐变丝带：28/16/8/3 四层辉光叠出光晕，主芯 3px 走渐变，不再固定冷白\n"
+        + "· 线下整层竖向柔雾（全不透明）+ 细竖梳纹，浪尖撒几颗光点，两条副线错位 11 / -9\n"
+        + "· 上一版加的节拍泵动（整条弹起一倍多）撤掉了，回到 157 那种跟着能量自己流的走法"},
         {"1.9.257", "没放音乐时，底部那条律动条不再乱动。\n"
         + "· 以前是固定「假装有歌」，桌面空着的时候整排也一直在跳\n"
         + "· 现在接回真实播放状态判断（isMusicActive / 播放器状态 / 播放器上报三路合一看）：有歌才起落\n"
@@ -6411,7 +6416,7 @@ public class MainActivity extends Activity {
         // —— 卡片一：总开关 ——
         LinearLayout c1 = Ui.card(this, LinearLayout.VERTICAL);
         page.addView(c1, new LinearLayout.LayoutParams(-1, -2));
-        c1.addView(toggle("底部律动条", "屏幕最下沿一排光条，自己按固定节奏起伏；不再读歌曲信息，所以没放歌也在动，和四周那圈氛围灯互不影响，单独开关。", cfg.musicWave, new OnToggle() {
+        c1.addView(toggle("底部律动条", "屏幕最下沿一排光条，跟着正在放的音乐起伏；没放歌就贴着底线安静待着（想让它在没歌时也自己动，下面开「没音乐时」）。和四周那圈氛围灯互不影响，单独开关。", cfg.musicWave, new OnToggle() {
             @Override
             public void onToggle(boolean v) {
                 cfg.musicWave = v;

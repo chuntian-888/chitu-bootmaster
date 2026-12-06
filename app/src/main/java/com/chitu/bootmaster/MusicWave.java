@@ -745,40 +745,33 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
      */
     private void drawWaveBand(Canvas canvas, float baseY) {
         if (n < 2 || blockW <= 0) return;
+        // v1.9.258：波形带整段回到 v1.9.157（提交 2fc7cf2）那一版画法 ——
+        // 三遍平滑的顶边曲线、横向三色渐变的一束发光丝带（28/16/8/3 四层辉光）、
+        // 线下一层竖向柔雾 + 细竖梳纹、两条循环平移的副线、浪尖光点。
+        // 只把幅度按当前高度档归一（157 时代 idleCap 是 0.30，现在是 0.88~0.98），
+        // 其余参数一律照 157 原样：起伏 58%、雾全不透明、主芯走渐变不固定冷白。
+        float capRef = Math.max(0.26f, idleCap);
         float[] hh = new float[n];
         for (int i = 0; i < n; i++) {
-            // v1.9.185：给丝带留个托底 —— 以前完全跟 fast（瞬态）走，段与段之间的空隙里
-            // fast 会掉到 0，整条曲线拍扁贴在基线上，看着像断了。现在至少留住慢包络的 62%
-            float v = Math.max(fast[i], hgt[i] * 0.62f);
-            hh[i] = Math.max(MIN_BAR_PX, h * Math.max(0.004f, v));
+            float r0 = hgt[i] / capRef;
+            if (r0 > 1f) r0 = 1f;
+            if (r0 < 0f) r0 = 0f;
+            hh[i] = Math.max(MIN_BAR_PX, h * Math.max(0.004f, r0));
         }
-        // 连着画时逐根的随机起伏会变成一排针尖，只做一遍平滑就够 ——
-        // 做三遍会把鼓点的尖峰抹平，看着就不跟节奏了
-        {
+        // 连着画时逐根的随机起伏会变成一排针尖，先做几遍「平均值平滑」
+        for (int pass = 0; pass < 3; pass++) {
             float[] src = hh.clone();
             for (int i = 1; i < n - 1; i++) {
-                hh[i] = src[i] * 0.6f + (src[i - 1] + src[i + 1]) * 0.2f;
+                hh[i] = src[i] * 0.5f + (src[i - 1] + src[i + 1]) * 0.25f;
             }
         }
         // v1.9.156：不再涂成实心色块 —— 改成参考图那种「发光波形线」：
-        // 横向紫→品红→青的渐变细线，几条叠出辉光，线下压一层很淡的雾，
+        // 横向三色的渐变细线，几条叠出辉光，线下压一层很淡的雾，
         // 再补一层细竖梳纹，整体半透明，压在桌面上像一层光，不像一块板。
-        // v1.9.180：按当前高度档归一化，能量满时铺到整个容器 —— 以前「低」档只到 17%，
-        // 波形贴成一条线，看着像没在动
-        float capRef = Math.max(0.26f, idleCap);
-        float amp = h * 0.90f * fillRatio;
-        // v1.9.185：跟着柱状用同一个自动增益，真实幅值偏小时丝带也能铺开；
-        // 上限压到 1.7 倍，免得一下就顶成一条平顶
-        float wg = Math.min(agc, 1.7f);
-        // v1.9.256：波形带补「拍子」—— 以前整条只跟各段能量走，鼓点来了也就是某个位置
-        // 微微动一下，看着一直是一条慢慢呼吸的线，没有冲击感。现在把柱状那套节拍包络
-        // beatEnv（鼓点冲上去、220ms 落回）直接作用到整条丝带上：一下拍子上来时整条
-        // 一起弹起 55%，再顺着包络落回去，副线和粒子也跟着闪。
-        float pump = 1f + 1.05f * beatEnv;
+        float amp = h * 0.58f * fillRatio;
         for (int i = 0; i < n; i++) {
-            float r = hh[i] / h / capRef * wg * pump + beatEnv * 0.20f;
+            float r = hh[i] / h;
             if (r > 1f) r = 1f;
-            if (r < 0f) r = 0f;
             hh[i] = amp * r;
         }
 
@@ -788,9 +781,7 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
         fog.lineTo(blockL, baseY + 2f);
         fog.close();
         pFill.setShader(shFill);
-        // v1.9.185：雾不再全不透明 —— 曲线抬起来之后这块面积变大，255 就糊成一块板，
-        // 压到 190 让底下桌面透一点，看着才是「光」不是「布」
-        pFill.setAlpha((int) ((190f + 40f * beatEnv) * vis));
+        pFill.setAlpha((int) (255f * vis));
         canvas.drawPath(fog, pFill);
 
         // ② 细竖梳纹（参考图里那道细密竖线）：只在线下方，极淡
@@ -811,13 +802,8 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
         drawBandLine(canvas, hh, 0f, baseY, 28f, 0x14);
         drawBandLine(canvas, hh, 0f, baseY, 16f, 0x28);
         drawBandLine(canvas, hh, 0f, baseY, 8.0f, 0x58);
-        // ④ 主芯：v1.9.185 固定冷白 —— 波形带原本整条跟着专辑颜色走，
-        // 封面一旦是暗色（很多封面都是深底），这条线就隐进桌面里什么也看不见，现在芯永远亮
-        pLine.setShader(null);
-        pLine.setColor(0xFFEDE7FF);
-        pLine.setStrokeWidth(3.0f);
-        pLine.setAlpha((int) (0xFF * vis));
-        canvas.drawPath(curvePath(hh, 0f, baseY), pLine);
+        // ④ 主芯：v1.9.157 原样 —— 走横向三色渐变，3px
+        drawBandLine(canvas, hh, 0f, baseY, 3.0f, 0xFF);
 
         // ⑤ 两条错位的副线：让整体看起来是「一束」而不是一根
         drawBandLine(canvas, shiftBy(hh, 11), -7f, baseY, 2.4f, 0x74);
@@ -831,8 +817,8 @@ public class MusicWave extends View implements Choreographer.FrameCallback {
                 if (hgt[i] < 0.22f) continue;
                 float x = blockL + (i + 0.5f) * pitch;
                 float y = baseY - hh[i] - 5f - ((i * 37) % 27);
-                float rad = (1.2f + ((i * 13) % 3) * 0.5f) * (1f + beatEnv * 0.7f);
-                pSpark.setAlpha((int) ((0x55 + 0x60 * beatEnv) * vis));
+                float rad = 1.2f + ((i * 13) % 3) * 0.5f;
+                pSpark.setAlpha((int) (0x55 * vis));
                 canvas.drawCircle(x, y, rad, pSpark);
             }
         }

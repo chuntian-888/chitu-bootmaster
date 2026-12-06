@@ -2,6 +2,10 @@ plugins {
     id 'com.android.application'
 }
 
+// 构建中间产物放 C 盘：D 盘这块目录在编译时频繁出现「Failed to delete」句柄占用，
+// 换到 C 盘后不再冲突（源码、配置仍在 D 盘，只有 build 目录挪走）
+buildDir = "C:/ChituBuildOut/app"
+
 android {
     namespace 'com.chitu.bootmaster'
     compileSdk 33
@@ -12,8 +16,8 @@ android {
         // 车机为 Android 8.0（API 26），向下兼容到 5.0
         minSdk 21
         targetSdk 26
-        versionCode 259
-        versionName "1.9.248"
+        versionCode 260
+        versionName "1.9.249"
         // 只做 32 位：车机是 x86（Intel Apollo Lake / Android 8.1 32 位），另留 32 位 ARM 便于手机调试
         ndk {
             abiFilters 'x86', 'armeabi-v7a'
@@ -31,6 +35,8 @@ android {
         cmake {
             path file('src/main/cpp/CMakeLists.txt')
             version '3.22.1'
+            // 同上：CMake 中间文件也放 C 盘，避开 D 盘上删不掉的句柄
+            buildStagingDirectory "C:/ChituBuildOut/cxx"
         }
     }
 

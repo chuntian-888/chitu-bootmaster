@@ -249,6 +249,13 @@ public class MainActivity extends Activity {
     private boolean updNoteShowing = false;
     private String lastPermSig = null;
 
+    // v1.9.249：首次启动自动把必要权限挨个弹一遍（悬浮窗 / 电池 / 通知 / 自启；USB 调试不弹）
+    private static final String PREF_PERM = "chitu_perm";
+    private long permChainStart = 0L;          // 本轮自动串联的起始时间，用来兜底防止无限跳
+    private int permChainLast = -1;            // 上一次跳到的是第几项
+    private int permChainJumps = 0;            // 同一项连续跳了几次（>1 表示用户拒绝了）
+    private final boolean[] permChainSkip = new boolean[4];
+
     @Override
     protected void onPause() {
         super.onPause();
@@ -280,8 +287,12 @@ public class MainActivity extends Activity {
             public void run() {
                 // 从系统设置页回来，自检的真假值可能变了，按需重画高级设置页
                 if (!permDialogShowing && currentTab == 3 && permSigChanged()) showTab(3);
-                if (!permDialogShowing && !eulaShowing) maybeShowPermGuide();
-                if (!permDialogShowing && !updNoteShowing && !eulaShowing) maybeShowUpdateNote();
+                if (!permDialogShowing && !eulaShowing) {
+                    // v1.9.249：装的第一次，自动把四项权限挨个弹出来；之后只留弹窗提醒
+                    if (!permChainFinished()) maybeRunPermChain();
+                    else maybeShowPermGuide();
+                }
+                if (!permDialogShowing && !updNoteShowing && !eulaShowing && permChainFinished()) maybeShowUpdateNote();
             }
         }, 900);
     }
@@ -465,6 +476,14 @@ public class MainActivity extends Activity {
                                 }
                                 toast("已同意，之后不再提示");
                                 maybeShowUpdateNote();
+                                // v1.9.249：同意完就自动把必要权限弹出来，不用再去翻「权限与自检」
+                                permChainStart = 0L;
+                                getWindow().getDecorView().postDelayed(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        maybeRunPermChain();
+                                    }
+                                }, 1200);
                             }
                         });
             }
@@ -2237,6 +2256,11 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+        {"1.9.249", "第一次装上，权限不用自己找了，打开就一路弹完。\n"
+                + "· 同意协议后自动跳：悬浮窗 → 电池优化白名单 → 通知 → 开机自启\n"
+                + "· 每开好一项，回来就自动跳下一项，四项走完提示「都齐了」\n"
+                + "· 某项你不想给，跳第二次就跳过它，不跟你反复磨；之后可在「权限与自检」补\n"
+                + "· USB 调试不弹：那是装机调试才用的，日常不该拦你"},
         {"1.9.248", "主界面改名了：原来叫「开机启动」，现在叫「自动化任务」。\n"
                 + "· 侧栏第一项、页面标题、副标题一起换，一句话说清这页干什么：拉起哪些应用、按什么顺序、隔多少秒\n"
                 + "· 别处指路的话也跟着改（高级设置里「先回自动化任务页」、快捷应用页那句）\n"
@@ -11192,6 +11216,118 @@ public class MainActivity extends Activity {
     }
 
     // ═════════ M18 · 首次权限引导：通知 / 悬浮窗 / 电池 / 自启自检 ═════════
+
+    /** v1.9.249：装完第一次，四项必要权限自动挨个弹系统页；USB 调试不弹（装机时才用，不该骚扰用户） */
+    private boolean permChainFinished() {
+        try {
+            return getSharedPreferences(PREF_PERM, MODE_PRIVATE).getBoolean("chain_done", false);
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
+    private void maybeRunPermChain() {
+        if (isFinishing() || permDialogShowing || eulaShowing) return;
+        if (permChainFinished()) return;
+        if (updNoteShowing) {
+            // 更新说明正盖着：等它关掉再接着走
+            getWindow().getDecorView().postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    maybeRunPermChain();
+                }
+            }, 2000);
+            return;
+        }
+
+        boolean ov = hasOverlay();
+        boolean bt = isIgnoringBattery();
+        boolean nt = notificationsOn();
+        boolean bo = bootAutoStartMarked();
+        if (ov && bt && nt && bo) {
+            finishPermChain("四项权限都齐了，后台拉起、开机自启都能正常用");
+            return;
+        }
+
+        long now = System.currentTimeMillis();
+        if (permChainStart == 0L) permChainStart = now;
+        if (now - permChainStart > 4L * 60L * 1000L) {
+            finishPermChain("还有权限没给，功能会受限制；可到「权限与自检」再开");
+            return;
+        }
+
+        if (!ov && !permChainSkip[0]) {
+            jumpPerm(0, new Runnable() {
+                @Override
+                public void run() {
+                    requestOverlay();
+                }
+            });
+            return;
+        }
+        if (!bt && !permChainSkip[1]) {
+            jumpPerm(1, new Runnable() {
+                @Override
+                public void run() {
+                    requestIgnoreBattery();
+                }
+            });
+            return;
+        }
+        if (!nt && !permChainSkip[2]) {
+            jumpPerm(2, new Runnable() {
+                @Override
+                public void run() {
+                    openNotificationSettings();
+                }
+            });
+            return;
+        }
+        if (!bo && !permChainSkip[3]) {
+            jumpPerm(3, new Runnable() {
+                @Override
+                public void run() {
+                    openAutoStartSettings();
+                }
+            });
+            return;
+        }
+        finishPermChain("还有权限没给，功能会受限制；可到「权限与自检」再开");
+    }
+
+    /** 跳一项系统设置页；同一项跳第二次说明用户拒绝了，就跳过它继续下一项，不无限纠缠 */
+    private void jumpPerm(int stage, Runnable action) {
+        if (stage == permChainLast) {
+            permChainJumps++;
+        } else {
+            permChainLast = stage;
+            permChainJumps = 1;
+        }
+        if (permChainJumps > 1) {
+            permChainSkip[stage] = true;
+            permChainLast = -1;
+            permChainJumps = 0;
+            String[] names = {"悬浮窗权限", "电池优化白名单", "通知权限", "开机自启白名单"};
+            toast(names[stage] + "没给，先跳过 —— 这项功能会受限");
+            return;
+        }
+        Logger.i("首次权限串联：跳转 " + stage);
+        action.run();
+    }
+
+    private void finishPermChain(String msg) {
+        try {
+            getSharedPreferences(PREF_PERM, MODE_PRIVATE).edit()
+                    .putBoolean("chain_done", true)
+                    .putLong("skip_until", System.currentTimeMillis() + 24L * 3600L * 1000L)
+                    .apply();
+        } catch (Exception ignored) {
+        }
+        permChainStart = 0L;
+        permChainLast = -1;
+        permChainJumps = 0;
+        if (msg != null) toast(msg);
+    }
 
     private long permSkipUntil() {
         return getSharedPreferences("chitu_perm", MODE_PRIVATE).getLong("skip_until", 0L);

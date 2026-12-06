@@ -475,15 +475,14 @@ public class MainActivity extends Activity {
                                 } catch (Throwable ignore) {
                                 }
                                 toast("已同意，之后不再提示");
-                                maybeShowUpdateNote();
-                                // v1.9.249：同意完就自动把必要权限弹出来，不用再去翻「权限与自检」
+                                // v1.9.250：先把权限一路弹完，更新说明等权限走完再露出来
                                 permChainStart = 0L;
                                 getWindow().getDecorView().postDelayed(new Runnable() {
                                     @Override
                                     public void run() {
                                         maybeRunPermChain();
                                     }
-                                }, 1200);
+                                }, 700);
                             }
                         });
             }
@@ -2256,6 +2255,9 @@ public class MainActivity extends Activity {
      * 以后每出一版，在 UPDATE_LOG 最前面加一条即可，条目内用 \n 分行。
      */
     private static final String[][] UPDATE_LOG = {
+        {"1.9.250", "首次启动的次序顺了一遍，先权限、后说明。\n"
+                + "· 点完「阅读并同意」直接跳悬浮窗，不再先被「更新内容」挡一道\n"
+                + "· 四项权限走完，才把这一版的更新内容摆出来"},
         {"1.9.249", "第一次装上，权限不用自己找了，打开就一路弹完。\n"
                 + "· 同意协议后自动跳：悬浮窗 → 电池优化白名单 → 通知 → 开机自启\n"
                 + "· 每开好一项，回来就自动跳下一项，四项走完提示「都齐了」\n"
@@ -11327,6 +11329,15 @@ public class MainActivity extends Activity {
         permChainLast = -1;
         permChainJumps = 0;
         if (msg != null) toast(msg);
+        // v1.9.250：权限走完了再把「更新内容」露出来（首装不该先被更新说明挡一道）
+        if (!updNoteShowing) {
+            getWindow().getDecorView().postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    if (!permDialogShowing && !isFinishing()) maybeShowUpdateNote();
+                }
+            }, 1400);
+        }
     }
 
     private long permSkipUntil() {
